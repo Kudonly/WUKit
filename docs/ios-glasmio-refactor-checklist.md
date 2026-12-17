@@ -1,0 +1,200 @@
+# WyuTools iOS 样式重构清单（Glasmio 0.1.7）
+
+分支：`feat/ios-glasmio-ui`（从 `main` 切出，工作区已有未提交改动一并保留）
+目标：Android 端 UI 改用 [Glasmio](https://github.com/NEORUAA/Glasmio) 的 iOS 27 风格组件与材质；业务逻辑、ViewModel、网络/解析、缓存不动。
+参考：Glasmio `README.zh-CN.md`、`docs/components.md`、`docs/backdrop.md`、`docs/native-materials.md`、`docs/design-reference.md`、`docs/dropdown-motion.md`、`docs/ios-navigation-motion.md`、`docs/ios-sheet-motion.md`；Demo `sample/MainActivity.kt`（Home / Materials / Controls / Indicators / Pickers / Navigation / List / Menus / Sheets / Search / Settings / About）、`LiquidGlassDemo.kt`、`TypographyDemo.kt`、`TextEditingDemo.kt`、`MessageBubblesDemo.kt`。
+
+> 约定：每项迁完即编译 + 真机验证；旧组件先保留，全部页面换完并通过回归后再删，避免半路不可编译。
+
+## 0. 前置与底座
+
+- [ ] 依赖：加入 `io.github.neoruaa.glasmio:glasmio-scaffold:0.1.7`、`glasmio-preference:0.1.7`、`glasmio-icons:0.1.7`（`core/glass/ui` 传递暴露）；确认本地阿里云镜像与 CI（`CI=true` 走 google/mavenCentral）都能拉到；核对 AGP 9.5.0 / Kotlin 2.4.21 / Gradle 9.8.2 兼容性、JDK 21 源码构建要求（CI/本机 JDK 17 是否够用要先验证）。
+- [ ] minSdk：当前 26；Glasmio 要求 API 31（完整 AGSL 材质需 API 33，31–32 走简化模糊）。决定并落地：建议 minSdk 升到 31；或做 26–30 降级分支（成本高，不推荐）。同步检查 Manifest / 依赖 AAR `minSdk` 合并。
+- [ ] 主题替换：`WyuTheme` 从 `MiuixTheme/ThemeController` 迁到 `GlasmioTheme` + `GlassAppearance`；接入 `adaptiveColorScheme / reduceTransparency / liquidGlassEnabled`。
+- [ ] 颜色桥接：把现有 `MiuixTheme.colorScheme` 取值迁到 `GlasmioTheme.colors` / `LocalGlassColors` / `glasmioColorScheme`；保留莫奈取色（`WyuPaletteScheme`、`WyuMonet`、material-color-utilities）并映射成 Glasmio 主题色；核对浅色/深色/系统三态；保留现有卡片主题设置的去留决策。
+- [ ] 背景宿主：根部装 `GlasmioBackdropHost`（壁纸放 `sampledContent` 或 `sampledColor`，页面放 `overlayContent`）；`WyuWallpaper` / 自定义壁纸 / 裁剪结果作为采样源；模态层用 `LocalBlurBackdrop` + `rememberCrossWindowBackdrop` 采样，禁止把控件录进自己的 backdrop；`GlasmioBackdropProvider` / `rememberSharedGlassBackdrop` / `rememberRasterizedBackdrop` 按需使用。
+- [ ] 字体与字号：`LocalDensity.fontScale` 现有 0/0.9/1.0/1.15/1.3 档位继续生效，接到 `IosDynamicTypeSize` / `GlasmioTextStyles`；决定 SF Pro 是否随包提供（授权与体积）还是用系统字体 + 中文回退；统一 `IosTypography` 标题/正文/脚注/列表行字号；清理散落的自定义 TextStyle。
+- [ ] 图标：Material Icons 全量换成 `SfIcon` / `SfSymbolCatalog`，补 `GlasmioIconProvider` / `GlasmioIconResolver`；为 10 个工具、底部标签、顶栏返回/更多/设置/刷新/添加/删除/勾选/箭头等建立 SF Symbols 映射表并逐名核对目录存在；icon-only 按钮补 `contentDescription`；顺带评估启动图标是否改 iOS 风格（可选）。
+- [ ] 全局交互/动效：采用 Glasmio 的导航弹簧推拉 + 侧滑返回、Sheet 手势、菜单 morph、Alert 弹簧、控件 lens、标题折叠/渐进模糊；现有 `WyuMotionSpeed`、`WyuButtonMotion` 与自研弹簧曲线只在 Glasmio 未覆盖处保留。
+- [ ] 启动页：`WyuLaunchSplash` 与 `WyuWindowBackdrop` 接入新宿主；刘海/挖孔、edge-to-edge、状态栏图标明暗、导航栏透明保持；三键/手势导航高度与底部安全区统一走 Glasmio insets。
+- [ ] 字体资源：SF Pro 正体/斜体放入 `res/font`（或 assets）并接入 `glasmioTypography`，记录来源与授权说明。
+- [ ] 浮层与 Haptics：统一 `WyuHaptics` 到新按钮/开关/滑块/导航条；`Toast` 尽量换成 Glasmio 内联反馈或保留系统 Toast。
+
+## 1. 全局壳与导航
+
+- [ ] `MainActivity` 根组件与 `WyuApp`：确认 `WyuPageEffects`、子页栈、`openSubpage` 防重入逻辑与新导航共存。
+- [ ] 根页面转场：**已定：删除 `CardMorph`、`SharedViewTransition`、`WyuMorphPageState`，不用 morph**；全面换 Glasmio 原生导航（`GlasmioNavDisplay` + `GlasmioNavigationScaffold`，侧滑返回），首页标签用 Demo 的 `SampleNavigation` 过渡样式，且**首页三标签禁止左右滑动切换**（只点按切换）。
+- [ ] 底部导航：`WyuNavigatorBar`（常用 / 更多 / 我）换 `GlasmioNavigationBar` + `GlasmioTabItem`；迁移 lens 指示器、滚动收起/展开态（`rememberGlasmioNavigationScrollState`、`compactProgress`、`Modifier.glasmioNavigationScrollHint`）；`WyuFloatingTabs`（考试/成绩/教评/体育馆）换 `GlasmioSegmentedControl` 或顶部 tab 方案。
+- [ ] 顶栏：`WyuPageScaffold` / `WyuActionBar` / `WyuTopBarIconButton` / `WyuGlassPillButton` / `WyuTopBarMenu` 换成 `GlasmioNavigationScaffold` / `GlasmioPinnedListPage` / `GlasmioTopBar` / `GlasmioToolbarActionGroup` / `GlasmioPageTitle` / `GlasmioSheetTopToolbar`；保留大标题折叠、返回、右侧菜单、渐显模糊；透明顶栏按钮玻璃样式对齐 Glasmio 导航材质。
+- [ ] 页面骨架：`WyuPageScaffold` 的滚动/下拉刷新/大标题/圆角内页/底部导航避让统一改 `GlasmioScaffold` / `GlasmioListPage` / `GlasmioPinnedListPage` / `GlasmioPageBody` / `GlasmioPullToRefreshBox` / `GlasmioOverscrollHost`；验证嵌套滚动、滚动条。
+- [ ] 菜单：`WyuDropdownMenu` / `WyuAnchoredMenuPopup` / 顶栏下拉（设置入口、充值周期、学期选择、设置下拉等）改 `GlasmioMenu` / `GlasmioMenuItem` / `GlasmioCascadingMenu` / `GlasmioPopUpButton` / `rememberGlasmioMenuAnchorState`。
+- [ ] 弹窗栈：全局 60+ 处 `Dialog(...)` 逐个归位到 `GlasmioAlertDialog`（确认/提示）、`GlasmioBottomSheet`（表单/复杂内容）、`GlasmioActionSheet`（多选项）、`GlasmioPopover`/`GlasmioTooltip`（锚点提示）；保留 `visible` 驱动，不再用自绘 `Dialog` 玻璃；逐页核对下方清单中的每个对话框。
+- [ ] 系统返回：预测性返回、抽屉/Sheet/弹窗的 Back 优先级、`BackHandler` 清理，避免与 Glasmio 导航内部 Back 冲突。
+- [ ] 文字选择/输入：全局包 `GlasmioTextSelectionHost`；输入框换 `GlasmioTextField` / `GlasmioSearchBar` / `GlasmioEditableText`；IME 与放大镜行为验证。
+
+## 2. 公共组件与旧玻璃清理
+
+- [ ] `WyuGlass.kt`：`Card` / `Button` / `TextButton` / `IconButton` / `GlassTextField` → 分别对齐 `GlasmioCard`、`GlasmioButton`、`GlasmioIconButton`、`GlasmioTextField`；保留品牌按钮尺寸映射。
+- [ ] `WyuCardGlass.kt` / `WyuUpstreamCardGlass.kt` / `WyuSoftGlass.kt` / `WyuLiquidGlass.kt` / `WyuButtonMotion.kt`：迁完页面后删除或仅留业务必需的非 UI 部分。
+- [ ] `WyuChrome.kt`（约 3000 行）：拆解迁移；旧的 `WyuChromeGlassSurface`、`WyuGlassCapsule`、`WyuGlassPillButton`、`WyuNavigatorBar`、`WyuPageEffects` 按页面迁完后清除。
+- [ ] `WyuDropdownMenu.kt`、`WyuTopBarMenu.kt`、`MiuixCompat.kt`、`WyuMiuixBlur.kt`：全部删除。
+- [ ] `WyuWallpaper.kt` / `WyuWallpaperCrop.kt`：仅保留资源与裁剪逻辑，渲染挂到 Glasmio 背景宿主；不再自绘玻璃壁纸模糊。
+- [ ] `WyuEffects.kt` / `WyuFormats.kt` / `CurrentMinute.kt` 等纯工具文件保留。
+- [ ] `AcademicUi.kt`：`AcademicStatePage` / `AcademicLoadingPage` / `AcademicErrorPage` / `AcademicLoginPrompt` 改用 `GlasmioContentUnavailableView` + `GlasmioProgressIndicator` + `GlasmioButton`；`TermChips` 改 `GlasmioSegmentedControl` 或 `GlasmioScrollableTabRow`；`AcademicDetailDialog` 改 Sheet/Alert。
+- [ ] 列表类通用样式：所有分组卡片、行、分隔线、右侧详情/箭头/勾选换 `GlasmioGroupedList`、`GlasmioListRow`、`GlasmioCardTitle`、`GlasmioSectionTitle`、`GlasmioGroupedTableFooter`、`GlasmioListValuePill`、`SfIcon` 尾部图标。
+- [ ] 控件映射：`Switch` → `GlasmioSwitch`；`Slider` → `GlasmioSlider`（按需 `GlasmioSliderTrackConfiguration` / `Thumbless`）；`Slider` 调参 → `GlasmioSlider` 或 `GlasmioAdaptiveSlider`；`Checkbox` → `GlasmioListRow` 勾选或 `SfIcon` 复选；`CircularProgressIndicator` → `GlasmioProgressIndicator`；开关/分段/轮盘/日期选择 → 对应 Glasmio 控件。
+- [ ] 全局圆角/形状：统一 `ContinuousRoundedRectangle` / `Capsule`（卡片 28dp 等现有几何按 iOS 设计参考校准；图标形状可保留现有 squircle 或改连续曲线）。
+- [ ] 阴影/边框/高光：全部交给 `GlassSurface` / `GlasmioCard`，删除自绘描边、高光、阴影常量。
+
+## 3. 页面逐项（全部入口与二级页）
+
+### 3.1 首页 / 常用 / 更多 / 我（`home`）
+- [ ] `HomeScreen` 顶部大标题、三 Tab 切换（常用/更多/我）、`WyuNavigatorBar`、右上角设置入口与卡片显示编辑入口、下拉/滚动联动。
+- [ ] `ToolsScreen`（常用卡片流）：`ToolCard` / `ToolEntry` / `TodayToolEntry` / `ScheduleToolEntry` 的今日/课表摘要卡、待办数、上课中/接下来状态、空态提示；换 `GlasmioCard` + 列表排版，保留卡片玻璃质感与 press 反馈。
+- [ ] `MoreScreen`（更多工具网格）：`MoreContent` / `MoreToolCell` 图标网格、拖拽排序、空态。
+- [ ] `MeScreen`：`MeContent` / `LoggedOutContent` / `LoggedInContent` / `InfoRow`、自动登录/恢复/过期重登状态、学号与院系信息、隐私说明、演示模式资料、退出登录确认、教务系统连接/重新连接入口。
+- [ ] `CommonCardsScreen`（`settings/common`）：已显示卡片区、更多工具区、分区提示、`ToolCardRow`、`DragHandle`、拖拽重排（建议 `GlasmioReorderableGroup` 或 `GlasmioListSwipeActions` 辅助）、空态与全部已选提示。
+- [ ] 卡片 morph 的源卡片共享元素与目标页衔接（按 1 节决策执行）。
+
+### 3.2 今日（`today`）
+- [ ] `TodayScreen` 顶栏与日期头（星期/周次/节数）、课程区状态（读取中 / 未登录 / 重试 / 课程列表 / 无课）、`TodayCourseCard`（当前课高亮、节次时间、上课中标记）。
+- [ ] 待办区：输入框（占位“写点今天要做的事”）、添加按钮、空态、`TodoRow` 勾选完成/取消/删除；输入法避让；换 `GlasmioTextField` / `GlasmioListRow` / 勾选控件。
+
+### 3.3 课表（`schedule`）
+- [ ] `ScheduleScreen` 整体：大标题、左上/右上操作、`ScheduleOverlay`（日期轴胶囊、周切换、本周标签/返回本周）、周视图横向 Pager、纵轴时间轴、星期列、课程块、无课/节假日提示。
+- [ ] 课表轴线与玻璃：时间轴/日期轴现状无底直接落壁纸；新方案用 Glasmio 背景宿主或保留轴文字按局部亮度取色；确认与横坐标 Aligned 的列宽/内边距不破。
+- [ ] 智能周末逻辑（5/6/7 列与周六周日列权重动画）保留，仅重做外观；`WeekendHintDialog` 改 Alert/Sheet。
+- [ ] `ScheduleCourseDialog` 课程详情（时间/地点/教师/班级/周次/学期/单双周/节次）改 `GlasmioBottomSheet` + `GlasmioGroupedList`。
+- [ ] `ScheduleSettingsDialog` 设置（智能显示周六日开关、当前周次 Stepper/输入）、`WeekStepperButton` 改 `GlasmioStepper`。
+- [ ] 状态页：`ScheduleLoginScreen`、`ScheduleLoadingScreen`、`ScheduleErrorScreen`、`ScheduleStatePage` 改统一不可用/加载/错误组件。
+- [ ] 顶栏“刷新课表 / 课表设置 / 返回”、登录后导入引导。
+
+### 3.4 洗澡 / 热水冷水（`lxt` 及绑定流程）
+- [ ] `LxtScreen` 全部：`LoginCard`（账号密码、密码可见性、记住密码、验证码输入/图片刷新/点击换图、登录）、`DormTag`、`HotBalanceCard` / `ColdBalanceCard`（余额、`BalanceTitle/Amount`）、`DormCard`（热水/冷水绑定与修改入口、`DormRow`）、`ValveCard`（开阀/长按使用、`ValveUsingCapsule`、使用中分钟、禁用说明）、退出登录确认、刷新状态。
+- [ ] 绑定宿舍流程 `LxtBindScreen`（`lxt/bind` 及 `lxt/bind/1`、`/2`、`/3` 四级：校区→楼栋→楼层→宿舍）、`BindCampusCard`、面包屑/已选提示、无数据空态、重新加载、查询设备中/失败提示、确认绑定；校验热水机/冷水表/不支持远程开阀分支。
+- [ ] 开阀流程 `lxt/valve`、`lxt/valve/1`、`/2`、`/3`（选择对应宿舍/设备层级）、确认开阀、继续开阀提示。
+- [ ] 所有输入、验证码图片、按钮、进度与错误态换 Glasmio 控件与 Alert/Sheet。
+
+### 3.5 电费（`elec`）
+- [ ] `ElecScreen` 顶栏、`QueryCard`（剩余电量、低电量告警、上次查询/刷新中/未刷新、抄表时间、折合电费、日均、预计可用天数）、`ElecErrorBanner`、`RechargeEntryCard`、`ResultCard`、`InfoRow`。
+- [ ] `DormEditorDialog` 修改宿舍（楼栋/房间号输入、取消、保存并查询、失败信息）改 Sheet/Alert 表单。
+- [ ] 充值流程：`RechargeDialog`、`RechargeDialogHeader`、`RechargeAmountContent`（金额输入、快捷金额、1–1000 限制）、支付方式选择、`QrRechargeContent`（生成中/二维码/过期/重新生成/保存二维码/打开支付 App/已完成支付/暂不支付/自动查询状态）、`RechargeSuccessContent`（成功、订单号、刷新说明、完成）。
+- [ ] `RechargePeriodMenu` 充值周期菜单（近 N 月）改 `GlasmioMenu`/`PopUpButton`。
+- [ ] 充值历史：`HistoryCard`、`RechargeRow`、`RechargeMonthlyBars`、`StatCell`、`RemainingSparkline`（用 `Canvas` 保留）、`RechargeMonthlyBars`、分页/查看全部/收起、空态；历史加载状态。
+- [ ] 二维码生成、保存图片权限/分享逻辑不变，仅 UI 外壳替换。
+
+### 3.6 体育馆预约（`gym`）
+- [ ] `GymScreen` 顶栏（退出登录/返回）、两级 Tab（场地预约 / 我的预约）改 Glasmio tab/segmented；刷新。
+- [ ] 场地预约：`VenueTab`、`DateChip` 日期条（今天/明天/更多日期）、`VenueFilterRow` 项目筛选（全部/可约/筛选清除）、`VenueCard`（项目/场地/时段/时长）、空态、`VenueChipReveal` 动效（可简化或保留业务动画）。
+- [ ] `SlotPickerDialog` 时段选择、`BookingDialog`（手机号输入校验、预约时长、确认预约、取消）、取消预约确认对话框。
+- [ ] 我的预约：`RecordsTab`、`SemesterDeckCard`、`SemesterHeader`、`RecordCard`、`StatusPill`、`EmptyHint`、学年学期展开/收起、预约时长统计与抵消公里数。
+- [ ] 登录/鉴权状态：`GymAuthRequiredScreen`（统一身份认证会话说明、当前账号继续、重新登录、其他账号登录）、`GymLoadingScreen`、退出确认、错误/重试。
+
+### 3.7 考试（`exam`）
+- [ ] `ExamScreen` 顶栏、登录提示、`ExamTabsOverlay`（未考/已考）、`ExamContent` 下拉刷新/加载/错误/空态、`ExamOverview`（下一场/总场次/结束提示）、`DayHeader`（日期分组：今天/明天/后天/倒计时/周后）、`ExamCard`（时间、地点、座位、监考）、`ExamInfoRow`、`ExamEmptyCard`、`ExamHeader` 说明文字、`ExamTabEmpty`。
+- [ ] Tab 切换动效与新分段控件衔接，解析数据/状态逻辑不动。
+
+### 3.8 成绩与绩点（`grades`、`grades/gpa`）
+- [ ] `GradesScreen`：顶栏（返回/刷新）、登录提示、`GradesContent` / `GradesTabsOverlay`（成绩/绩点两个视图，含 Route 与 Tab 的对应）、加载/错误/空态。
+- [ ] 成绩总览：`GradesOverview`、`StatTile`（平均绩点/已修学分/课程门数等）、`TermSummary`、`GradeList`、`GradeRow`（课程、学分、成绩、绩点、详情箭头）、`SectionTitle`。
+- [ ] `GradeDetailDialog`（`GradeDetailBody`、`GradePartRow`：总评、成绩构成、分项成绩、排名、分项缺失提示）改 Sheet/Alert。
+- [ ] 绩点视图/独立 `GpaScreen`：`GpaContent`、`GpaHero`、`GpaTermCard`、`GpaBar`（学期绩点条形图）、`GpaLoadingCard`、`GpaTermList`、空态与教务口径说明。
+- [ ] `AcademicUi` 的 `TermChips` 与 `AcademicDetailDialog` 同步迁移。
+
+### 3.9 教评（`eval`）
+- [ ] `EvalScreen`：顶栏、登录提示、`EvalTabsOverlay`（本学期 / 往期）、`EvalContent` / `EvalPage` 下拉刷新与加载/错误/空态、`EvalTermHeader`、`EvalTaskCard`（课程、结课日期、已评价/未开放/状态、跳转明细）、`EvalEmptyCard`。
+- [ ] `EvalSubmitBlockedDialog`（教务未开放提交入口说明）→ `GlasmioAlertDialog`。
+- [ ] `EvalDetailDialog` / `EvalDetailBody`（评价得分、题目、答案、分值、意见）→ `GlasmioBottomSheet` + 列表。
+
+### 3.10 体测（`physical`、`physical/detail`）
+- [ ] `PhysicalScreen`：顶栏、登录提示、`PhysicalContent` 加载/错误/空态、学年列表、`PhysicalTestCard`（总分、等级、各学年）、刷新。
+- [ ] `PhysicalDetailScreen`：学年详情、`PhysicalSummaryCard`、`PhysicalGroupCard`、`PhysicalDetailRow`、缺失学年提示与刷新、返回列表、说明文字。
+- [ ] 待定数据页 `AcademicStatePage` 同步新样式。
+
+### 3.11 校园网（`campus`、`campus/accounts`）
+- [ ] `CampusScreen`：顶栏（账号、设置、返回）、`StatusCard`（检测中/认证中/已连接/失败/未连接/需要登录/可直接上网/断开中/连接中、重新检测、连接/断开/重新认证按钮）、`ActionCard`、`LogCard`（运行日志、清空、空态）、错误与加载文案。
+- [ ] 账号管理 `CampusAccountsScreen`（`campus/accounts`）：`AccountsSectionHeader`、`AccountCard`（选中状态、宽带账号、未保存/已保存密码、编辑/删除）、`SelectRadio`、`RowIconButton`、添加账号、空态引导、密码库缺失提示。
+- [ ] `AccountEditorDialog`（添加/编辑宽带账号、密码输入显示、取消、保存）、`CampusSettingsDialog`（日志记录开关等）。
+- [ ] 逻辑（票据、心跳、Cipher 库）不动，仅 UI。
+
+### 3.12 更多 / 我 / 登录 / 教务 Web
+- [ ] `MoreScreen` 已完成（见 3.1）；确认“所有工具都在常用页了”空态与拖拽重排跨页状态一致。
+- [ ] `MeScreen` 已完成（见 3.1）；退出确认 `Dialog`、登录入口转 `openSubpage("me/login")`、JXGL 链接入口。
+- [ ] `AuthLoginScreen`（`me/login`）：统一身份认证登录页、学号/密码输入、密码显隐、记住密码开关、登录按钮、错误提示、返回、说明；`SliderCaptchaDialog`（安全验证说明、滑块拖动、刷新/失败重试）→ Glasmio 表单 + Sheet/Alert，滑块为自定义 Canvas/控件保留但外皮更新。
+- [ ] `JxglWebScreen`（`me/jxgl`）：WebView 容器、`JxglAuthOverlay`（会话失效自动重登、重连、重新登录）、顶栏返回/刷新、加载失败处理；`WyuTopBarMenu` 迁移。
+
+### 3.13 设置（`settings`）
+- [ ] `SettingsScreen` 顶栏、大标题、滚动分区与卡片分组。
+- [ ] 壁纸：`WallpaperPicker` 网格、`WallpaperTile`、系统壁纸选择、自定义相册选取、`WyuWallpaperCropDialog` 裁剪、`CustomBrightnessCard`（自定义壁纸明暗亮度调节）、`SettingDropdown`/`FollowSystemChip` 适配。
+- [ ] 外观：深浅色模式下拉（系统/浅色/深色）→ `GlasmioPopUpButton`/菜单；主题卡片主题选项（含不支持提示）；模糊度滑块（如果保留，改 `GlasmioSlider`）；高级模式入口。
+- [ ] 字号：滑块 + 跟随系统 Chip + 当前值/说明；对照 Glasmio 动态字号交互。
+- [ ] 取色方案：`PaletteSchemePickerDialog` / `PaletteSchemeRow` / `PaletteTile` / `PaletteStripe` 改 Sheet/Alert 选择器；确认莫奈主题色与 Glasmio 主题共存方式。
+- [ ] 演示模式开关、隐私/关于区：检查更新（`UpdateResultDialog`：检查中/新版本/已是最新/失败/未发布、前往下载/稍后/重试/取消/知道了）、GitHub 项目链接、致谢、版本号。
+- [ ] `SoftGlassAdvancedScreen`（`settings/advanced`）：`TuneSlider` / `TuningSection` 五组参数（折射与边缘、反射、背景与色调、混合与内层、光照与背景）、恢复默认确认与生效提示——Glasmio 参数体系不同：决定下线该页（推荐，改用 `GlassAppearance` 的开关）或保留为调试页并映射到 Glasmio 可调项。
+
+## 4. 构建、验证与收尾
+
+- [ ] `assembleRelease` 通过；R8/资源压缩不误删 Glasmio AGSL 着色器、SF Symbols 目录、字体资源；补 proguard 规则（如有）。
+- [ ] 16KB/arm64 产物验证：`readelf -lW` 每个 LOAD 对齐 `0x4000`、`zipalign -c -P 16 -v 4`；确认新增依赖不引入新 `.so`；APK 体积与启动时间记录。
+- [ ] 兼容矩阵真机/模拟器：Android 12(31)、12L(32)、13(33)、14、15、16+；浅色/深色、系统壁纸/自定义壁纸、follow system、减少透明度、1.3 字号、中文长文案折行、横竖屏/小屏、单手模式、三键与手势导航、键盘弹出。
+- [ ] 功能回归：10 个工具全流程、全部二级页、全部对话框/Sheet 打开关闭与旋转/返回、登录态过期/自动重登、下拉刷新、后台恢复、通知/提醒入口直达、Deep link/Widget（如有）。
+- [ ] 性能：玻璃层密集页（课表时间轴、首页卡片、电费图表、成绩页）帧率/1% Low；避免 `GlasmioBackdropHost` 录制根包含控件导致自引用；长列表用稳定 key；扫描重复/无用重组。
+- [ ] 动效与手势：导航推拉/侧滑返回/预测性返回、Sheet 多档吸附/拖拽、菜单锚点 morph、Alert 缩放、按钮按下高亮/LittleGlow、滚动标题折叠与渐进模糊；快速连续点击不重入、不闪重影。
+- [ ] 可访问性：`SfIcon`/纯图标按钮 contentDescription、Switch/Stepper 语义、对比度、TalkBack 焦点顺序、动态字体截断。
+- [ ] 清理：删除 Miuix 三个依赖与 `MiuixCompat.kt`、`WyuMiuixBlur.kt`；删除 `material-icons-extended`（若 SF Symbols 全覆盖）；删除废弃自研玻璃/动效文件与无用 import（Kotlin 不报未使用 import，按项目约定扫描）；更新 README/设置项文案；截图留档（打码学号/宿舍）。
+- [ ] 同步：仅提交代码到 GitHub，不发布 release/不上传 APK（沿用项目约定）；文档中不引用逆向资料。
+
+## 5. 已拍板（2026-12-18）
+
+1. **minSdk**：升 31（已完成 `app/build.gradle.kts`，AGSL 在 31/32 自动降级）。
+2. **页面转场**：删除 `CardMorph / SharedViewTransition` 自研 morph，全部改用 Glasmio 原生导航转场 + 侧滑返回 + 底部标签过渡（Demo `SampleNavigation` 样式）；首页三个标签**取消左右滑动切换**，只用 Demo 的淡入淡出/标签转场。
+3. **SF Pro**：随包提供正体/斜体，接 `GlasmioIconProvider` 与 `glasmioTypography`；中文仍回退系统字体。保留原字体体积/授权记录位置。
+4. **玻璃**：完全使用 Glasmio 材质；`SoftGlassAdvancedScreen` 与自研调参页、相关设置项先移除，`WyuSoftGlass/WyuLiquidGlass/WyuCardGlass` 等只作迁移过渡，清完页面即删。
+5. **莫奈取色**：保留能力，后续再做（先锁定现有 `WyuPaletteScheme` 与 wallpaper seed 数据，不接入首轮 UI；主题色先由 Glasmio 默认 + 壁纸主色映射，二级阶段恢复取色方案入口）。
+
+
+## 6. 进度快照（2026-12-18 00:50）
+
+已完成（编译通过、release 构建成功、真机启动无崩溃，WIP 包见桌面 `WyuTools-3.6-ios-wip-20261218-0049.apk`）：
+- `app/build.gradle.kts`：minSdk 升 31，接入 `glasmio-scaffold/preference/icons:0.1.7`（依赖解析、release 构建已验证）。
+- `Theme.kt`：`GlasmioTheme` + `GlasmioBackdropHost` 接入，旧 `MiuixTheme` 暂时内嵌作迁移桥；颜色角色映射到 `GlassColors` / `WyuColorScheme`。
+- 27 个 UI 文件：Miuix `Text` / `Icon` / `LocalContentColor` 全部改为 Material3；`MiuixTheme.colorScheme` 与 `MiuixTheme.textStyles` 全部改为 `WyuColorScheme.current` / `WyuType.*`（新增 `WyuDesign.kt`，字体走 `IosTypography`）。
+- `WyuGlass.kt`：`Card`、`Button`、`TextButton`、`IconButton` 改为 `GlassSurface` / `GlasmioButton` / `GlasmioIconButton` 实现（旧签名保留，旧调参参数暂为空操作）。
+- `HomeScreen.kt`：去掉 `HorizontalPager` 左右滑动，改为点按 + `AnimatedContent` 的 `fadeIn() togetherWith fadeOut()`（对应 Demo 根标签过渡）。
+
+下一步（按依赖顺序）：
+1. `WyuChrome.kt` 壳层：顶栏/大标题/页面脚手架/底部导航/页面转场；接 `GlasmioNavigationBar`、`GlasmioPinnedListPage`、`GlasmioNavDisplay`；删除 `CardMorph` / `SharedViewTransition` / `WyuMorphPageState`。
+2. `GlassTextField` 换 `GlasmioTextField`（同步改 5 处输入过滤调用），`WyuDropdownMenu`、`MiuixCompat` 弹窗换 Glasmio Alert/Sheet/Menu。
+3. 逐页清理剩余 Miuix 直连控件（Switch/Slider/Checkbox/TextField/SmallTitle/CircularProgressIndicator 等）与旧玻璃文件。
+4. SF Pro 字体入包、设置页移除高级玻璃调参、莫奈取色回归。
+
+
+## 7. 进度快照（2026-12-18 01:05）
+
+已完成（编译、release 构建、真机验证通过，WIP 包：`WyuTools-4.0-ios-wip-20261218-0105.apk`）：
+- 底部导航：`WyuNavigatorBar` 改为 `GlasmioNavigationBar` + `GlasmioTabItem` + `SfSymbol`（旧自绘拖拽/lens 实现已删）。
+- 分段控件：`WyuFloatingTabs` 改为 `GlasmioSegmentedControl`（旧自绘拖拽/thumb 实现已删；`selectionFraction`/`lightThumb` 暂为空参）。
+- 顶栏圆钮：`WyuTopBarGlassButton` 用 `GlasmioIconButton`。
+- 删除 `CardMorph.kt`、`SharedViewTransition` 的 morph / 厂商共享元素启动逻辑与 `sharedview-kit` AAR 依赖；`WyuMorphPageState` 留作无害空状态，页面里的 morph graphicsLayer 尚未清。
+- `MainActivity.WyuApp` 改用 `GlasmioNavDisplay` + 字符串 backStack（27 个 destination 全部迁入 `NavEntry`），iOS 推入/30% 视差/侧滑返回/预测性返回由库接管；首页卡片回调改为直接 `openSubpage(route)`。
+- 弹窗兼容层 `WyuOverlayDialog` 内部包一层透明 `GlasmioBackdropHost`，避免 Miuix 弹窗窗口里的 Card/Button 因找不到宿主崩溃（背景仍由弹窗自身压暗）。
+
+下一步：
+1. 弹窗全部换 `GlasmioAlertDialog` / `GlasmioBottomSheet` / `GlasmioActionSheet`，菜单换 `GlasmioMenu`/`GlasmioCascadingMenu`/`GlasmioPopUpButton`，删除 `MiuixCompat` 与 `WyuDropdownMenu` 旧实现；移除 `Scaffold`+`MiuixPopupHost` 桥。
+2. `WyuPageScaffold`/`WyuActionBar`/`WyuChrome` 旧壳与 `WyuCardGlass`/`WyuSoftGlass`/`WyuLiquidGlass`/`WyuGlass` 旧玻璃、页面里 `WyuMorphPageState` 引用清理。
+3. 逐页替换列表/表单控件（Switch/Slider/Checkbox/TextField/Progress）与页面视觉；SF Pro 字体入包（用 SF Pro 文本字体，图标走 SfSymbol 矢量/回退）；设置页移除 `SoftGlassAdvancedScreen`；莫奈取色。
+
+
+## 8. 进度快照（2026-12-18 02:10，WIP 包 `wyu-contrast-20261218-0210.apk`）
+
+已完成（编译、release、真机逐页截图验证）：
+- `WyuPageScaffold`：背景层 (`backgroundBackdrop`) + 内容层 (`bodyBackdrop`) 两路录制，`pageBackdrop = rememberCombinedBackdrop(bg, body)`；顶栏遮罩渐进模糊改采 `pageBackdrop`；顶栏/overlay/popup/snackbar 槽用 `PageGlassBackdrop` provide `LocalGlassBackdrop` + `LocalBlurBackdrop`（内容仍采窗级壁纸，避免卡片自引用）。顶栏圆钮、悬浮切换条现在都能霜冻页面内容（壁纸 + 滚动内容）。
+- `WyuFloatingTabs`：`GlasmioSegmentedControl` 外套 `GlassSurface` 胶囊（Glasmio 控件自带 flat 半透明轨是给栏/表单底衬用的，悬空在壁纸上不成立）；成绩/绩点、考试未考/已考、教评本学期/往期、体育馆两 tab 同步生效。
+- `WyuGlass.Button`：接 `size: GlasmioButtonSize?`，并用 `Modifier.heightIn(min = minHeight)` 抵消 GlasmioButton 固定高度（DateChip 54dp 两行不再被压扁）；`GymScreen.DateChip` 用 `Small` 内边距修掉 12/18 换行裁切。
+- 删除 `SharedViewTransition` / `SharedCardSnapshot` / `MorphLaunch` / `cropMorphInset` 及 `HomeScreen/ToolsScreen/MoreScreen/MainActivity` 的 snapshot 参数；路由常量与 `featureRouteOrNull` 移到 `WyuTools.kt`。More 格子的死代码（bounds/launching/rememberGraphicsLayer）清掉。
+- 图标：`WyuIcons.kt` 把全部 Material 名映射到 SF Symbols；`app/build.gradle.kts` 删除 `material-icons-extended`。
+- 字体：`res/font/sf_pro_text_{regular,semibold,bold}.otf` 接 `glasmioTypography`；`FontWeight.Medium` 暂映射 semibold（Medium/Italic 未入包）。
+- 文字可读性：`WyuType` 深色下统一叠轻暗影；深色 `onSurfaceVariantSummary` 改 `onSurface.copy(alpha=0.82f)`；`WyuAnchoredMenuPopup` 菜单宽度按 CJK 字宽估算（修“跟随系...”截断）。
+- 真机截图通过：首页三 Tab、更多网格、设置（壁纸/亮度/深浅色菜单/通透度）、课表、洗澡（含修改宿舍弹窗）、电费、体育馆、考试、教评、成绩/绩点。
+
+仍待做：`GlassTextField`→`GlasmioTextField`、弹窗内容迁 `GlasmioBottomSheet/ActionSheet`、`AcademicUi` 状态组件与 `TermChips`、列表行用 `GlasmioGroupedList/ListRow`、`WyuTopBarMoreMenu`/`WyuDropdownMenu` 兼容字段收敛、SF Pro 斜体与 Medium、`WyuRoutePage` 空壳与死参数清理、清单其余回归与 16KB 校验。

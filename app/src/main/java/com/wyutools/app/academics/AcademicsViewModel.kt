@@ -8,7 +8,6 @@ import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.auth.SsoException
 import com.wyutools.app.core.friendlyAccessMessage
 import com.wyutools.app.schedule.ScheduleTerm
-import com.wyutools.app.ui.WyuMorphPageState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -117,7 +116,6 @@ class AcademicsViewModel(
                 val raw = auth.fetchGrades()
                 val parsed = withContext(Dispatchers.Default) { AcademicsParser.parseGrades(raw) }
                 prefs.edit().putString(KEY_GRADES, raw).apply()
-                if (hadData) WyuMorphPageState.awaitSettled()
                 _grades.update {
                     it.copy(
                         data = parsed,

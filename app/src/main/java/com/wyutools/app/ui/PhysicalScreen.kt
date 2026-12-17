@@ -16,11 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,9 +32,7 @@ import com.wyutools.app.academics.PhysicalData
 import com.wyutools.app.academics.PhysicalTest
 import com.wyutools.app.academics.PhysicalUiState
 import com.wyutools.app.auth.AuthViewModel
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 
 /**
  * 体测：每学年一张总分卡片，点开进入二级页面看各项成绩。
@@ -146,8 +139,8 @@ private fun PhysicalContent(
             item(key = "head") {
                 Text(
                     text = "全国大学生体质健康测试",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     // 列表 16dp 页边距 + 12dp，与顶栏大标题对齐。
                     modifier = Modifier.padding(start = 12.dp, bottom = 10.dp),
                 )
@@ -166,7 +159,7 @@ private fun PhysicalContent(
                         ) {
                             Text(
                                 text = "还没有体测成绩",
-                                style = MiuixTheme.textStyles.headline2,
+                                style = WyuType.headline2,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.height(6.dp))
@@ -183,8 +176,8 @@ private fun PhysicalContent(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "数据来自教务系统，缓考、免测等特殊标记以教务处记录为准。",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier.padding(start = 12.dp),
                 )
             }
@@ -194,7 +187,7 @@ private fun PhysicalContent(
 
 @Composable
 private fun PhysicalTestCard(test: PhysicalTest, onClick: () -> Unit) {
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     val score = test.total?.toDoubleOrNull()
     val failing = score != null && score < 60
     Card(
@@ -222,7 +215,7 @@ private fun PhysicalTestCard(test: PhysicalTest, onClick: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = test.termName,
-                    style = MiuixTheme.textStyles.headline2,
+                    style = WyuType.headline2,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -230,8 +223,8 @@ private fun PhysicalTestCard(test: PhysicalTest, onClick: () -> Unit) {
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = test.groups.joinToString(" · ") { it.title }.ifEmpty { "暂无明细" },
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -240,17 +233,17 @@ private fun PhysicalTestCard(test: PhysicalTest, onClick: () -> Unit) {
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = test.total ?: "—",
-                    style = MiuixTheme.textStyles.title2.copy(fontSize = 26.sp),
+                    style = WyuType.title2.copy(fontSize = 26.sp),
                     fontWeight = FontWeight.SemiBold,
-                    color = if (failing) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurface,
+                    color = if (failing) WyuColorScheme.current.error else WyuColorScheme.current.onSurface,
                 )
                 Text(
                     text = test.level ?: "标准总分",
-                    style = MiuixTheme.textStyles.footnote2,
+                    style = WyuType.footnote2,
                     color = if (failing) {
-                        MiuixTheme.colorScheme.error
+                        WyuColorScheme.current.error
                     } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        WyuColorScheme.current.onSurfaceVariantSummary
                     },
                 )
             }

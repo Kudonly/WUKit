@@ -19,12 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,12 +37,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.wyutools.app.auth.AuthViewModel
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 
 @Composable
 fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
@@ -117,13 +106,13 @@ fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
                     modifier = Modifier
                         .size(56.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(MiuixTheme.colorScheme.primaryContainer),
+                        .background(WyuColorScheme.current.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.School,
                         contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onPrimaryContainer,
+                        tint = WyuColorScheme.current.onPrimaryContainer,
                         modifier = Modifier.size(28.dp),
                     )
                 }
@@ -131,15 +120,15 @@ fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "五邑大学统一身份认证",
-                        style = MiuixTheme.textStyles.title3,
+                        style = WyuType.title3,
                         fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.onSurface,
+                        color = WyuColorScheme.current.onSurface,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "登录后可建立教务系统会话，并直接打开教务系统。",
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.body2,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -170,7 +159,7 @@ fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
                                 Icons.Outlined.Visibility
                             },
                             contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            tint = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
                     }
                 },
@@ -201,8 +190,8 @@ fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "记住密码",
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurface,
+                    style = WyuType.body2,
+                    color = WyuColorScheme.current.onSurface,
                 )
             }
 
@@ -213,14 +202,14 @@ fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
                     Icon(
                         imageVector = Icons.Outlined.ErrorOutline,
                         contentDescription = null,
-                        tint = MiuixTheme.colorScheme.error,
+                        tint = WyuColorScheme.current.error,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = loginError,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.error,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.error,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -248,14 +237,14 @@ fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Text(
                 text = "账号即学号，密码与学校门户一致。勾选记住密码后，密码使用系统密钥库加密保存在本机。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantActions,
             )
             if (ui.captcha != null) {
                 Text(
                     text = "当前网络环境需要完成安全验证，请在弹窗中拖动滑块。",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }

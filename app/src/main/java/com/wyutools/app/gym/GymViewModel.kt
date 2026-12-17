@@ -7,7 +7,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wyutools.app.auth.sanitizeWyuText
 import com.wyutools.app.core.friendlyAccessMessage
-import com.wyutools.app.ui.WyuMorphPageState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -351,7 +350,6 @@ class GymViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val venues = withContext(Dispatchers.IO) { api.fetchVenues(date) }
                 venueCache[date] = venues
-                WyuMorphPageState.awaitSettled()
                 if (_ui.value.selectedDate != date) return@launch
                 _ui.update {
                     it.copy(
@@ -379,7 +377,6 @@ class GymViewModel(app: Application) : AndroidViewModel(app) {
                 val records = withContext(Dispatchers.IO) {
                     api.fetchRecords().also { cacheRecords(it) }
                 }
-                WyuMorphPageState.awaitSettled()
                 _ui.update {
                     it.copy(
                         records = records,

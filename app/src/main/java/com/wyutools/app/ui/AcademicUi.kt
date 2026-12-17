@@ -16,28 +16,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 // Uses the shared Button from WyuGlass.kt so the haptic tick and glass
 // surface style apply here too.
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 
 /**
  * 成绩 / 绩点 / 体测 / 教评四个页面共用的外壳与小控件。
@@ -99,9 +90,9 @@ internal fun AcademicGlyph(icon: ImageVector, primary: Boolean) {
             .clip(CircleShape)
             .background(
                 if (primary) {
-                    MiuixTheme.colorScheme.primaryContainer
+                    WyuColorScheme.current.primaryContainer
                 } else {
-                    MiuixTheme.colorScheme.errorContainer
+                    WyuColorScheme.current.errorContainer
                 },
             ),
         contentAlignment = Alignment.Center,
@@ -110,9 +101,9 @@ internal fun AcademicGlyph(icon: ImageVector, primary: Boolean) {
             imageVector = icon,
             contentDescription = null,
             tint = if (primary) {
-                MiuixTheme.colorScheme.onPrimaryContainer
+                WyuColorScheme.current.onPrimaryContainer
             } else {
-                MiuixTheme.colorScheme.onErrorContainer
+                WyuColorScheme.current.onErrorContainer
             },
             modifier = Modifier.size(34.dp),
         )
@@ -123,7 +114,7 @@ internal fun AcademicGlyph(icon: ImageVector, primary: Boolean) {
 internal fun AcademicTitle(text: String) {
     Text(
         text = text,
-        style = MiuixTheme.textStyles.title2,
+        style = WyuType.title2,
         fontWeight = FontWeight.SemiBold,
         textAlign = TextAlign.Center,
     )
@@ -133,11 +124,11 @@ internal fun AcademicTitle(text: String) {
 internal fun AcademicBody(text: String, error: Boolean = false) {
     Text(
         text = text,
-        style = MiuixTheme.textStyles.body2,
+        style = WyuType.body2,
         color = if (error) {
-            MiuixTheme.colorScheme.error
+            WyuColorScheme.current.error
         } else {
-            MiuixTheme.colorScheme.onSurfaceVariantSummary
+            WyuColorScheme.current.onSurfaceVariantSummary
         },
         textAlign = TextAlign.Center,
     )
@@ -202,13 +193,13 @@ internal fun AcademicLoginPrompt(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(rememberWyuSquircle(16.dp))
-                .background(MiuixTheme.colorScheme.errorContainer.copy(alpha = 0.55f))
+                .background(WyuColorScheme.current.errorContainer.copy(alpha = 0.55f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Text(
                 text = error,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.error,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.error,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -269,7 +260,7 @@ internal fun AcademicDetailDialog(
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = title,
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -278,8 +269,8 @@ internal fun AcademicDetailDialog(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = subtitle,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

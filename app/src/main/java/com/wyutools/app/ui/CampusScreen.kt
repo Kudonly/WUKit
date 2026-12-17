@@ -31,12 +31,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -69,13 +62,7 @@ import com.wyutools.app.campus.CampusViewModel
 import java.util.Locale
 import kotlin.math.pow
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 
 /**
  * Campus network: session clock first, network state underneath, accounts and
@@ -129,12 +116,11 @@ fun CampusScreen(
                 },
             )
         },
-        popupLayer = { backdrop ->
+        popupLayer = {
             WyuTopBarMoreMenu(
                 show = showActions,
                 onDismiss = { showActions = false },
                 anchor = actionsAnchor,
-                backdrop = backdrop,
                 entries = actionsEntries,
             )
         },
@@ -189,7 +175,7 @@ private fun StatusCard(ui: CampusUiState, vm: CampusViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "连接状态",
-                style = MiuixTheme.textStyles.title3,
+                style = WyuType.title3,
                 modifier = Modifier.weight(1f),
             )
             Box(
@@ -202,7 +188,7 @@ private fun StatusCard(ui: CampusUiState, vm: CampusViewModel) {
                 Icon(
                     imageVector = Icons.Filled.Refresh,
                     contentDescription = "重新检测网络",
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    tint = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -260,11 +246,11 @@ private fun StatusCard(ui: CampusUiState, vm: CampusViewModel) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = subtitle,
-                        style = MiuixTheme.textStyles.footnote1,
+                        style = WyuType.footnote1,
                         color = if (ui.phase == CampusPhase.Failed) {
-                            MiuixTheme.colorScheme.error
+                            WyuColorScheme.current.error
                         } else {
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            WyuColorScheme.current.onSurfaceVariantSummary
                         },
                     )
                 }
@@ -289,8 +275,8 @@ private fun StatusCard(ui: CampusUiState, vm: CampusViewModel) {
                     append(netStateLabel(ui.netState))
                     if (ui.networkLabel.isNotBlank()) append(" · ").append(ui.networkLabel)
                 },
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -301,8 +287,8 @@ private fun StatusCard(ui: CampusUiState, vm: CampusViewModel) {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = ui.netDetail,
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -314,12 +300,12 @@ private fun StatusCard(ui: CampusUiState, vm: CampusViewModel) {
 private fun ActionCard(ui: CampusUiState, vm: CampusViewModel, onOpenAccounts: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
         if (!ui.hasAccount) {
-            Text(text = "还没有保存账号", style = MiuixTheme.textStyles.title3)
+            Text(text = "还没有保存账号", style = WyuType.title3)
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "点右上角「账号」按钮添加宽带账号，保存后即可认证。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(16.dp))
             Button(
@@ -333,18 +319,18 @@ private fun ActionCard(ui: CampusUiState, vm: CampusViewModel, onOpenAccounts: (
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = ui.account, style = MiuixTheme.textStyles.body2)
+                    Text(text = ui.account, style = WyuType.body2)
                     Text(
                         text = "宽带账号",
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote2,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
                 if (ui.online) {
                     Text(
                         text = "在线",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.primary,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.primary,
                     )
                 }
             }
@@ -366,8 +352,8 @@ private fun ActionCard(ui: CampusUiState, vm: CampusViewModel, onOpenAccounts: (
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "当前设备架构缺少密码库，无法认证。",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.error,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.error,
                 )
             }
         }
@@ -380,13 +366,13 @@ private fun LogCard(ui: CampusUiState, vm: CampusViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "运行日志",
-                style = MiuixTheme.textStyles.title3,
+                style = WyuType.title3,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = "清空",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.primary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.primary,
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable { vm.clearLogs() }
@@ -398,8 +384,8 @@ private fun LogCard(ui: CampusUiState, vm: CampusViewModel) {
         if (tail.isEmpty()) {
             Text(
                 text = "还没有日志。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         } else {
             // Only the newest lines are shown: the page itself already scrolls, and
@@ -408,8 +394,8 @@ private fun LogCard(ui: CampusUiState, vm: CampusViewModel) {
                 tail.forEach { entry ->
                     Text(
                         text = entry,
-                        style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote2.copy(fontFamily = FontFamily.Monospace),
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -477,8 +463,8 @@ fun CampusAccountsScreen(vm: CampusViewModel, onBack: () -> Unit) {
                 Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
                     Text(
                         text = "还没有账号，点右上角「+」添加。",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             } else {
@@ -528,14 +514,14 @@ private fun AccountsSectionHeader() {
     ) {
         Text(
             text = "已保存账号",
-            style = MiuixTheme.textStyles.headline2,
+            style = WyuType.headline2,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = "认证时使用选中的账号，点卡片即可切换。",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
     }
 }
@@ -557,11 +543,11 @@ private fun AccountCard(
             SelectRadio(selected = selected)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = account.account, style = MiuixTheme.textStyles.body2)
+                Text(text = account.account, style = WyuType.body2)
                 Text(
                     text = if (account.password.isEmpty()) "未保存密码" else "已保存密码",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
             RowIconButton(icon = Icons.Filled.Edit, description = "编辑", onClick = onEdit)
@@ -578,7 +564,7 @@ private fun AccountCard(
  */
 @Composable
 private fun SelectRadio(selected: Boolean) {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = WyuColorScheme.current
     val ring by animateColorAsState(
         targetValue = if (selected) scheme.primary else scheme.outline.copy(alpha = 0.55f),
         animationSpec = tween(180),
@@ -630,7 +616,7 @@ private fun RowIconButton(icon: ImageVector, description: String, onClick: () ->
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            tint = WyuColorScheme.current.onSurfaceVariantSummary,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -735,11 +721,11 @@ private fun CampusSettingsDialog(ui: CampusUiState, vm: CampusViewModel) {
         Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "运行日志", style = MiuixTheme.textStyles.body2)
+                    Text(text = "运行日志", style = WyuType.body2)
                     Text(
                         text = "记录认证与心跳过程，排查失败时再打开",
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote2,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
                 Switch(checked = ui.logEnabled, onCheckedChange = vm::setLogEnabled)
@@ -778,9 +764,9 @@ private fun netStateLabel(state: CampusNetState): String = when (state) {
 /** Colour of the status dot: amber-free, the verdict is either good, bad, or unknown. */
 @Composable
 private fun netStateColor(state: CampusNetState): Color = when (state) {
-    CampusNetState.NeedLogin, CampusNetState.Online -> MiuixTheme.colorScheme.primary
-    CampusNetState.NoNetwork, CampusNetState.Failed -> MiuixTheme.colorScheme.error
-    CampusNetState.Unknown -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+    CampusNetState.NeedLogin, CampusNetState.Online -> WyuColorScheme.current.primary
+    CampusNetState.NoNetwork, CampusNetState.Failed -> WyuColorScheme.current.error
+    CampusNetState.Unknown -> WyuColorScheme.current.onSurfaceVariantSummary
 }
 
 /**

@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val SplashFadeMs = 320
 private const val SplashMinVisibleMs = 200L
@@ -43,7 +42,7 @@ private val SplashBackgroundDark = Color(0xFF191C1B)
 fun WyuLaunchSplash() {
     val dark = LocalWyuDarkTheme.current
     val background = if (dark) SplashBackgroundDark else SplashBackgroundLight
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     val wallpaper by WyuAppearance.wallpaper.collectAsState()
     val wallpaperResolved by WyuAppearance.customWallpaperResolved.collectAsState()
     var visible by remember { mutableStateOf(true) }

@@ -35,11 +35,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -69,29 +64,36 @@ import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.update.UpdateChecker
 import com.wyutools.app.update.UpdateResult
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
+import io.github.neoruaa.glasmio.core.DefaultGlassDiffusion
+import io.github.neoruaa.glasmio.core.normalizeGlassDiffusion
+import io.github.neoruaa.glasmio.ui.GlasmioSlider
+import io.github.neoruaa.glasmio.ui.GlasmioSliderTrackConfiguration
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private fun glassDiffusionLabel(value: Float): String {
+    val d = normalizeGlassDiffusion(value)
+    return when {
+        abs(d - DefaultGlassDiffusion) < 0.025f -> "默认"
+        d <= 0.15f -> "通透"
+        d >= 0.85f -> "着色"
+        else -> "${(d * 100f).roundToInt()}%"
+    }
+}
 
 @Composable
 fun SettingsScreen(
     authVm: AuthViewModel,
     onBack: () -> Unit,
-    onOpenAdvanced: () -> Unit,
 ) {
     val scroll = rememberScrollState()
     val fraction = rememberWyuCollapseFraction(scroll)
     val demoMode by authVm.demoMode.collectAsState()
     val context = LocalContext.current
     val dark = LocalWyuDarkTheme.current
-    val surface = MiuixTheme.colorScheme.surface
-    val primary = MiuixTheme.colorScheme.primary
+    val surface = WyuColorScheme.current.surface
+    val primary = WyuColorScheme.current.primary
     val selected = LocalWyuWallpaper.current
     val themeMode by WyuAppearance.themeMode.collectAsState()
     val textScale by WyuAppearance.textScale.collectAsState()
@@ -100,13 +102,9 @@ fun SettingsScreen(
     val customWallpaper by WyuAppearance.customWallpaper.collectAsState()
     val brightnessLight by WyuAppearance.customBrightnessLight.collectAsState()
     val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
-    val softGlass by WyuAppearance.softGlass.collectAsState()
-    val cardTheme by WyuAppearance.cardTheme.collectAsState()
     val paletteScheme by WyuAppearance.paletteScheme.collectAsState()
     val monetSeed by WyuAppearance.monetSeed.collectAsState()
-    val softGlassBlur by WyuAppearance.softGlassBlur.collectAsState()
-    val liquidGlassBlur by WyuAppearance.liquidGlassBlur.collectAsState()
-    val softGlassSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val glassDiffusion by WyuAppearance.glassDiffusion.collectAsState()
     var palettePickerOpen by remember { mutableStateOf(false) }
     // Exactly the seed the theme derives from, so the picker previews the
     // palettes that will actually be applied.
@@ -251,14 +249,14 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "深浅色模式",
-                            style = MiuixTheme.textStyles.headline2,
+                            style = WyuType.headline2,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = "选择应用的显示模式",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
                     }
                     SettingDropdown(
@@ -269,137 +267,71 @@ fun SettingsScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            // 主题也统一成「当前值 + 弹出菜单」，和深浅色、电费范围一个形态。
+            // Glasmio 的玻璃通透度（Clear ↔ Tinted），与 demo 的 Liquid Glass 调节一致。
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(
-                        start = 20.dp,
-                        end = 14.dp,
-                        top = 14.dp,
-                        bottom = 14.dp,
-                    ),
-                ) {
+                Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "主题",
-                                style = MiuixTheme.textStyles.headline2,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = cardTheme.summary,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                        SettingDropdown(
-                            current = cardTheme,
-                            options = WyuCardTheme.entries,
-                            optionLabel = { it.label },
-                            optionEnabled = {
-                                it == WyuCardTheme.Default || softGlassSupported
-                            },
-                            onSelect = { WyuAppearance.setCardTheme(context, it) },
+                        Text(
+                            text = "通透度",
+                            style = WyuType.headline2,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = glassDiffusionLabel(glassDiffusion),
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
                     }
-                    if (cardTheme != WyuCardTheme.Default && !softGlassSupported) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "玻璃主题需要 Android 13 及以上系统",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "越低越通透，越高越接近磨砂着色",
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val diffusionTrack = remember {
+                        GlasmioSliderTrackConfiguration(
+                            ticks = listOf(
+                                GlasmioSliderTrackConfiguration.Tick(0f, "通透"),
+                                GlasmioSliderTrackConfiguration.Tick(DefaultGlassDiffusion, "默认"),
+                                GlasmioSliderTrackConfiguration.Tick(1f, "着色"),
+                            ),
+                            allowsTickValuesOnly = false,
                         )
+                    }
+                    GlasmioSlider(
+                        value = normalizeGlassDiffusion(glassDiffusion),
+                        onValueChange = { value ->
+                            val snapped = if (abs(value - DefaultGlassDiffusion) < 0.02f) {
+                                DefaultGlassDiffusion
+                            } else {
+                                value
+                            }
+                            WyuAppearance.setGlassDiffusion(context, snapped)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        trackConfiguration = diffusionTrack,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        for (label in listOf("通透", "默认", "着色")) {
+                            Text(
+                                text = label,
+                                style = WyuType.footnote2,
+                                color = WyuColorScheme.current.onSurfaceVariantSummary,
+                            )
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
-        
-            // The blur is the one knob everyone touches, so it gets its own card
-            // next to the tuning screen instead of hiding under 主题.
-            if (cardTheme != WyuCardTheme.Default && softGlassSupported) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        // One label only: the card is about a single number, so
-                        // the title says what it is and the value rides beside
-                        // it instead of repeating as a slider label.
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "模糊度",
-                                style = MiuixTheme.textStyles.headline2,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "${if (cardTheme == WyuCardTheme.Liquid) liquidGlassBlur else softGlassBlur}%",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Slider(
-                            value = (if (cardTheme == WyuCardTheme.Liquid) liquidGlassBlur else softGlassBlur)
-                                .toFloat(),
-                            onValueChange = {
-                                if (cardTheme == WyuCardTheme.Liquid) {
-                                    WyuAppearance.setLiquidGlassBlur(context, it.roundToInt())
-                                } else {
-                                    WyuAppearance.setSoftGlassBlur(context, it.roundToInt())
-                                }
-                            },
-                            valueRange = WyuSoftGlassBlurMin.toFloat()..100f,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-            // The tuning screen only matters while the material is on.
-            if (softGlass && softGlassSupported) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    pressFeedbackType = PressFeedbackType.Sink,
-                    onClick = onOpenAdvanced,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "高级模式",
-                                style = MiuixTheme.textStyles.headline2,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = "调整折射、反射与边缘等材质参数",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                        Spacer(Modifier.width(16.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -419,14 +351,14 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "字号",
-                                style = MiuixTheme.textStyles.headline2,
+                                style = WyuType.headline2,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 text = "单独调节后只影响本应用",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                style = WyuType.footnote1,
+                                color = WyuColorScheme.current.onSurfaceVariantSummary,
                             )
                         }
                         FollowSystemChip(
@@ -440,8 +372,8 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "大小",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
@@ -450,8 +382,8 @@ fun SettingsScreen(
                             } else {
                                 "${(shownScale * 100).roundToInt()}%"
                             },
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
                     }
                     Slider(
@@ -468,8 +400,8 @@ fun SettingsScreen(
                     // 预览行直接用正文样式，拖动滑条时能立刻看出差别。
                     Text(
                         text = "预览：今天有 3 节课，热水余额 16.04 元",
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.body2,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -486,14 +418,14 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "演示模式",
-                            style = MiuixTheme.textStyles.headline2,
+                            style = WyuType.headline2,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = "用预设资料替换“我”页面的个人信息",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
                     }
                     Spacer(Modifier.width(16.dp))
@@ -504,7 +436,7 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            // 取色方案对默认与柔光玻璃主题同样生效：壁纸种子重映射强调色。
+            // 取色方案对默认与液态玻璃主题同样生效：壁纸种子重映射强调色。
             
             Card(
                 modifier = Modifier
@@ -518,26 +450,26 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "取色方案",
-                                style = MiuixTheme.textStyles.headline2,
+                                style = WyuType.headline2,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 text = paletteScheme.summary,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                style = WyuType.footnote1,
+                                color = WyuColorScheme.current.onSurfaceVariantSummary,
                             )
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(
                             text = paletteScheme.label,
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.primary,
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.primary,
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            tint = WyuColorScheme.current.onSurfaceVariantSummary,
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -569,7 +501,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "检查更新",
-                            style = MiuixTheme.textStyles.headline2,
+                            style = WyuType.headline2,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(3.dp))
@@ -579,8 +511,8 @@ fun SettingsScreen(
                             } else {
                                 "当前版本 $versionName · 通过 GitHub Releases 检查"
                             },
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
                     }
                     Spacer(Modifier.width(16.dp))
@@ -590,7 +522,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            tint = WyuColorScheme.current.onSurfaceVariantSummary,
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -611,29 +543,29 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "GitHub 项目",
-                            style = MiuixTheme.textStyles.headline2,
+                            style = WyuType.headline2,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = "Kudonly/WYUTools · 查看源码与发布版本",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
                     }
                     Spacer(Modifier.width(16.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        tint = WyuColorScheme.current.onSurfaceVariantSummary,
                         modifier = Modifier.size(22.dp),
                     )
                 }
             }
             Text(
                 text = "部分接口实现来源于 shiyi，在此感谢。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.primary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.primary,
                 modifier = Modifier
                     .padding(start = WyuTextInset, end = 20.dp, top = 10.dp, bottom = 10.dp)
                     .clickable { openLink(ShiyiUrl) },
@@ -699,8 +631,8 @@ private fun UpdateResultDialog(
                         .fillMaxWidth()
                         .heightIn(max = 180.dp)
                         .verticalScroll(rememberScrollState()),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -725,7 +657,7 @@ private fun UpdateResultDialog(
 
 /**
  * Small sheet for picking the surface language. Every row previews its material
- * so the choice reads before it is applied. 柔光玻璃 needs the shader path, so
+ * so the choice reads before it is applied. 液态玻璃 needs the shader path, so
  * it is disabled (and explained) below API 33 instead of silently doing nothing.
  */
 
@@ -788,7 +720,7 @@ private fun PaletteSchemeRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val schemeColors = MiuixTheme.colorScheme
+    val schemeColors = WyuColorScheme.current
     val shape = RoundedCornerShape(18.dp)
     val background by animateColorAsState(
         targetValue = if (selected) {
@@ -814,13 +746,13 @@ private fun PaletteSchemeRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = scheme.label,
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = scheme.summary,
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
                 color = schemeColors.onSurfaceVariantSummary,
             )
         }
@@ -839,7 +771,7 @@ private fun PaletteSchemeRow(
 /** 40dp tile: the scheme's primary, secondary container and tertiary stacked. */
 @Composable
 private fun PaletteTile(colors: List<Color>?) {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = WyuColorScheme.current
     val shape = RoundedCornerShape(13.dp)
     val bands = colors ?: listOf(scheme.primary, scheme.secondaryContainer, scheme.tertiaryContainer)
     Column(
@@ -862,7 +794,7 @@ private fun PaletteTile(colors: List<Color>?) {
 /** Wide version of [PaletteTile] for the settings card. */
 @Composable
 private fun PaletteStripe(colors: List<Color>?, height: Dp) {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = WyuColorScheme.current
     val shape = RoundedCornerShape(height / 2)
     val bands = colors ?: listOf(scheme.primary, scheme.secondaryContainer, scheme.tertiaryContainer)
     Row(
@@ -901,14 +833,14 @@ internal fun SoftGlassSliderRow(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = label,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = valueText,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
     }
     Slider(
@@ -935,14 +867,14 @@ private fun CustomBrightnessCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "背景亮度",
-                    style = MiuixTheme.textStyles.headline2,
+                    style = WyuType.headline2,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = "${(brightness * 100).roundToInt()}%",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
             Slider(
@@ -1002,18 +934,18 @@ private fun FollowSystemChip(
 ) {
     val background by animateColorAsState(
         targetValue = if (selected) {
-            MiuixTheme.colorScheme.primary
+            WyuColorScheme.current.primary
         } else {
-            MiuixTheme.colorScheme.surfaceContainerHigh
+            WyuColorScheme.current.surfaceContainerHigh
         },
         animationSpec = tween(180),
         label = "followSystemChipBackground",
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) {
-            MiuixTheme.colorScheme.onPrimary
+            WyuColorScheme.current.onPrimary
         } else {
-            MiuixTheme.colorScheme.onSurfaceVariantSummary
+            WyuColorScheme.current.onSurfaceVariantSummary
         },
         animationSpec = tween(180),
         label = "followSystemChipContent",
@@ -1034,7 +966,7 @@ private fun FollowSystemChip(
     ) {
         Text(
             text = "跟随系统",
-            style = MiuixTheme.textStyles.footnote1,
+            style = WyuType.footnote1,
             color = contentColor,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1,
@@ -1071,7 +1003,7 @@ private fun WallpaperPicker(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                    .background(WyuColorScheme.current.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
                 if (importing) {
@@ -1080,7 +1012,7 @@ private fun WallpaperPicker(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        tint = WyuColorScheme.current.onSurfaceVariantSummary,
                         modifier = Modifier.size(26.dp),
                     )
                 }
@@ -1104,7 +1036,7 @@ private fun WallpaperPicker(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                            .background(WyuColorScheme.current.surfaceContainerHigh),
                     )
                 }
             }
@@ -1140,12 +1072,12 @@ private fun WallpaperTile(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(18.dp)
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     val borderColor by animateColorAsState(
         targetValue = if (selected) {
             primary
         } else {
-            MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.24f)
+            WyuColorScheme.current.onSurfaceVariantSummary.copy(alpha = 0.24f)
         },
         animationSpec = tween(180),
         label = "wallpaperBorder",
@@ -1154,7 +1086,7 @@ private fun WallpaperTile(
         targetValue = if (selected) {
             primary
         } else {
-            MiuixTheme.colorScheme.onSurfaceVariantSummary
+            WyuColorScheme.current.onSurfaceVariantSummary
         },
         animationSpec = tween(180),
         label = "wallpaperLabel",
@@ -1206,7 +1138,7 @@ private fun WallpaperTile(
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onPrimary,
+                        tint = WyuColorScheme.current.onPrimary,
                         modifier = Modifier.size(13.dp),
                     )
                 }
@@ -1215,7 +1147,7 @@ private fun WallpaperTile(
         Spacer(Modifier.height(6.dp))
         Text(
             text = label,
-            style = MiuixTheme.textStyles.footnote1,
+            style = WyuType.footnote1,
             color = labelColor,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1,

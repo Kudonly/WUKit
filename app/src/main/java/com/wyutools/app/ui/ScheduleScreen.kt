@@ -31,10 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -55,6 +51,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -79,17 +77,7 @@ import com.wyutools.app.schedule.scheduleWeekdayLabels
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SliderDefaults
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 
 // The bar never expands here, so the date capsule hangs 8dp under it and the
 // grid starts right below the capsule.
@@ -187,14 +175,15 @@ private data class ScheduleCanvasTone(
 )
 
 private fun scheduleTone(
-    underlay: WyuGlassUnderlay?,
+    wallpaper: ImageBitmap?,
+    dim: Float,
     darkTheme: Boolean,
     left: Float,
     top: Float,
     right: Float,
     bottom: Float,
 ): ScheduleCanvasTone {
-    val luminance = underlay?.meanLuminance(left, top, right, bottom)
+    val luminance = wallpaper?.meanLuminance(left, top, right, bottom, dim)
     val light = luminance?.let { it >= 0.56f } ?: !darkTheme
     return if (light) {
         ScheduleCanvasTone(
@@ -217,13 +206,14 @@ private fun scheduleTone(
     }
 }
 
-private fun WyuGlassUnderlay.meanLuminance(
+private fun ImageBitmap.meanLuminance(
     left: Float,
     top: Float,
     right: Float,
     bottom: Float,
+    dim: Float,
 ): Float? {
-    val source = bitmap
+    val source = asAndroidBitmap()
     if (source.width <= 0 || source.height <= 0) return null
     return runCatching {
         val x0 = (source.width * left).toInt().coerceIn(0, source.width - 1)
@@ -248,31 +238,43 @@ private fun WyuGlassUnderlay.meanLuminance(
             }
             y += stepY
         }
-        if (count == 0) null else sum / count
+        val shade = 1f - dim.coerceIn(0f, 0.92f)
+        if (count == 0) null else (sum / count) * shade
     }.getOrNull()
+}
+
+@Composable
+private fun rememberScheduleWallpaper(): Pair<ImageBitmap?, Float> {
+    val custom = LocalWyuWallpaper.current == WyuWallpaper.Custom
+    val wallpaper = if (custom) LocalWyuCustomWallpaper.current else null
+    val dark = LocalWyuDarkTheme.current
+    val brightnessLight by WyuAppearance.customBrightnessLight.collectAsState()
+    val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
+    val dim = wyuCustomWallpaperDim(if (dark) brightnessDark else brightnessLight)
+    return wallpaper to dim
 }
 
 @Composable
 private fun rememberScheduleAxisTone(): ScheduleCanvasTone {
     val dark = LocalWyuDarkTheme.current
-    val underlay = LocalWyuGlassUnderlay.current
-    return remember(underlay, dark) {
-        scheduleTone(underlay, dark, left = 0f, top = 0.2f, right = 0.13f, bottom = 0.94f)
+    val (wallpaper, dim) = rememberScheduleWallpaper()
+    return remember(wallpaper, dim, dark) {
+        scheduleTone(wallpaper, dim, dark, left = 0f, top = 0.2f, right = 0.13f, bottom = 0.94f)
     }
 }
 
 @Composable
 private fun rememberScheduleGridTone(): ScheduleCanvasTone {
     val dark = LocalWyuDarkTheme.current
-    val underlay = LocalWyuGlassUnderlay.current
-    return remember(underlay, dark) {
-        scheduleTone(underlay, dark, left = 0.03f, top = 0.2f, right = 0.97f, bottom = 0.94f)
+    val (wallpaper, dim) = rememberScheduleWallpaper()
+    return remember(wallpaper, dim, dark) {
+        scheduleTone(wallpaper, dim, dark, left = 0.03f, top = 0.2f, right = 0.97f, bottom = 0.94f)
     }
 }
 
 @Composable
 private fun scheduleAccent(tone: ScheduleCanvasTone): Color {
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     return remember(primary, tone.light) {
         if (tone.light) primary else lerp(primary, Color.White, 0.5f)
     }
@@ -422,12 +424,11 @@ private fun ScheduleContent(
             )
         },
         // 菜单挂在脚手架最顶层：既压得住顶栏，又能拿到页面录制层做玻璃采样。
-        popupLayer = { backdrop ->
+        popupLayer = {
             WyuTopBarMoreMenu(
                 show = showActions,
                 onDismiss = { showActions = false },
                 anchor = actionsAnchor,
-                backdrop = backdrop,
                 entries = actionsEntries,
             )
         },
@@ -509,13 +510,6 @@ private fun ScheduleOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                val morph = WyuMorphPageState.contentProgress
-                val scale = 1f - WyuMorphPageState.ContentShrink * (1f - morph)
-                scaleX = scale
-                scaleY = scale
-                translationY = (1f - morph) * WyuMorphPageState.ContentLift.toPx()
-            },
     ) {
         // The dates get their own capsule right under the bar: they stay put
         // while the grid scrolls under them, and the bar keeps no title.
@@ -1012,68 +1006,9 @@ private fun WeekTimeAxis(
  */
 @Composable
 private fun Modifier.courseGlass(shape: Shape, tint: Color): Modifier {
-    val glassStyle = rememberWyuGlassStyle()
-    val underlay = LocalWyuGlassUnderlay.current
-    val gaussian = LocalWyuGaussianUnderlay.current
-    val wallpaper = LocalWyuGlassBackdrop.current
-    val dark = glassStyle.dark
-    val blur = when {
-        // 课程块很小，液态玻璃用收窄的边缘参数，避免 rim 吃掉整块高度。
-        // 烘焙底图可用时直接采样静态位图，与液态玻璃卡片的烘焙层一致。
-        glassStyle.liquidGlass && underlay != null ->
-            wyuLiquidGlass(
-                backdrop = null,
-                underlay = underlay,
-                shape = shape,
-                cornerRadius = 11.dp,
-                tuning = glassStyle.liquidTuning,
-                dark = dark,
-                baseTint = Color.Transparent,
-                shapeEdgePx = 40f,
-                shapeEdgePow = 2.2f,
-                refractionThicknessPx = 56f,
-                reflectionThicknessPx = 800f,
-            )
-        glassStyle.liquidGlass && wallpaper != null ->
-            wyuLiquidGlass(
-                backdrop = wallpaper,
-                shape = shape,
-                cornerRadius = 11.dp,
-                tuning = glassStyle.liquidTuning,
-                dark = dark,
-                baseTint = Color.Transparent,
-                blurPercent = glassStyle.liquidBlur,
-                shapeEdgePx = 40f,
-                shapeEdgePow = 2.2f,
-                refractionThicknessPx = 56f,
-                reflectionThicknessPx = 800f,
-            )
-        glassStyle.softGlass && !glassStyle.liquid && underlay != null ->
-            wyuCardGlass(
-                underlay = underlay,
-                shape = shape,
-                cornerRadius = 11.dp,
-                style = wyuUpstreamGlassStyle(glassStyle.tuning, dark, glassStyle.blur),
-                tint = Color.Transparent,
-            )
-        glassStyle.softGlass && !glassStyle.liquid && wallpaper != null && LocalWyuGlassReady.current ->
-            wyuUpstreamCardGlass(
-                backdrop = wallpaper,
-                cornerRadius = 11.dp,
-                tuning = glassStyle.tuning,
-                dark = dark,
-                blurPercent = glassStyle.blur,
-                tint = Color.Transparent,
-            )
-        // 兜底两档不判设备支持：开关打开且只有底图时，能模糊就先模糊。
-        glassStyle.softGlassOn && underlay != null -> wyuWallpaperBlur(underlay, shape)
-        !glassStyle.softGlassOn && gaussian != null -> wyuWallpaperBlur(gaussian, shape)
-        wallpaper != null ->
-            textureBlur(backdrop = wallpaper, shape = shape, blurRadius = CourseBlurRadius)
-        else -> this
-    }
+    val dark = LocalWyuDarkTheme.current
     val rim = Color.White.copy(alpha = if (dark) 0.10f else 0.32f)
-    return blur
+    return this
         .background(tint.copy(alpha = if (dark) 0.70f else 0.68f), shape)
         .border(
             width = 0.7.dp,
@@ -1101,14 +1036,14 @@ private fun WeekendHintDialog(show: Boolean, onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth()) {
             Text(
                 text = "周末课表",
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "智能显示默认开启：周六有课就显示周六，周日也有课才显示到周日；整周都没有周末课时只显示周一到周五。关闭后固定显示七天。",
-                style = MiuixTheme.textStyles.body1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.body1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(20.dp))
             WyuDialogButton(text = "知道了", onClick = onDismiss)
@@ -1132,7 +1067,7 @@ internal fun ScheduleCourseDialog(
         Column(Modifier.fillMaxWidth()) {
             Text(
                 text = course.name,
-                style = MiuixTheme.textStyles.headline1,
+                style = WyuType.headline1,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(4.dp))
@@ -1140,8 +1075,8 @@ internal fun ScheduleCourseDialog(
                 text = "${weekdayLabel(selection.date, short = false)} · " +
                     "${selection.date.monthValue}月${selection.date.dayOfMonth}日 · " +
                     "第 ${selection.week} 周",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(14.dp))
             CourseDetailRow(label = "时间", value = courseTimeText(course))
@@ -1179,15 +1114,15 @@ private fun CourseDetailRow(label: String, value: String) {
             modifier = Modifier
                 .width(42.dp)
                 .padding(top = 2.dp),
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
         Spacer(Modifier.width(12.dp))
         Text(
             text = value,
             modifier = Modifier.weight(1f),
-            style = MiuixTheme.textStyles.body1,
-            color = MiuixTheme.colorScheme.onSurface,
+            style = WyuType.body1,
+            color = WyuColorScheme.current.onSurface,
         )
     }
 }
@@ -1198,7 +1133,7 @@ private fun CourseDetailDivider() {
         Modifier
             .fillMaxWidth()
             .height(0.5.dp)
-            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.16f)),
+            .background(WyuColorScheme.current.outline.copy(alpha = 0.16f)),
     )
 }
 
@@ -1273,14 +1208,14 @@ private fun ScheduleSettingsDialog(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "智能显示周六日",
-                    style = MiuixTheme.textStyles.headline2,
+                    style = WyuType.headline2,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "关闭时始终显示七天；开启后按周判断，只在周末有课时多显示周六、周日",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
             Spacer(Modifier.width(16.dp))
@@ -1294,7 +1229,7 @@ private fun ScheduleSettingsDialog(
             Modifier
                 .fillMaxWidth()
                 .height(0.5.dp)
-                .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.24f)),
+                .background(WyuColorScheme.current.outline.copy(alpha = 0.24f)),
         )
         Spacer(Modifier.height(14.dp))
         Row(
@@ -1304,14 +1239,14 @@ private fun ScheduleSettingsDialog(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "当前周次",
-                    style = MiuixTheme.textStyles.headline2,
+                    style = WyuType.headline2,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "把本周设为第 $currentWeek 周",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
             WeekStepperButton(
@@ -1321,7 +1256,7 @@ private fun ScheduleSettingsDialog(
             )
             Text(
                 text = currentWeek.toString(),
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(40.dp),
@@ -1335,19 +1270,19 @@ private fun ScheduleSettingsDialog(
         Spacer(Modifier.height(8.dp))
         Text(
             text = "教务系统不返回当前周次，日期与今日课程会按这里的设置推算。",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
         Spacer(Modifier.height(14.dp))
         Text(
             text = "学期：${data.termName}",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
         Text(
             text = "更新于 ${formatClockStamp(data.fetchedAt)}",
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.outline,
+            style = WyuType.footnote2,
+            color = WyuColorScheme.current.outline,
         )
         Spacer(Modifier.height(18.dp))
         WyuDialogButton(
@@ -1373,7 +1308,7 @@ private fun WeekStepperButton(
     ) {
         Text(
             text = text,
-            style = MiuixTheme.textStyles.headline2,
+            style = WyuType.headline2,
             fontWeight = FontWeight.Medium,
         )
     }
@@ -1391,36 +1326,36 @@ internal fun ScheduleLoginScreen(
             modifier = Modifier
                 .size(72.dp)
                 .clip(CircleShape)
-                .background(MiuixTheme.colorScheme.primaryContainer),
+                .background(WyuColorScheme.current.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Outlined.CalendarMonth,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onPrimaryContainer,
+                tint = WyuColorScheme.current.onPrimaryContainer,
                 modifier = Modifier.size(36.dp),
             )
         }
         Spacer(Modifier.height(20.dp))
         Text(
             text = "登录后导入课表",
-            style = MiuixTheme.textStyles.title2,
+            style = WyuType.title2,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = "登录校园统一身份认证后，会从教务系统读取本学期课表。",
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.body2,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,
         )
         if (error != null) {
             Spacer(Modifier.height(14.dp))
             Text(
                 text = error,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.error,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.error,
                 textAlign = TextAlign.Center,
             )
         }
@@ -1442,8 +1377,8 @@ internal fun ScheduleLoginScreen(
         Spacer(Modifier.height(20.dp))
         Text(
             text = "课表只缓存在本机；不会上传到其他服务。",
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.outline,
+            style = WyuType.footnote2,
+            color = WyuColorScheme.current.outline,
             textAlign = TextAlign.Center,
         )
     }
@@ -1468,28 +1403,28 @@ internal fun ScheduleErrorScreen(
             modifier = Modifier
                 .size(72.dp)
                 .clip(CircleShape)
-                .background(MiuixTheme.colorScheme.errorContainer),
+                .background(WyuColorScheme.current.errorContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Outlined.CloudOff,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onErrorContainer,
+                tint = WyuColorScheme.current.onErrorContainer,
                 modifier = Modifier.size(34.dp),
             )
         }
         Spacer(Modifier.height(20.dp))
         Text(
             text = "课表加载失败",
-            style = MiuixTheme.textStyles.title2,
+            style = WyuType.title2,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = message,
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.body2,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(28.dp))

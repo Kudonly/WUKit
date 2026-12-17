@@ -35,18 +35,6 @@ import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.UnfoldMore
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -104,18 +92,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.theme.LocalContentColor
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.LocalContentColor
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -175,10 +155,6 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     val collapseFraction = rememberWyuCollapseFraction(scrollState)
-    // The cards render at once so the growing window never shows a blank page;
-    // only the data refresh waits for the morph, since its recomposition
-    // mid-flight is what made the animation stutter.
-    val morphSettled = WyuMorphPageState.morphSettled
     // 有缓存就不再占一块「输入宿舍信息」：楼栋与房间已经落盘，日常只需要看余额，
     // 想改的时候从顶栏的编辑按钮进弹窗。
     // 输入卡只在「宿舍已确认」时隐藏：实时输入内容不再影响显隐，
@@ -218,8 +194,8 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(morphSettled) {
-        if (morphSettled) vm.onEntered()
+    LaunchedEffect(Unit) {
+        vm.onEntered()
     }
 
     WyuPageScaffold(
@@ -246,12 +222,11 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
                 },
             )
         },
-        popupLayer = { backdrop ->
+        popupLayer = {
             WyuTopBarMoreMenu(
                 show = showActions,
                 onDismiss = { showActions = false },
                 anchor = actionsAnchor,
-                backdrop = backdrop,
                 entries = actionsEntries,
             )
         },
@@ -265,8 +240,8 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(padding.calculateTopPadding() + 8.dp))
             Text(
                 text = "仅支持校园网访问",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 // 和顶栏大标题同一条左边线：卡片仍在 16dp 页边距上，纯文字补 12dp。
                 modifier = Modifier.padding(start = WyuTextInset - 16.dp),
             )
@@ -311,16 +286,16 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(24.dp))
             Text(
                 text = "数据来自五邑大学电费充值系统",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "充值二维码由学校电费系统生成，支付在微信 / 支付宝完成",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -370,7 +345,7 @@ private fun QueryCard(ui: ElecUiState, vm: ElecViewModel) {
     ) {
         Text(
             text = "输入宿舍信息",
-            style = MiuixTheme.textStyles.title3,
+            style = WyuType.title3,
         )
         Spacer(Modifier.height(16.dp))
         val buildingState = rememberTextFieldState(ui.building)
@@ -404,12 +379,12 @@ private fun QueryCard(ui: ElecUiState, vm: ElecViewModel) {
             Spacer(Modifier.height(8.dp))
             Text(
                 text = error,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.error,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.error,
             )
         }
         Spacer(Modifier.height(16.dp))
-        val idleQueryColor = MiuixTheme.colorScheme.primary
+        val idleQueryColor = WyuColorScheme.current.primary
         val busyQueryColor = lerp(idleQueryColor, Color.Black, 0.16f)
         val queryColor by animateColorAsState(
             targetValue = if (ui.loading) busyQueryColor else idleQueryColor,
@@ -433,7 +408,7 @@ private fun QueryCard(ui: ElecUiState, vm: ElecViewModel) {
                             size = 18.dp,
                             strokeWidth = 2.dp,
                             colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                                foregroundColor = MiuixTheme.colorScheme.onPrimary,
+                                foregroundColor = WyuColorScheme.current.onPrimary,
                             ),
                         )
                         Spacer(Modifier.width(8.dp))
@@ -453,8 +428,8 @@ private fun QueryCard(ui: ElecUiState, vm: ElecViewModel) {
         Spacer(Modifier.height(12.dp))
         Text(
             text = "查询成功后可随时在页面右上角修改宿舍信息",
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote2,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
     }
 }
@@ -466,14 +441,14 @@ private fun ElecErrorBanner(message: String, onRetry: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         colors = CardDefaults.defaultColors(
-            color = MiuixTheme.colorScheme.errorContainer,
-            contentColor = MiuixTheme.colorScheme.onErrorContainer,
+            color = WyuColorScheme.current.errorContainer,
+            contentColor = WyuColorScheme.current.onErrorContainer,
         ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = message,
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
@@ -496,7 +471,7 @@ private fun RechargeEntryCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "电费充值",
-                style = MiuixTheme.textStyles.title3,
+                style = WyuType.title3,
                 modifier = Modifier.weight(1f),
             )
             Button(
@@ -522,10 +497,10 @@ private fun ResultCard(
     refreshing: Boolean = false,
 ) {
     val low = info != null && info.remainingKwh < 20.0
-    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val secondary = WyuColorScheme.current.onSurfaceVariantSummary
     // 低电量不再把整张卡染成错误色：换成一个胶囊标签就够了，
     // 余额本身仍要读得清楚。
-    val statusColor = if (low) MiuixTheme.colorScheme.error else ElecGoodGreen
+    val statusColor = if (low) WyuColorScheme.current.error else ElecGoodGreen
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -536,13 +511,13 @@ private fun ResultCard(
                 modifier = Modifier
                     .size(46.dp)
                     .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                    .background(WyuColorScheme.current.primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Bolt,
                     contentDescription = null,
-                    tint = MiuixTheme.colorScheme.primary,
+                    tint = WyuColorScheme.current.primary,
                     modifier = Modifier.size(26.dp),
                 )
             }
@@ -550,14 +525,14 @@ private fun ResultCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "剩余电量",
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = WyuType.footnote1,
                     color = secondary,
                 )
                 if (dorm.isNotBlank()) {
                     BlurredValue(value = dorm) { text ->
                         Text(
                             text = text,
-                            style = MiuixTheme.textStyles.footnote1,
+                            style = WyuType.footnote1,
                             color = secondary,
                         )
                     }
@@ -573,7 +548,7 @@ private fun ResultCard(
                 ) {
                     Text(
                         text = if (low) "电量偏低" else "电量正常",
-                        style = MiuixTheme.textStyles.footnote2,
+                        style = WyuType.footnote2,
                         fontWeight = FontWeight.Medium,
                         color = statusColor,
                     )
@@ -585,14 +560,14 @@ private fun ResultCard(
             Row {
                 Text(
                     text = kwh,
-                    style = MiuixTheme.textStyles.headline1.copy(fontSize = 44.sp),
+                    style = WyuType.headline1.copy(fontSize = 44.sp),
                     fontWeight = WyuEmphasisWeight,
                     modifier = Modifier.alignByBaseline(),
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "度 (kWh)",
-                    style = MiuixTheme.textStyles.body2,
+                    style = WyuType.body2,
                     color = secondary,
                     modifier = Modifier.alignByBaseline(),
                 )
@@ -614,7 +589,7 @@ private fun ResultCard(
                         append(formatClockStamp(staleAt))
                         append(if (refreshing) "，正在刷新" else "，本次未刷新")
                     },
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = WyuType.footnote1,
                     color = secondary,
                 )
             }
@@ -635,7 +610,7 @@ private fun ResultCard(
         Spacer(Modifier.height(10.dp))
         Text(
             text = "折合电费按 0.63 元/度估算",
-            style = MiuixTheme.textStyles.footnote2,
+            style = WyuType.footnote2,
             color = secondary.copy(alpha = 0.8f),
         )
     }
@@ -666,8 +641,8 @@ private fun DormEditorDialog(
         Column(Modifier.fillMaxWidth()) {
             Text(
                 text = "电费按「楼栋 + 房间号」查询，填数字即可。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -775,7 +750,7 @@ private fun RechargeCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "充值记录",
-                style = MiuixTheme.textStyles.title3,
+                style = WyuType.title3,
                 modifier = Modifier.weight(1f),
             )
             RechargePeriodMenu(
@@ -789,8 +764,8 @@ private fun RechargeCard(
         Spacer(Modifier.height(4.dp))
         Text(
             text = "从学校电费系统读取的历史充值，可对照余额判断补电节奏",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
         Spacer(Modifier.height(12.dp))
         val error = ui.rechargeError
@@ -803,16 +778,16 @@ private fun RechargeCard(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "正在读取充值记录…",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
 
             error != null -> Column {
                 Text(
                     text = error,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.error,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.error,
                 )
                 TextButton(text = "重试", onClick = onRetry)
             }
@@ -822,20 +797,20 @@ private fun RechargeCard(
                 if (ui.result == null) {
                     Text(
                         text = "查询电费后自动读取充值记录",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 } else if (page == null) {
                     Text(
                         text = "暂无充值记录",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 } else if (page.records.isEmpty()) {
                     Text(
                         text = "${ui.period.label}内没有充值记录",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -875,8 +850,8 @@ private fun RechargeCard(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "共 ${page.total} 笔，当前展示 ${page.records.size} 笔；仅显示已成功到账的充值",
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote2,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -944,14 +919,14 @@ private fun RechargeDialogHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MiuixTheme.textStyles.title2,
+                style = WyuType.title2,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
         IconButton(onClick = onDismiss) {
@@ -981,7 +956,7 @@ private fun RechargeAmountContent(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        color = WyuColorScheme.current.surfaceVariant.copy(alpha = 0.5f),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -990,20 +965,20 @@ private fun RechargeAmountContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "当前剩余电量",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = ui.result?.let { "${formatKwh(it.remainingKwh)} 度" } ?: "—",
-                    style = MiuixTheme.textStyles.title3,
+                    style = WyuType.title3,
                     fontWeight = WyuEmphasisWeight,
                 )
             }
             Text(
                 text = "学校电费系统",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
     }
@@ -1025,11 +1000,11 @@ private fun RechargeAmountContent(
     Spacer(Modifier.height(6.dp))
     Text(
         text = "单次充值 1 - 1000 元，支持两位小数",
-        style = MiuixTheme.textStyles.footnote2,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = WyuType.footnote2,
+        color = WyuColorScheme.current.onSurfaceVariantSummary,
     )
     Spacer(Modifier.height(12.dp))
-    Text("支付方式", style = MiuixTheme.textStyles.title4)
+    Text("支付方式", style = WyuType.title4)
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ElecPayChannel.values().forEach { channel ->
@@ -1045,8 +1020,8 @@ private fun RechargeAmountContent(
         Spacer(Modifier.height(12.dp))
         Text(
             text = error,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.error,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.error,
         )
     }
     Spacer(Modifier.height(20.dp))
@@ -1062,7 +1037,7 @@ private fun RechargeAmountContent(
                 size = 20.dp,
                 strokeWidth = 2.dp,
                 colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                    foregroundColor = MiuixTheme.colorScheme.onPrimary,
+                    foregroundColor = WyuColorScheme.current.onPrimary,
                 ),
             )
             Spacer(Modifier.width(8.dp))
@@ -1080,8 +1055,8 @@ private fun RechargeAmountContent(
     Spacer(Modifier.height(10.dp))
     Text(
         text = "输入金额后生成学校电费系统二维码，扫码完成支付，未支付不会扣款。",
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = WyuType.footnote1,
+        color = WyuColorScheme.current.onSurfaceVariantSummary,
     )
     TextButton(
         text = "取消",
@@ -1131,7 +1106,7 @@ private fun QrRechargeContent(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+        color = WyuColorScheme.current.primaryContainer.copy(alpha = 0.5f),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1140,25 +1115,25 @@ private fun QrRechargeContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "充值金额",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
                 Text(
                     text = formatAmountInput(ui.rechargeAmount),
-                    style = MiuixTheme.textStyles.headline2,
+                    style = WyuType.headline2,
                     fontWeight = FontWeight.Bold,
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = "${ui.rechargeChannel.label}扫码支付",
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = WyuType.footnote1,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "订单 ${shortOrderCode(order.orderCode)}",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
         }
@@ -1183,7 +1158,7 @@ private fun QrRechargeContent(
         if (expired) {
             Text(
                 text = "二维码已过期",
-                style = MiuixTheme.textStyles.title4,
+                style = WyuType.title4,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black,
             )
@@ -1196,11 +1171,11 @@ private fun QrRechargeContent(
         } else {
             "二维码有效期 ${formatCountdown(remainingSeconds)}"
         },
-        style = MiuixTheme.textStyles.footnote1,
+        style = WyuType.footnote1,
         color = if (expired) {
-            MiuixTheme.colorScheme.error
+            WyuColorScheme.current.error
         } else {
-            MiuixTheme.colorScheme.onSurfaceVariantSummary
+            WyuColorScheme.current.onSurfaceVariantSummary
         },
     )
     if (expired) {
@@ -1217,7 +1192,7 @@ private fun QrRechargeContent(
                     size = 18.dp,
                     strokeWidth = 2.dp,
                     colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                        foregroundColor = MiuixTheme.colorScheme.onPrimary,
+                        foregroundColor = WyuColorScheme.current.onPrimary,
                     ),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -1291,7 +1266,7 @@ private fun QrRechargeContent(
                 size = 18.dp,
                 strokeWidth = 2.dp,
                 colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                    foregroundColor = MiuixTheme.colorScheme.onPrimary,
+                    foregroundColor = WyuColorScheme.current.onPrimary,
                 ),
             )
             Spacer(Modifier.width(8.dp))
@@ -1316,7 +1291,7 @@ private fun QrRechargeContent(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        color = WyuColorScheme.current.surfaceVariant.copy(alpha = 0.45f),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -1328,18 +1303,18 @@ private fun QrRechargeContent(
                 } else {
                     "1. 已自动尝试打开支付宝；如未跳转，可点击上方按钮或使用「扫一扫」扫描二维码。"
                 },
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Text(
                 text = "2. 支付完成后点击「已完成支付」查询到账结果。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Text(
                 text = "3. 如未点击，系统会自动处理，最迟 1 小时内到账。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
     }
@@ -1353,16 +1328,16 @@ private fun QrRechargeContent(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = ui.payStatusText ?: "正在查询支付结果…",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
     } else if (ui.payStatus == ElecPayStatus.TIMEOUT || ui.payStatus == ElecPayStatus.FAILED) {
         Spacer(Modifier.height(12.dp))
         Text(
             text = ui.payStatusText ?: "暂未查询到支付结果",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.error,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.error,
         )
         if (ui.payStatus == ElecPayStatus.FAILED) {
             TextButton(
@@ -1375,8 +1350,8 @@ private fun QrRechargeContent(
     Spacer(Modifier.height(10.dp))
     Text(
         text = "暂不支付不会取消订单；如已扫码付款，请点击「已完成支付」确认到账。",
-        style = MiuixTheme.textStyles.footnote2,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = WyuType.footnote2,
+        color = WyuColorScheme.current.onSurfaceVariantSummary,
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -1398,33 +1373,33 @@ private fun RechargeSuccessContent(
         modifier = Modifier
             .size(76.dp)
             .clip(CircleShape)
-            .background(MiuixTheme.colorScheme.primaryContainer),
+            .background(WyuColorScheme.current.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = Icons.Filled.CheckCircle,
             contentDescription = null,
             modifier = Modifier.size(44.dp),
-            tint = MiuixTheme.colorScheme.onPrimaryContainer,
+            tint = WyuColorScheme.current.onPrimaryContainer,
         )
     }
     Spacer(Modifier.height(16.dp))
     Text(
         text = formatAmountInput(ui.rechargeAmount),
-        style = MiuixTheme.textStyles.headline1,
+        style = WyuType.headline1,
         fontWeight = FontWeight.Bold,
     )
     Spacer(Modifier.height(6.dp))
     Text(
         text = "支付已确认，电费将稍后到账",
-        style = MiuixTheme.textStyles.body2,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = WyuType.body2,
+        color = WyuColorScheme.current.onSurfaceVariantSummary,
     )
     Spacer(Modifier.height(20.dp))
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        color = WyuColorScheme.current.surfaceVariant.copy(alpha = 0.45f),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             InfoRow("宿舍", dormLabel(ui))
@@ -1435,8 +1410,8 @@ private fun RechargeSuccessContent(
     Spacer(Modifier.height(12.dp))
     Text(
         text = "已自动刷新电费数据；若余额暂未更新，请稍后点击页面刷新。",
-        style = MiuixTheme.textStyles.footnote2,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = WyuType.footnote2,
+        color = WyuColorScheme.current.onSurfaceVariantSummary,
     )
     Spacer(Modifier.height(20.dp))
     Button(
@@ -1459,12 +1434,12 @@ private fun RechargeRow(record: ElecRechargeRecord) {
     ) {
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-            contentColor = MiuixTheme.colorScheme.onPrimaryContainer,
+            color = WyuColorScheme.current.primaryContainer.copy(alpha = 0.55f),
+            contentColor = WyuColorScheme.current.onPrimaryContainer,
         ) {
             Text(
                 text = formatYuan(record.amountYuan),
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             )
@@ -1473,13 +1448,13 @@ private fun RechargeRow(record: ElecRechargeRecord) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = record.method,
-                style = MiuixTheme.textStyles.body2,
+                style = WyuType.body2,
                 fontWeight = FontWeight.Medium,
             )
             Text(
                 text = "${formatRechargeTime(record)} · 订单 ${shortOrderCode(record.orderCode)}",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1487,8 +1462,8 @@ private fun RechargeRow(record: ElecRechargeRecord) {
         Spacer(Modifier.width(8.dp))
         Text(
             text = "已充值",
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.primary,
+            style = WyuType.footnote2,
+            color = WyuColorScheme.current.primary,
         )
     }
 }
@@ -1503,7 +1478,7 @@ private fun RechargeMonthlyBars(records: List<ElecRechargeRecord>) {
     Column {
         Text(
             text = "按月充值",
-            style = MiuixTheme.textStyles.title4,
+            style = WyuType.title4,
         )
         Spacer(Modifier.height(8.dp))
         Row(
@@ -1523,8 +1498,8 @@ private fun RechargeMonthlyBars(records: List<ElecRechargeRecord>) {
                 ) {
                     Text(
                         text = formatYuanCompact(bar.amountYuan),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote2,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                     Spacer(Modifier.height(4.dp))
                     Box(
@@ -1537,12 +1512,12 @@ private fun RechargeMonthlyBars(records: List<ElecRechargeRecord>) {
                                     topEnd = 8.dp,
                                 ),
                             )
-                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.75f)),
+                            .background(WyuColorScheme.current.primary.copy(alpha = 0.75f)),
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = bar.label,
-                        style = MiuixTheme.textStyles.footnote2,
+                        style = WyuType.footnote2,
                     )
                 }
             }
@@ -1584,13 +1559,13 @@ private fun HistoryCard(history: List<ElecSnapshot>, stats: ElecStats) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "用电趋势",
-                style = MiuixTheme.textStyles.title3,
+                style = WyuType.title3,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = "本机记录",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -1609,25 +1584,25 @@ private fun HistoryCard(history: List<ElecSnapshot>, stats: ElecStats) {
             ) {
                 Text(
                     text = formatRecordTime(recent.first().recordedAt),
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
                 Text(
                     text = "近 ${recent.size} 次查询",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
                 Text(
                     text = formatRecordTime(recent.last().recordedAt),
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
         } else {
             Text(
                 text = "每次查询会自动记录读数，积累 2 条以上后显示趋势。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
         Spacer(Modifier.height(16.dp))
@@ -1652,8 +1627,8 @@ private fun HistoryCard(history: List<ElecSnapshot>, stats: ElecStats) {
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "按近期用电速度，当前剩余电量约可用 ${formatDays(stats.daysLeft)}",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
     }
@@ -1664,20 +1639,20 @@ private fun StatCell(label: String, value: String, modifier: Modifier = Modifier
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
-        color = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        color = WyuColorScheme.current.surfaceVariant.copy(alpha = 0.45f),
+        contentColor = WyuColorScheme.current.onSurfaceVariantSummary,
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 text = value,
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
                 fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onSurface,
+                color = WyuColorScheme.current.onSurface,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = label,
-                style = MiuixTheme.textStyles.footnote2,
+                style = WyuType.footnote2,
             )
         }
     }
@@ -1685,9 +1660,9 @@ private fun StatCell(label: String, value: String, modifier: Modifier = Modifier
 
 @Composable
 private fun RemainingSparkline(values: List<Float>, modifier: Modifier = Modifier) {
-    val lineColor = MiuixTheme.colorScheme.primary
+    val lineColor = WyuColorScheme.current.primary
     val fillColor = lineColor.copy(alpha = 0.12f)
-    val gridColor = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.6f)
+    val gridColor = WyuColorScheme.current.dividerLine.copy(alpha = 0.6f)
     Canvas(modifier = modifier) {
         if (values.size < 2) return@Canvas
         val minValue = values.minOrNull() ?: return@Canvas
@@ -1814,7 +1789,7 @@ private fun InfoRow(
     ) {
         Text(
             text = label,
-            style = MiuixTheme.textStyles.body2,
+            style = WyuType.body2,
             color = LocalContentColor.current.copy(alpha = 0.7f),
         )
         Spacer(Modifier.width(16.dp))
@@ -1822,14 +1797,14 @@ private fun InfoRow(
             BlurredValue(value = value) { text ->
                 Text(
                     text = text,
-                    style = MiuixTheme.textStyles.body2,
+                    style = WyuType.body2,
                     fontWeight = FontWeight.Bold,
                 )
             }
         } else {
             Text(
                 text = value,
-                style = MiuixTheme.textStyles.body2,
+                style = WyuType.body2,
                 fontWeight = FontWeight.Bold,
             )
         }

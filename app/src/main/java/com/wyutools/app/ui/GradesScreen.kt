@@ -25,14 +25,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.ShowChart
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -65,11 +57,8 @@ import com.wyutools.app.academics.GpaData
 import com.wyutools.app.academics.GpaRow
 import com.wyutools.app.academics.GpaUiState
 import com.wyutools.app.auth.AuthViewModel
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -308,8 +297,8 @@ private fun GradesTab(
                     if (data.fetchedAt > 0) append(updatedStampLabel(data.fetchedAt))
                     append("共 ${data.terms.size} 个学期 · ${data.all.size} 门课程")
                 },
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
@@ -354,8 +343,8 @@ private fun GpaTab(
             item(key = "gpa-note") {
                 Text(
                     text = "注：教务只统计修读方式为必修的课程；「历年」是教务处默认的统计口径，成绩页的概览也用它。",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
         }
@@ -390,13 +379,6 @@ private fun GradesTabsOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                val morph = WyuMorphPageState.contentProgress
-                val scale = 1f - WyuMorphPageState.ContentShrink * (1f - morph)
-                scaleX = scale
-                scaleY = scale
-                translationY = (1f - morph) * WyuMorphPageState.ContentLift.toPx()
-            }
             .padding(top = rememberWyuStatusBarTopInset())
             .padding(top = 62.dp, start = 16.dp, end = 16.dp),
     ) {
@@ -417,7 +399,7 @@ private fun GradesTabsOverlay(
 /** 与 iOS 同款的三栏概览：平均绩点 / 已修学分 / 课程。 */
 @Composable
 private fun GradesOverview(data: GradesData, gpa: Double?) {
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
@@ -453,20 +435,20 @@ private fun StatTile(
     value: String,
     modifier: Modifier = Modifier,
     unit: String? = null,
-    tint: androidx.compose.ui.graphics.Color = MiuixTheme.colorScheme.onSurface,
+    tint: androidx.compose.ui.graphics.Color = WyuColorScheme.current.onSurface,
 ) {
     Column(modifier = modifier) {
         Text(
             text = title,
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote2,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             maxLines = 1,
         )
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = value,
-                style = MiuixTheme.textStyles.title2.copy(fontSize = 22.sp),
+                style = WyuType.title2.copy(fontSize = 22.sp),
                 fontWeight = WyuEmphasisWeight,
                 color = tint,
                 maxLines = 1,
@@ -475,8 +457,8 @@ private fun StatTile(
                 Spacer(Modifier.width(2.dp))
                 Text(
                     text = it,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier.padding(bottom = 2.dp),
                 )
             }
@@ -496,9 +478,9 @@ private fun SectionTitle(text: String, trailing: String? = null) {
     ) {
         Text(
             text = text,
-            style = MiuixTheme.textStyles.footnote1,
+            style = WyuType.footnote1,
             fontWeight = FontWeight.SemiBold,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             maxLines = 1,
         )
         if (trailing != null) {
@@ -506,8 +488,8 @@ private fun SectionTitle(text: String, trailing: String? = null) {
             Spacer(Modifier.width(10.dp))
             Text(
                 text = trailing,
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 maxLines = 1,
             )
         }
@@ -554,7 +536,7 @@ private fun GradeRow(entry: GradeEntry, onClick: () -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = entry.courseName,
-                style = MiuixTheme.textStyles.body1,
+                style = WyuType.body1,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -573,8 +555,8 @@ private fun GradeRow(entry: GradeEntry, onClick: () -> Unit) {
                     }
                     if (isEmpty()) append(entry.courseCode.orEmpty())
                 },
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -583,16 +565,16 @@ private fun GradeRow(entry: GradeEntry, onClick: () -> Unit) {
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 text = entry.scoreText ?: "—",
-                style = MiuixTheme.textStyles.title2.copy(fontSize = 20.sp),
+                style = WyuType.title2.copy(fontSize = 20.sp),
                 fontWeight = WyuEmphasisWeight,
-                color = if (failed) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurface,
+                color = if (failed) WyuColorScheme.current.error else WyuColorScheme.current.onSurface,
             )
             entry.point?.let { point ->
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = String.format(Locale.US, "绩点 %.2f", point),
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
         }
@@ -602,7 +584,7 @@ private fun GradeRow(entry: GradeEntry, onClick: () -> Unit) {
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                tint = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
     }
@@ -626,8 +608,8 @@ private fun GpaLoadingCard(error: String?) {
         } else {
             Text(
                 text = error,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.error,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.error,
             )
         }
     }
@@ -645,8 +627,8 @@ private fun GpaTermList(rows: List<GpaRow>, best: String?) {
         ) {
             Text(
                 text = "教务没有返回按学期的绩点，只有总平均。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
         return
@@ -666,28 +648,28 @@ private fun GpaTermList(rows: List<GpaRow>, best: String?) {
             ) {
                 Text(
                     text = row.label,
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = WyuType.footnote1,
                 )
                 if (best == row.label) {
                     Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
                             .clip(rememberWyuSquircle(9.dp))
-                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .background(WyuColorScheme.current.primary.copy(alpha = 0.12f))
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                     ) {
                         Text(
                             text = "最高",
-                            style = MiuixTheme.textStyles.footnote2,
+                            style = WyuType.footnote2,
                             fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.primary,
+                            color = WyuColorScheme.current.primary,
                         )
                     }
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = String.format(Locale.US, "%.2f", row.gpa),
-                    style = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
+                    style = WyuType.body1.copy(fontSize = 15.sp),
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -733,7 +715,7 @@ private fun GradeDetailDialog(
 
 @Composable
 private fun GradeDetailBody(detail: GradeDetail) {
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -742,13 +724,13 @@ private fun GradeDetailBody(detail: GradeDetail) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "总评",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Spacer(Modifier.weight(1f))
             Text(
                 text = detail.total ?: "—",
-                style = MiuixTheme.textStyles.title2,
+                style = WyuType.title2,
                 fontWeight = FontWeight.SemiBold,
                 color = primary,
             )
@@ -757,7 +739,7 @@ private fun GradeDetailBody(detail: GradeDetail) {
             Spacer(Modifier.height(16.dp))
             Text(
                 text = "成绩构成",
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(8.dp))
@@ -770,7 +752,7 @@ private fun GradeDetailBody(detail: GradeDetail) {
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "排名",
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(8.dp))
@@ -783,13 +765,13 @@ private fun GradeDetailBody(detail: GradeDetail) {
                 ) {
                     Text(
                         text = rank.type,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote2,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                         modifier = Modifier.width(56.dp),
                     )
                     Text(
                         text = "第 ${rank.rank ?: "—"} 名 / ${rank.total ?: "—"} 人",
-                        style = MiuixTheme.textStyles.footnote1,
+                        style = WyuType.footnote1,
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -803,24 +785,24 @@ private fun GradeDetailBody(detail: GradeDetail) {
 
 @Composable
 private fun GradePartRow(part: GradePart) {
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = part.name,
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
             )
             Spacer(Modifier.weight(1f))
             Text(
                 text = part.score ?: "—",
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = part.weight?.let { "${trimNumber(it)}%" } ?: "",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 modifier = Modifier.width(44.dp),
                 textAlign = TextAlign.End,
             )
@@ -832,7 +814,7 @@ private fun GradePartRow(part: GradePart) {
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                    .background(WyuColorScheme.current.primary.copy(alpha = 0.12f)),
             ) {
                 Box(
                     modifier = Modifier
@@ -955,8 +937,8 @@ private fun GpaContent(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "注：教务只统计修读方式为必修的课程；「历年」是教务处默认的统计口径。",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
         }
@@ -965,7 +947,7 @@ private fun GpaContent(
 
 @Composable
 private fun GpaHero(overall: GpaRow?) {
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
@@ -974,22 +956,22 @@ private fun GpaHero(overall: GpaRow?) {
     ) {
         Text(
             text = "历年平均绩点",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = overall?.let { String.format(Locale.US, "%.2f", it.gpa) } ?: "—",
-                style = MiuixTheme.textStyles.headline1.copy(fontSize = 52.sp),
+                style = WyuType.headline1.copy(fontSize = 52.sp),
                 fontWeight = FontWeight.SemiBold,
                 color = primary,
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 text = "/ 5.0",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 modifier = Modifier.padding(bottom = 10.dp),
             )
         }
@@ -1009,7 +991,7 @@ private fun GpaTermCard(row: GpaRow, best: Boolean) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = row.label,
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
             )
             if (best) {
@@ -1017,21 +999,21 @@ private fun GpaTermCard(row: GpaRow, best: Boolean) {
                 Box(
                     modifier = Modifier
                         .clip(rememberWyuSquircle(9.dp))
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .background(WyuColorScheme.current.primary.copy(alpha = 0.12f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = "最高",
-                        style = MiuixTheme.textStyles.footnote2,
+                        style = WyuType.footnote2,
                         fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.primary,
+                        color = WyuColorScheme.current.primary,
                     )
                 }
             }
             Spacer(Modifier.weight(1f))
             Text(
                 text = String.format(Locale.US, "%.2f", row.gpa),
-                style = MiuixTheme.textStyles.title2,
+                style = WyuType.title2,
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -1047,13 +1029,13 @@ private fun GpaBar(gpa: Double) {
             .fillMaxWidth()
             .height(6.dp)
             .clip(CircleShape)
-            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            .background(WyuColorScheme.current.primary.copy(alpha = 0.12f)),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth((gpa / 5.0).toFloat().coerceIn(0f, 1f))
                 .fillMaxHeight()
-                .background(MiuixTheme.colorScheme.primary),
+                .background(WyuColorScheme.current.primary),
         )
     }
 }

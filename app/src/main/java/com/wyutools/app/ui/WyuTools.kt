@@ -2,19 +2,6 @@ package com.wyutools.app.ui
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Assignment
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.FitnessCenter
-import androidx.compose.material.icons.outlined.RateReview
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.SportsBasketball
-import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material.icons.outlined.WaterDrop
-import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.ui.graphics.vector.ImageVector
-import com.wyutools.app.SharedViewTransition
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +10,19 @@ import org.json.JSONObject
 
 /** 今日：从课表拆出来的单日页，以后会挂更多「今天」相关的东西。 */
 const val ROUTE_TODAY = "today"
+
+/** 工具级页面的路由：列表入口、通知直达与返回都用同一组常量。 */
+const val ROUTE_SCHEDULE = "schedule"
+const val ROUTE_LXT = "lxt"
+const val ROUTE_ELEC = "elec"
+const val ROUTE_GYM = "gym"
+const val ROUTE_SETTINGS = "settings"
+const val EXTRA_START_ROUTE = "com.wyutools.app.extra.START_ROUTE"
+
+private val WyuFeatureRoutes = setOf(ROUTE_SCHEDULE, ROUTE_LXT, ROUTE_ELEC, ROUTE_GYM, ROUTE_SETTINGS)
+
+/** 通知/快捷方式带进来的启动路由只认已知功能页。 */
+fun featureRouteOrNull(route: String?): String? = route?.takeIf(WyuFeatureRoutes::contains)
 
 /** 考试 is its own page; it is not part of the shared-element tool set. */
 const val ROUTE_EXAM = "exam"
@@ -88,10 +88,10 @@ enum class WyuTool(
     val route: String
         get() = when (this) {
             Today -> ROUTE_TODAY
-            Schedule -> SharedViewTransition.ROUTE_SCHEDULE
-            Lxt -> SharedViewTransition.ROUTE_LXT
-            Elec -> SharedViewTransition.ROUTE_ELEC
-            Gym -> SharedViewTransition.ROUTE_GYM
+            Schedule -> ROUTE_SCHEDULE
+            Lxt -> ROUTE_LXT
+            Elec -> ROUTE_ELEC
+            Gym -> ROUTE_GYM
             Exam -> ROUTE_EXAM
             Grades -> ROUTE_GRADES
             Eval -> ROUTE_EVAL

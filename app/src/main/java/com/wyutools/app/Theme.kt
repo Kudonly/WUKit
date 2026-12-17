@@ -1,7 +1,6 @@
 package com.wyutools.app
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,20 +11,40 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.hct.Hct
 import com.wyutools.app.ui.LocalWyuCustomWallpaper
 import com.wyutools.app.ui.LocalWyuDarkTheme
+import com.wyutools.app.ui.LocalWyuColorScheme
 import com.wyutools.app.ui.LocalWyuWallpaper
 import com.wyutools.app.ui.WyuAppearance
+import com.wyutools.app.ui.WyuColorScheme
+import com.wyutools.app.ui.WyuPaletteScheme
 import com.wyutools.app.ui.WyuThemeMode
 import com.wyutools.app.ui.WyuWallpaper
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeController
-import top.yukonga.miuix.kmp.utils.MiuixPopupUtils
+import com.wyutools.app.ui.WyuWindowBackdrop
+import com.wyutools.app.ui.WyuColorSpec
+import com.wyutools.app.ui.wyuDynamicScheme
+import io.github.neoruaa.glasmio.core.GlassAppearance
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.glasmioTypography
+import io.github.neoruaa.glasmio.core.defaultGlassColors
+import io.github.neoruaa.glasmio.core.glasmioColorScheme
+import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
+
+/** SF Pro Text bundled with the app; CJK glyphs fall back to the system font. */
+private val WyuFontFamily = FontFamily(
+    Font(R.font.sf_pro_text_regular, FontWeight.Normal),
+    Font(R.font.sf_pro_text_semibold, FontWeight.Medium),
+    Font(R.font.sf_pro_text_semibold, FontWeight.SemiBold),
+    Font(R.font.sf_pro_text_bold, FontWeight.Bold),
+)
 
 @Composable
 fun WyuTheme(
@@ -46,8 +65,7 @@ fun WyuTheme(
     val hasCustomWallpaper by WyuAppearance.hasCustomWallpaper.collectAsState()
     val monetSeed by WyuAppearance.monetSeed.collectAsState()
     val paletteScheme by WyuAppearance.paletteScheme.collectAsState()
-    // 字号只改字体缩放，不动 dp：布局尺寸保持不变，只有文字跟着放大／缩小。
-    // 编译期的系统值仍然是基准，跟随系统（0）时原样透传。
+    val glassDiffusion by WyuAppearance.glassDiffusion.collectAsState()
     val systemDensity = LocalDensity.current
     val density = if (textScale <= 0f) {
         systemDensity
@@ -57,30 +75,15 @@ fun WyuTheme(
     LaunchedEffect(hasCustomWallpaper) {
         if (hasCustomWallpaper) WyuAppearance.loadCustomWallpaper(appContext)
     }
-    val controller = remember(darkTheme, wallpaper, monetSeed, paletteScheme) {
-        // 取色方案对所有卡片主题生效：自定义壁纸取照片种子，系统壁纸取渐变主色。
-        val seed = if (wallpaper == WyuWallpaper.Custom) {
+    val seed = remember(wallpaper, darkTheme, monetSeed) {
+        if (wallpaper == WyuWallpaper.Custom) {
             monetSeed
         } else {
             wallpaper.seedColor(darkTheme)?.toArgb()
         }
-        if (seed != null) {
-            // 2025 规范只重定义了 均衡 / 鲜艳 / 表达 / 柔和；选到仍然沿用 2021
-            // 映射的方案（单色）时，colorSpec 必须跟着降级，否则颜色会被裁成默认。
-            val palette = paletteScheme
-            ThemeController(
-                colorSchemeMode = ColorSchemeMode.MonetSystem,
-                keyColor = Color(seed),
-                colorSpec = palette.spec,
-                paletteStyle = palette.style(darkTheme),
-                isDark = darkTheme,
-            )
-        } else {
-            ThemeController(
-                colorSchemeMode = ColorSchemeMode.System,
-                isDark = darkTheme,
-            )
-        }
+    }
+    val scheme = remember(seed, darkTheme, paletteScheme) {
+        wyuScheme(seed, darkTheme, paletteScheme)
     }
     CompositionLocalProvider(
         LocalDensity provides density,
@@ -88,16 +91,102 @@ fun WyuTheme(
         LocalWyuWallpaper provides wallpaper,
         LocalWyuCustomWallpaper provides customWallpaper,
     ) {
-        MiuixTheme(controller = controller) {
-            // Miuix dialogs only work inside its Scaffold: it provides the dialog
-            // state and renders the popup host our custom scaffold omits.
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                popupHost = { MiuixPopupUtils.MiuixPopupHost() },
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            ) { _ ->
-                content()
+        val glassColors = defaultGlassColors(darkTheme, scheme.primary).copy(
+            content = scheme.onSurface,
+            secondaryContent = scheme.onSurfaceVariantSummary,
+            container = scheme.surfaceContainer,
+            prominentContainer = scheme.primary,
+            subtleStroke = scheme.outline.copy(alpha = 0.35f),
+            groupedBackground = scheme.background,
+            elevatedBackground = scheme.surface,
+            separator = scheme.dividerLine,
+            tertiaryContent = scheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
+            destructive = scheme.error,
+        )
+        CompositionLocalProvider(LocalWyuColorScheme provides scheme) {
+            GlasmioTheme(
+                isDark = darkTheme,
+                colorScheme = glasmioColorScheme(darkTheme, scheme.primary),
+                colors = glassColors,
+                appearance = GlassAppearance(glassDiffusion = glassDiffusion),
+                typography = glasmioTypography(WyuFontFamily),
+            ) {
+                GlasmioBackdropHost(
+                    modifier = Modifier.fillMaxSize(),
+                    sampledContent = { WyuWindowBackdrop() },
+                    overlayContent = { content() },
+                )
             }
         }
     }
+}
+
+private fun wyuScheme(seed: Int?, dark: Boolean, palette: WyuPaletteScheme): WyuColorScheme {
+    if (seed == null) return wyuFallbackScheme(dark)
+    val spec = when (palette.spec) {
+        WyuColorSpec.Spec2025 -> ColorSpec.SpecVersion.SPEC_2025
+        WyuColorSpec.Spec2021 -> ColorSpec.SpecVersion.SPEC_2021
+    }
+    val d = wyuDynamicScheme(palette.style(dark), Hct.fromInt(seed), dark, spec)
+    return WyuColorScheme(
+        primary = Color(d.primary),
+        onPrimary = Color(d.onPrimary),
+        primaryContainer = Color(d.primaryContainer),
+        onPrimaryContainer = Color(d.onPrimaryContainer),
+        secondaryContainer = Color(d.secondaryContainer),
+        onSecondaryContainer = Color(d.onSecondaryContainer),
+        tertiaryContainer = Color(d.tertiaryContainer),
+        onTertiaryContainer = Color(d.onTertiaryContainer),
+        error = Color(d.error),
+        onError = Color(d.onError),
+        errorContainer = Color(d.errorContainer),
+        onErrorContainer = Color(d.onErrorContainer),
+        background = Color(d.background),
+        onBackground = Color(d.onBackground),
+        surface = Color(d.surface),
+        onSurface = Color(d.onSurface),
+        surfaceVariant = Color(d.surfaceVariant),
+        // 深色下说明文字直接落在壁纸上（自定义壁纸可以很亮），用更亮的次级色 + 排版阴影保可读性。
+        onSurfaceVariantSummary = if (dark) {
+            Color(d.onSurface).copy(alpha = 0.82f)
+        } else {
+            Color(d.onSurfaceVariant)
+        },
+        onSurfaceVariantActions = Color(d.onSurfaceVariant),
+        surfaceContainer = Color(d.surfaceContainer),
+        surfaceContainerHigh = Color(d.surfaceContainerHigh),
+        outline = Color(d.outline),
+        dividerLine = Color(d.outlineVariant),
+        windowDimming = Color.Black.copy(alpha = 0.32f),
+    )
+}
+
+private fun wyuFallbackScheme(dark: Boolean): WyuColorScheme {
+    val glass = defaultGlassColors(dark)
+    return WyuColorScheme(
+        primary = if (dark) Color(0xFF0A84FF) else Color(0xFF0088FF),
+        onPrimary = Color.White,
+        primaryContainer = if (dark) Color(0xFF004A8F) else Color(0xFFD6E8FF),
+        onPrimaryContainer = if (dark) Color(0xFFCFE5FF) else Color(0xFF004B87),
+        secondaryContainer = if (dark) Color(0xFF2C2C2E) else Color(0xFFE8E8ED),
+        onSecondaryContainer = if (dark) Color.White else Color(0xFF1C1C1E),
+        tertiaryContainer = if (dark) Color(0xFF2C2C2E) else Color(0xFFE8E8ED),
+        onTertiaryContainer = if (dark) Color.White else Color(0xFF1C1C1E),
+        error = glass.destructive,
+        onError = Color.White,
+        errorContainer = if (dark) Color(0xFF5A1A17) else Color(0xFFFFE0DE),
+        onErrorContainer = if (dark) Color(0xFFFFDAD6) else Color(0xFF8A1A17),
+        background = glass.groupedBackground,
+        onBackground = glass.content,
+        surface = glass.elevatedBackground,
+        onSurface = glass.content,
+        surfaceVariant = if (dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE),
+        onSurfaceVariantSummary = if (dark) glass.content.copy(alpha = 0.82f) else glass.secondaryContent,
+        onSurfaceVariantActions = glass.content.copy(alpha = 0.72f),
+        surfaceContainer = glass.container,
+        surfaceContainerHigh = if (dark) Color(0xFF2C2C2E) else Color(0xFFEDEDF2),
+        outline = if (dark) Color(0xFF48484A) else Color(0xFFD1D1D6),
+        dividerLine = glass.separator,
+        windowDimming = Color.Black.copy(alpha = 0.32f),
+    )
 }

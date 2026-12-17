@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,8 +29,7 @@ import com.wyutools.app.academics.AcademicsViewModel
 import com.wyutools.app.academics.PhysicalGroup
 import com.wyutools.app.academics.PhysicalItem
 import com.wyutools.app.academics.PhysicalTest
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 
 /**
  * 体测二级页面：某一学年的总分、等级与各项成绩。
@@ -116,9 +111,9 @@ fun PhysicalDetailScreen(
             item(key = "summary") {
                 Text(
                     text = test.termName,
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = WyuType.footnote1,
                     fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     // 列表 16dp 页边距 + 12dp，与顶栏大标题对齐。
                     modifier = Modifier.padding(start = 12.dp, bottom = 10.dp),
                 )
@@ -133,8 +128,8 @@ fun PhysicalDetailScreen(
                 item(key = "remark") {
                     Text(
                         text = remark,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote2,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                     )
                     Spacer(Modifier.height(8.dp))
@@ -144,8 +139,8 @@ fun PhysicalDetailScreen(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "数据来自教务系统，缓考、免测等特殊标记以教务处记录为准。",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier.padding(start = 12.dp),
                 )
             }
@@ -156,9 +151,9 @@ fun PhysicalDetailScreen(
 /** 顶部双栏：总分（强调色）/ 等级。 */
 @Composable
 private fun PhysicalSummaryCard(test: PhysicalTest) {
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     val failing = test.total?.toDoubleOrNull()?.let { it < 60 } == true
-    val totalTint = if (failing) MiuixTheme.colorScheme.error else primary
+    val totalTint = if (failing) WyuColorScheme.current.error else primary
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
@@ -169,13 +164,13 @@ private fun PhysicalSummaryCard(test: PhysicalTest) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "总分",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = test.total ?: "—",
-                    style = MiuixTheme.textStyles.headline1.copy(fontSize = 32.sp),
+                    style = WyuType.headline1.copy(fontSize = 32.sp),
                     fontWeight = WyuEmphasisWeight,
                     color = totalTint,
                     maxLines = 1,
@@ -184,18 +179,18 @@ private fun PhysicalSummaryCard(test: PhysicalTest) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "等级",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = test.level?.takeIf { it.isNotBlank() } ?: "—",
-                    style = MiuixTheme.textStyles.headline1.copy(fontSize = 32.sp),
+                    style = WyuType.headline1.copy(fontSize = 32.sp),
                     fontWeight = FontWeight.SemiBold,
                     color = if (failing) {
-                        MiuixTheme.colorScheme.error
+                        WyuColorScheme.current.error
                     } else {
-                        MiuixTheme.colorScheme.onSurface
+                        WyuColorScheme.current.onSurface
                     },
                     maxLines = 1,
                 )
@@ -215,9 +210,9 @@ private fun PhysicalGroupCard(group: PhysicalGroup) {
     ) {
         Text(
             text = group.title,
-            style = MiuixTheme.textStyles.footnote1,
+            style = WyuType.footnote1,
             fontWeight = FontWeight.SemiBold,
-            color = MiuixTheme.colorScheme.primary,
+            color = WyuColorScheme.current.primary,
         )
         Spacer(Modifier.height(9.dp))
         group.items.forEachIndexed { index, item ->
@@ -235,15 +230,15 @@ private fun PhysicalGroupCard(group: PhysicalGroup) {
  */
 @Composable
 private fun PhysicalDetailRow(item: PhysicalItem) {
-    val primary = MiuixTheme.colorScheme.primary
-    val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val primary = WyuColorScheme.current.primary
+    val summary = WyuColorScheme.current.onSurfaceVariantSummary
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = item.name,
-            style = MiuixTheme.textStyles.footnote1,
+            style = WyuType.footnote1,
             color = summary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -252,7 +247,7 @@ private fun PhysicalDetailRow(item: PhysicalItem) {
         Spacer(Modifier.width(10.dp))
         Text(
             text = item.value?.takeIf { it.isNotBlank() } ?: "—",
-            style = MiuixTheme.textStyles.footnote1,
+            style = WyuType.footnote1,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.End,
             maxLines = 1,
@@ -261,7 +256,7 @@ private fun PhysicalDetailRow(item: PhysicalItem) {
             Spacer(Modifier.width(8.dp))
             Text(
                 text = score,
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
                 fontWeight = FontWeight.SemiBold,
                 color = primary,
                 maxLines = 1,
@@ -277,7 +272,7 @@ private fun PhysicalDetailRow(item: PhysicalItem) {
             ) {
                 Text(
                     text = level,
-                    style = MiuixTheme.textStyles.footnote2,
+                    style = WyuType.footnote2,
                     color = summary,
                     maxLines = 1,
                 )

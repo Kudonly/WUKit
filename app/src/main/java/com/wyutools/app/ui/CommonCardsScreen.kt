@@ -24,9 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -63,10 +60,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -497,8 +491,8 @@ private fun MoreToolsHeader(
     Column {
         Text(
             text = "按住右侧把手，把卡片拖到下面就是收进「更多」，拖回上面就是放回常用。",
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote2,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             modifier = Modifier.padding(start = WyuTextInset, end = 24.dp, bottom = 10.dp),
         )
         Box(Modifier.onGloballyPositioned { onTitleOffset(it.positionInParent().y) }) {
@@ -515,8 +509,8 @@ private fun MoreToolsHeader(
 private fun SectionHint(text: String) {
     Text(
         text = text,
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = WyuType.footnote1,
+        color = WyuColorScheme.current.onSurfaceVariantSummary,
         modifier = Modifier.padding(start = WyuTextInset, end = 24.dp, top = 8.dp, bottom = 8.dp),
     )
 }
@@ -586,7 +580,7 @@ private fun ToolRow(
     modifier: Modifier = Modifier,
     handle: (@Composable (() -> LayoutCoordinates?) -> Unit)? = null,
 ) {
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Row(
         modifier = modifier
@@ -612,14 +606,14 @@ private fun ToolRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = tool.title,
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.Medium,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = tool.summary,
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 maxLines = 1,
             )
         }
@@ -640,7 +634,7 @@ private fun DragHandle(
     active: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val tint = WyuColorScheme.current.onSurfaceVariantSummary
     Box(
         modifier = modifier
             .width(CommonHandleWidth)
@@ -653,7 +647,7 @@ private fun DragHandle(
                 .clip(rememberWyuIconShape(28.dp))
                 .background(
                     if (active) {
-                        MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        WyuColorScheme.current.primary.copy(alpha = 0.14f)
                     } else {
                         Color.Transparent
                     },
@@ -664,7 +658,7 @@ private fun DragHandle(
                 imageVector = Icons.Rounded.DragHandle,
                 contentDescription = "拖动排序",
                 modifier = Modifier.size(18.dp),
-                tint = if (active) MiuixTheme.colorScheme.primary else tint,
+                tint = if (active) WyuColorScheme.current.primary else tint,
             )
         }
     }

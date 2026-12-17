@@ -1,6 +1,7 @@
 package com.wyutools.app.ui
 
 import android.widget.Toast
+import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -40,12 +41,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.SportsBasketball
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -70,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.gym.GymRecord
 import com.wyutools.app.gym.GymSlot
@@ -79,16 +75,9 @@ import com.wyutools.app.gym.GymViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.theme.LocalContentColor
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.LocalContentColor
 import java.time.LocalDate
 import java.util.Locale
 
@@ -242,7 +231,6 @@ private fun GymContent(
     // then compose it once the morph has landed so later swipes stay smooth.
     var prefetchRecords by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        WyuMorphPageState.awaitSettled()
         delay(400)
         prefetchRecords = true
     }
@@ -302,12 +290,11 @@ private fun GymContent(
                 },
             )
         },
-        popupLayer = { backdrop ->
+        popupLayer = {
             WyuTopBarMoreMenu(
                 show = showActions,
                 onDismiss = { showActions = false },
                 anchor = actionsAnchor,
-                backdrop = backdrop,
                 entries = actionsEntries,
             )
         },
@@ -457,13 +444,6 @@ private fun GymTabsOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                val morph = WyuMorphPageState.contentProgress
-                val scale = 1f - WyuMorphPageState.ContentShrink * (1f - morph)
-                scaleX = scale
-                scaleY = scale
-                translationY = (1f - morph) * WyuMorphPageState.ContentLift.toPx()
-            }
             .padding(top = rememberWyuStatusBarTopInset())
             .padding(top = 62.dp),
     ) {
@@ -624,22 +604,25 @@ private fun DateChip(
         modifier = modifier,
         minHeight = 54.dp,
         cornerRadius = 16.dp,
-        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
         colors = if (selected) {
             ButtonDefaults.buttonColorsPrimary()
         } else {
             ButtonDefaults.buttonColors()
         },
+        // 五等分的窄胶囊：compact 内边距才放得下 "12/18"，否则末位数字会换行被裁。
+        size = GlasmioButtonSize.Small,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = datePrimaryLabel(date),
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
             )
             Text(
                 text = "${date.monthValue}/${date.dayOfMonth}",
-                style = MiuixTheme.textStyles.footnote2,
+                style = WyuType.footnote2.copy(lineHeight = 14.sp),
+                maxLines = 1,
             )
         }
     }
@@ -655,8 +638,8 @@ private fun VenueFilterRow(
     Column {
         Text(
             text = title,
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote2,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             // 列表 16dp 页边距 + 12dp，与顶栏大标题对齐。
             modifier = Modifier.padding(start = 12.dp),
         )
@@ -732,7 +715,7 @@ private fun VenueCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = venue.name,
-                    style = MiuixTheme.textStyles.title3,
+                    style = WyuType.title3,
                     fontWeight = FontWeight.SemiBold,
                 )
                 val meta = listOfNotNull(
@@ -743,8 +726,8 @@ private fun VenueCard(
                 if (meta.isNotBlank()) {
                     Text(
                         text = meta,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -757,15 +740,15 @@ private fun VenueCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "可约时段 · ${venue.slots.size} 个",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.primary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.primary,
             )
             Spacer(Modifier.weight(1f))
             venue.maxDurationMinutes?.let { minutes ->
                 Text(
                     text = "单次最长 $minutes 分钟",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
         }
@@ -789,7 +772,7 @@ private fun VenueCard(
             Spacer(Modifier.width(6.dp))
             Text(
                 text = "选择时段",
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
             )
         }
     }
@@ -884,8 +867,8 @@ private fun RecordsTab(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "按学期统计已使用预约时长，每 20 分钟折算 1 公里。",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier.weight(1f),
                 )
                 if (ui.loadingRecords) {
@@ -1081,29 +1064,29 @@ private fun SemesterHeader(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = group.label,
-                    style = MiuixTheme.textStyles.title4,
+                    style = WyuType.title4,
                     fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.primary,
+                    color = WyuColorScheme.current.primary,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "已使用时长 ${group.totalMinutes} 分钟 · 抵消 " +
                         "${offsetKm(group.totalMinutes)} 公里",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
             Spacer(Modifier.width(10.dp))
             Text(
                 text = "${group.records.size} 场",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Spacer(Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.Filled.KeyboardArrowDown,
                 contentDescription = if (expanded) "收起" else "展开",
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                tint = WyuColorScheme.current.onSurfaceVariantSummary,
                 modifier = Modifier
                     .size(20.dp)
                     .graphicsLayer { rotationZ = chevron },
@@ -1158,7 +1141,7 @@ private fun RecordCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = record.venueName,
-                style = MiuixTheme.textStyles.title4,
+                style = WyuType.title4,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
@@ -1168,14 +1151,14 @@ private fun RecordCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "${record.dateRaw} ${record.slot}",
-                style = MiuixTheme.textStyles.body2,
+                style = WyuType.body2,
                 modifier = Modifier.weight(1f),
             )
             record.durationMinutes?.let { minutes ->
                 Text(
                     text = "预约时长 $minutes 分钟",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
         }
@@ -1183,15 +1166,15 @@ private fun RecordCard(
         if (!submitted.isNullOrBlank()) {
             Text(
                 text = "申请时间 $submitted",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
         if (record.violation) {
             Text(
                 text = "存在违约记录",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.error,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.error,
             )
         }
         if (record.canCancel) {
@@ -1212,14 +1195,14 @@ private fun RecordCard(
 @Composable
 private fun StatusPill(text: String, statusCode: String?) {
     val (background, content) = when (statusCode) {
-        "001" -> MiuixTheme.colorScheme.primaryContainer to
-            MiuixTheme.colorScheme.onPrimaryContainer
-        "002" -> MiuixTheme.colorScheme.surfaceVariant to
-            MiuixTheme.colorScheme.onSurfaceVariantSummary
-        "003" -> MiuixTheme.colorScheme.errorContainer to
-            MiuixTheme.colorScheme.onErrorContainer
-        else -> MiuixTheme.colorScheme.secondaryContainer to
-            MiuixTheme.colorScheme.onSecondaryContainer
+        "001" -> WyuColorScheme.current.primaryContainer to
+            WyuColorScheme.current.onPrimaryContainer
+        "002" -> WyuColorScheme.current.surfaceVariant to
+            WyuColorScheme.current.onSurfaceVariantSummary
+        "003" -> WyuColorScheme.current.errorContainer to
+            WyuColorScheme.current.onErrorContainer
+        else -> WyuColorScheme.current.secondaryContainer to
+            WyuColorScheme.current.onSecondaryContainer
     }
     Surface(
         shape = RoundedCornerShape(50),
@@ -1229,7 +1212,7 @@ private fun StatusPill(text: String, statusCode: String?) {
         Text(
             text = text,
             color = content,
-            style = MiuixTheme.textStyles.footnote2,
+            style = WyuType.footnote2,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
@@ -1255,13 +1238,13 @@ private fun EmptyHint(
                 imageVector = Icons.Outlined.SportsBasketball,
                 contentDescription = null,
                 modifier = Modifier.size(32.dp),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                tint = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = message,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.body2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
             )
             if (onRetry != null) {
@@ -1299,9 +1282,9 @@ private fun BookingDialog(
             Text(
                 text = "预约时长约 $duration 分钟",
                 modifier = Modifier.fillMaxWidth(),
-                style = MiuixTheme.textStyles.footnote2,
+                style = WyuType.footnote2,
                 textAlign = TextAlign.Center,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -1324,17 +1307,17 @@ private fun BookingDialog(
             Spacer(Modifier.height(6.dp))
             Text(
                 text = error,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.error,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.error,
             )
         }
         Spacer(Modifier.height(8.dp))
         Text(
             text = "当天只能预约一场；预约成功后请按时到场，违约可能影响后续预约。",
             modifier = Modifier.fillMaxWidth(),
-            style = MiuixTheme.textStyles.footnote2,
+            style = WyuType.footnote2,
             textAlign = TextAlign.Center,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
         Spacer(Modifier.height(16.dp))
         WyuDialogButton(
@@ -1397,28 +1380,28 @@ private fun GymAuthRequiredScreen(
                 modifier = Modifier
                     .size(72.dp)
                     .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.primaryContainer),
+                    .background(WyuColorScheme.current.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.School,
                     contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onPrimaryContainer,
+                    tint = WyuColorScheme.current.onPrimaryContainer,
                     modifier = Modifier.size(36.dp),
                 )
             }
             Spacer(Modifier.height(20.dp))
             Text(
                 text = "需要登录统一身份认证",
-                style = MiuixTheme.textStyles.title2,
+                style = WyuType.title2,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "体育馆预约已接入学校统一身份认证，登录后会自动建立预约系统会话。",
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.body2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
             )
 
@@ -1431,8 +1414,8 @@ private fun GymAuthRequiredScreen(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = "正在建立预约会话…",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             } else {
                 // A silent login failure is the reason this screen exists, so
@@ -1442,8 +1425,8 @@ private fun GymAuthRequiredScreen(
                     Spacer(Modifier.height(16.dp))
                     Text(
                         text = loginError,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.error,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.error,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -1471,8 +1454,8 @@ private fun GymAuthRequiredScreen(
             Spacer(Modifier.height(20.dp))
             Text(
                 text = "登录信息仅保存在本机；若在登录页勾选记住密码，密码会加密保存在本机。",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.outline,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.outline,
                 textAlign = TextAlign.Center,
             )
         }

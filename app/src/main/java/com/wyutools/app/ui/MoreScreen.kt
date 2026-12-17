@@ -32,8 +32,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -77,13 +75,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.wyutools.app.SharedCardSnapshot
-import com.wyutools.app.SharedViewTransition
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -153,7 +147,7 @@ fun MoreContent(
     editing: Boolean,
     tools: List<WyuTool>,
     onMove: (Int, Int) -> Unit,
-    onOpen: (WyuTool, SharedCardSnapshot?) -> Unit,
+    onOpen: (WyuTool) -> Unit,
     onEnterEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -311,13 +305,13 @@ fun MoreContent(
                         imageVector = Icons.Outlined.Swipe,
                         contentDescription = null,
                         modifier = Modifier.size(28.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        tint = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = "所有工具都在常用页了",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -347,7 +341,7 @@ fun MoreContent(
                     }
                 },
                 settling = coasting,
-                onOpen = { snapshot -> onOpen(tool, snapshot) },
+                onOpen = { onOpen(tool) },
                 onLongPress = onEnterEdit,
                 onDragStart = { startDrag(tool.id, index) },
                 onDrag = { delta -> moveDrag(delta) },
@@ -375,7 +369,7 @@ private fun MoreToolCell(
      *  coasting into its slot — the jiggle may start here. */
     settling: Boolean,
     dragOffset: () -> Offset,
-    onOpen: (SharedCardSnapshot?) -> Unit,
+    onOpen: () -> Unit,
     onLongPress: () -> Unit,
     onDragStart: () -> Unit,
     onDrag: (Offset) -> Unit,
@@ -383,7 +377,6 @@ private fun MoreToolCell(
     onDragEnd: (Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val graphicsLayer = rememberGraphicsLayer()
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val view = LocalView.current
@@ -394,43 +387,12 @@ private fun MoreToolCell(
     fun liftToward(target: Float, spec: SpringSpec<Float>) {
         scope.launch { lift.animateTo(target, spec) }
     }
-    val radiusPx = with(density) { MoreIconRadius.toPx() }
     val tileShape = rememberWyuSquircle(MoreIconRadius)
-    val bounds = remember { Rect() }
-    var launching by remember { mutableStateOf(false) }
     // Read inside the gesture, not captured: entering edit mode must not restart
     // the pointer input (that would drop the finger that is already down).
     val editingNow by rememberUpdatedState(editing)
     val liftPx = with(density) { 3.dp.toPx() }
-    val open: () -> Unit = {
-        // Let the tap interrupt an exit that is still playing instead of
-        // waiting for it; the short settle below keeps the capture clean.
-        WyuMorphPageState.interruptMorph()
-        if (!launching) {
-            if (bounds.isEmpty) {
-                onOpen(null)
-            } else {
-                launching = true
-                scope.launch {
-                    // The press already handed the screen to this tap; no need to
-                    // wait for the parallel close to finish.
-                    val bitmap = runCatching {
-                        graphicsLayer.toImageBitmap().asAndroidBitmap()
-                    }.getOrNull()
-                    launching = false
-                    onOpen(
-                        bitmap?.let {
-                            SharedCardSnapshot(
-                                bitmap = it,
-                                bounds = Rect(bounds),
-                                radiusPx = radiusPx,
-                            )
-                        },
-                    )
-                }
-            }
-        }
-    }
+    val open: () -> Unit = { onOpen() }
     val jiggle = rememberJiggle(tool.id, editing && (!dragging || settling))
 
     Column(
@@ -535,40 +497,13 @@ private fun MoreToolCell(
     ) {
         Box(
             modifier = Modifier
-                // The tile in flight is not drawn in its slot: it keeps its size
-                // and place, so the grid never reflows and the morph's target
-                // stays put, but the pixels go away. Read here, in the layer, so
-                // a capture can hide it and record in the same frame.
                 .graphicsLayer {
-                    // Full assignment: a layer block mutates a persistent layer,
-                    // so leaving the value out would freeze it at zero.
-                    alpha = if (WyuMorphPageState.flyingRoute == tool.route) 0f else 1f
                     // 长按/拖动时保持放大，松手才缩回；放大只作用在图标本身，
                     // 下面的标签保持原尺寸。
                     scaleX = lift.value
                     scaleY = lift.value
                 }
                 .size(MoreIconSize)
-                // The tile alone is the morph source: the label under it stays
-                // behind, the way iOS zooms the icon and not the caption.
-                .onGloballyPositioned { coordinates ->
-                    val local = coordinates.boundsInWindow()
-                    val origin = if (SharedViewTransition.boundsUseWindowCoordinate) {
-                        null
-                    } else {
-                        IntArray(2).also(view::getLocationOnScreen)
-                    }
-                    bounds.set(
-                        local.left.roundToInt() + (origin?.get(0) ?: 0),
-                        local.top.roundToInt() + (origin?.get(1) ?: 0),
-                        local.right.roundToInt() + (origin?.get(0) ?: 0),
-                        local.bottom.roundToInt() + (origin?.get(1) ?: 0),
-                    )
-                }
-                .drawWithContent {
-                    graphicsLayer.record { this@drawWithContent.drawContent() }
-                    drawLayer(graphicsLayer)
-                }
                 .clip(tileShape)
                 // Opaque like a real app icon: the wallpaper never bleeds
                 // through the tile, only the glyph sits on top of it.
@@ -593,7 +528,7 @@ private fun MoreToolCell(
         Spacer(Modifier.height(5.dp))
         Text(
             text = tool.title,
-            style = MiuixTheme.textStyles.footnote2.copy(
+            style = WyuType.footnote2.copy(
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
             ),

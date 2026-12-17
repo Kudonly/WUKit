@@ -15,12 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -38,12 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.auth.JxglStatus
 import com.wyutools.app.auth.MeUiState
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
 
 @Composable
 fun MeContent(
@@ -137,14 +126,14 @@ private fun LoggedOutContent(
                     modifier = Modifier
                         .size(72.dp)
                         .clip(CircleShape)
-                        .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                        .background(WyuColorScheme.current.surfaceContainerHigh),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Person,
                         contentDescription = null,
                         modifier = Modifier.size(36.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        tint = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
                 Spacer(Modifier.height(16.dp))
@@ -154,7 +143,7 @@ private fun LoggedOutContent(
                         autoLoggingIn -> "正在自动登录"
                         else -> "尚未登录"
                     },
-                    style = MiuixTheme.textStyles.title4,
+                    style = WyuType.title4,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(6.dp))
@@ -164,16 +153,16 @@ private fun LoggedOutContent(
                         autoLoggingIn -> "登录状态已失效，正在使用本机保存的密码重新登录…"
                         else -> "登录统一身份认证后，可连接并打开教务系统"
                     },
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.body2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center,
                 )
                 if (loginError != null) {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = loginError,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.error,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.error,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -222,8 +211,8 @@ private fun LoggedOutContent(
 
         Text(
             text = "登录状态过期且已记住密码时，会自动重新登录。",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantActions,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         Spacer(Modifier.height(bottomInset + 24.dp))
@@ -264,13 +253,13 @@ private fun LoggedInContent(
                         modifier = Modifier
                             .size(56.dp)
                             .clip(CircleShape)
-                            .background(MiuixTheme.colorScheme.primaryContainer),
+                            .background(WyuColorScheme.current.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = name.take(1),
-                            style = MiuixTheme.textStyles.title2,
-                            color = MiuixTheme.colorScheme.onPrimaryContainer,
+                            style = WyuType.title2,
+                            color = WyuColorScheme.current.onPrimaryContainer,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -278,20 +267,20 @@ private fun LoggedInContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = name,
-                            style = MiuixTheme.textStyles.title3,
+                            style = WyuType.title3,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = "学号 $account",
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = WyuType.body2,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
                         if (!dept.isNullOrBlank()) {
                             Text(
                                 text = dept,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                style = WyuType.footnote1,
+                                color = WyuColorScheme.current.onSurfaceVariantSummary,
                             )
                         }
                     }
@@ -306,13 +295,13 @@ private fun LoggedInContent(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MiuixTheme.colorScheme.tertiaryContainer),
+                            .background(WyuColorScheme.current.tertiaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.School,
                             contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onTertiaryContainer,
+                            tint = WyuColorScheme.current.onTertiaryContainer,
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -320,12 +309,12 @@ private fun LoggedInContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "教务系统",
-                            style = MiuixTheme.textStyles.headline2,
+                            style = WyuType.headline2,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             text = jxglStatusText(ui.jxglStatus),
-                            style = MiuixTheme.textStyles.footnote1,
+                            style = WyuType.footnote1,
                             color = jxglStatusColor(ui.jxglStatus),
                         )
                     }
@@ -352,8 +341,8 @@ private fun LoggedInContent(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = ui.jxglError ?: "教务系统连接失败。",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.error,
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.error,
                         )
                     }
 
@@ -369,23 +358,23 @@ private fun LoggedInContent(
                 .height(48.dp),
             minHeight = 48.dp,
             colors = ButtonDefaults.buttonColors(
-                color = MiuixTheme.colorScheme.errorContainer,
-                contentColor = MiuixTheme.colorScheme.error,
+                color = WyuColorScheme.current.errorContainer,
+                contentColor = WyuColorScheme.current.error,
             ),
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Logout,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.error,
+                tint = WyuColorScheme.current.error,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.size(8.dp))
-            Text("退出登录", color = MiuixTheme.colorScheme.error)
+            Text("退出登录", color = WyuColorScheme.current.error)
         }
         Text(
             text = "退出后将清除本机保存的登录会话。",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantActions,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         Spacer(Modifier.height(bottomInset + 24.dp))
@@ -402,21 +391,21 @@ private fun InfoRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MiuixTheme.colorScheme.primary,
+            tint = WyuColorScheme.current.primary,
             modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.size(12.dp))
         Column {
             Text(
                 text = title,
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 text = description,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
     }
@@ -450,7 +439,7 @@ private fun jxglStatusText(status: JxglStatus): String = when (status) {
 
 @Composable
 private fun jxglStatusColor(status: JxglStatus) = when (status) {
-    JxglStatus.Ready -> MiuixTheme.colorScheme.primary
-    JxglStatus.Failed -> MiuixTheme.colorScheme.error
-    else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+    JxglStatus.Ready -> WyuColorScheme.current.primary
+    JxglStatus.Failed -> WyuColorScheme.current.error
+    else -> WyuColorScheme.current.onSurfaceVariantSummary
 }

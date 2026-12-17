@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,11 +37,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.auth.JxglStatus
 import com.wyutools.app.auth.SsoApi
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -246,7 +240,7 @@ private fun JxglAuthOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface),
+            .background(WyuColorScheme.current.surface),
         contentAlignment = Alignment.Center,
     ) {
         Card(
@@ -262,7 +256,7 @@ private fun JxglAuthOverlay(
             ) {
                 Text(
                     text = "教务系统登录已失效",
-                    style = MiuixTheme.textStyles.title4,
+                    style = WyuType.title4,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -273,11 +267,11 @@ private fun JxglAuthOverlay(
                         loggedIn -> error ?: "教务系统会话建立失败，请重试。"
                         else -> "统一身份认证会话已过期，请重新登录后继续使用。"
                     },
-                    style = MiuixTheme.textStyles.body2,
+                    style = WyuType.body2,
                     color = if (loggedIn && !recovering) {
-                        MiuixTheme.colorScheme.error
+                        WyuColorScheme.current.error
                     } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        WyuColorScheme.current.onSurfaceVariantSummary
                     },
                     textAlign = TextAlign.Center,
                 )

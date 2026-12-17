@@ -23,13 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,16 +45,7 @@ import com.wyutools.app.lxt.LxtApi
 import com.wyutools.app.lxt.LxtUiState
 import com.wyutools.app.lxt.LxtViewModel
 import com.wyutools.app.lxt.ValveUsing
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -131,12 +115,11 @@ fun LxtScreen(
                 },
             )
         },
-        popupLayer = { backdrop ->
+        popupLayer = {
             WyuTopBarMoreMenu(
                 show = showActions,
                 onDismiss = { showActions = false },
                 anchor = actionsAnchor,
-                backdrop = backdrop,
                 entries = actionsEntries,
             )
         },
@@ -166,8 +149,8 @@ fun LxtScreen(
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = "账号使用乐校园通，充值请到支付宝",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     // 与顶栏大标题对齐：页面 16dp 页边距 + 12dp。
                     modifier = Modifier.padding(start = WyuTextInset - 16.dp),
                 )
@@ -253,22 +236,22 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.primaryContainer),
+                    .background(WyuColorScheme.current.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.WaterDrop,
                     contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onPrimaryContainer,
+                    tint = WyuColorScheme.current.onPrimaryContainer,
                 )
             }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("登录洗澡", style = MiuixTheme.textStyles.title2)
+                Text("登录洗澡", style = WyuType.title2)
                 Text(
                     "使用乐校通账号登录",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
         }
@@ -318,7 +301,7 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
                 onClick = null,
             )
             Spacer(Modifier.width(4.dp))
-            Text("记住密码", style = MiuixTheme.textStyles.body2)
+            Text("记住密码", style = WyuType.body2)
         }
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -335,10 +318,10 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
                 modifier = Modifier
                     .size(width = 128.dp, height = 56.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(MiuixTheme.colorScheme.surfaceVariant)
+                    .background(WyuColorScheme.current.surfaceVariant)
                     .border(
                         width = 1.dp,
-                        color = MiuixTheme.colorScheme.outline.copy(alpha = 0.4f),
+                        color = WyuColorScheme.current.outline.copy(alpha = 0.4f),
                         shape = RoundedCornerShape(10.dp),
                     )
                     .clickable(onClick = reloadCaptcha),
@@ -361,7 +344,7 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
 
                     else -> Text(
                         text = "获取验证码",
-                        style = MiuixTheme.textStyles.footnote2,
+                        style = WyuType.footnote2,
                     )
                 }
             }
@@ -369,15 +352,15 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
         Spacer(Modifier.height(6.dp))
         Text(
             text = "看不清？点击图片换一张",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
         ui.loginError?.let { error ->
             Spacer(Modifier.height(12.dp))
             Text(
                 text = error,
-                color = MiuixTheme.colorScheme.error,
-                style = MiuixTheme.textStyles.footnote1,
+                color = WyuColorScheme.current.error,
+                style = WyuType.footnote1,
             )
         }
         Spacer(Modifier.height(20.dp))
@@ -392,7 +375,7 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
                     size = 20.dp,
                     strokeWidth = 2.dp,
                     colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                        foregroundColor = MiuixTheme.colorScheme.onPrimary,
+                        foregroundColor = WyuColorScheme.current.onPrimary,
                     ),
                 )
             } else {
@@ -402,8 +385,8 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
         Spacer(Modifier.height(10.dp))
         Text(
             text = "密码仅用于向热水平台换取登录凭证；勾选记住密码后使用系统密钥库加密保存在本机。",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
     }
 }
@@ -414,13 +397,13 @@ private fun DormTag(text: String) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(7.dp))
-            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+            .background(WyuColorScheme.current.surfaceVariant.copy(alpha = 0.7f))
             .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
         Text(
             text = text,
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote2,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -433,8 +416,8 @@ private fun BalanceTitle(title: String, room: String?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = title,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
         Spacer(Modifier.width(8.dp))
         DormTag(text = room ?: "未绑定宿舍")
@@ -450,16 +433,16 @@ private fun BalanceAmount(cents: Long?) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text(
             text = cents?.let { formatCents(it) } ?: "—",
-            style = MiuixTheme.textStyles.headline1.copy(fontSize = 40.sp),
+            style = WyuType.headline1.copy(fontSize = 40.sp),
             fontWeight = WyuEmphasisWeight,
-            color = MiuixTheme.colorScheme.onSurface,
+            color = WyuColorScheme.current.onSurface,
         )
         Spacer(Modifier.width(4.dp))
         Text(
             text = "元",
-            style = MiuixTheme.textStyles.footnote1,
+            style = WyuType.footnote1,
             fontWeight = FontWeight.Medium,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             modifier = Modifier.padding(bottom = 8.dp),
         )
     }
@@ -484,8 +467,8 @@ private fun HotBalanceCard(ui: LxtUiState) {
         if (hotError != null) {
             Text(
                 text = hotError,
-                color = MiuixTheme.colorScheme.error,
-                style = MiuixTheme.textStyles.body2,
+                color = WyuColorScheme.current.error,
+                style = WyuType.body2,
             )
         } else {
             BalanceAmount(ui.hotCent)
@@ -513,8 +496,8 @@ private fun ColdBalanceCard(ui: LxtUiState) {
             bind == null -> BalanceAmount(null)
             coldError != null -> Text(
                 text = coldError,
-                color = MiuixTheme.colorScheme.error,
-                style = MiuixTheme.textStyles.body2,
+                color = WyuColorScheme.current.error,
+                style = WyuType.body2,
             )
 
             else -> BalanceAmount(ui.coldCent)
@@ -554,14 +537,14 @@ private fun DormCard(
         ) {
             Text(
                 text = "修改宿舍",
-                style = MiuixTheme.textStyles.body1,
+                style = WyuType.body1,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                tint = WyuColorScheme.current.onSurfaceVariantSummary,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -574,8 +557,8 @@ private fun DormCard(
         Column(Modifier.fillMaxWidth()) {
             Text(
                 text = "热水与冷水是两个账号，点一项修改。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(6.dp))
             DormRow(
@@ -622,29 +605,29 @@ private fun DormRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "$label · $hint",
-                style = MiuixTheme.textStyles.body1,
+                style = WyuType.body1,
                 fontWeight = FontWeight.Medium,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = room ?: "未绑定",
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
                 color = if (room == null) {
-                    MiuixTheme.colorScheme.primary
+                    WyuColorScheme.current.primary
                 } else {
-                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    WyuColorScheme.current.onSurfaceVariantSummary
                 },
             )
         }
         Text(
             text = if (room == null) "绑定" else "修改",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.primary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.primary,
         )
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            tint = WyuColorScheme.current.onSurfaceVariantSummary,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -665,7 +648,7 @@ private fun ValveCard(
         insideMargin = PaddingValues(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("开热水", style = MiuixTheme.textStyles.title3)
+            Text("开热水", style = WyuType.title3)
             ui.valveUsing?.takeIf { ui.valveUsingActive }?.let { using ->
                 Spacer(Modifier.width(10.dp))
                 ValveUsingCapsule(using = using)
@@ -678,8 +661,8 @@ private fun ValveCard(
                 !remoteSupported -> "该设备不支持远程开阀，请现场操作。"
                 else -> "结束用水请长按热水表按钮"
             },
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -695,7 +678,7 @@ private fun ValveCard(
                         size = 18.dp,
                         strokeWidth = 2.dp,
                         colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                            foregroundColor = MiuixTheme.colorScheme.onPrimary,
+                            foregroundColor = WyuColorScheme.current.onPrimary,
                         ),
                     )
                     Spacer(Modifier.width(8.dp))
@@ -718,8 +701,8 @@ private fun ValveCard(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "正在确认热水阀状态…",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
         }
@@ -743,8 +726,8 @@ private fun ValveUsingCapsule(using: ValveUsing) {
         insideMargin = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
         compactGlass = true,
         colors = CardDefaults.defaultColors(
-            color = MiuixTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
-            contentColor = MiuixTheme.colorScheme.onTertiaryContainer,
+            color = WyuColorScheme.current.tertiaryContainer.copy(alpha = 0.6f),
+            contentColor = WyuColorScheme.current.onTertiaryContainer,
         ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -752,13 +735,13 @@ private fun ValveUsingCapsule(using: ValveUsing) {
                 modifier = Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)),
+                    .background(WyuColorScheme.current.onTertiaryContainer.copy(alpha = 0.8f)),
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = "使用中 · 已约 $minutes 分钟",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onTertiaryContainer,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onTertiaryContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -16,10 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,13 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.wyutools.app.lxt.LxtApi
 import com.wyutools.app.lxt.LxtViewModel
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
+import androidx.compose.material3.Text
 
 /** 绑定的四级选择，每一级是独立路由，点击后由 NavHost 的二级转场推入下一级。 */
 private const val BindLevelCampus = 0
@@ -106,8 +96,8 @@ fun LxtBindScreen(
             if (caption != null) {
                 Text(
                     text = caption,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier
                         .padding(start = 32.dp, end = 20.dp)
                         .padding(top = 2.dp, bottom = 8.dp),
@@ -140,11 +130,11 @@ fun LxtBindScreen(
                     ) {
                         Text(
                             text = ui.bindError ?: "该层级暂无可选内容",
-                            style = MiuixTheme.textStyles.body2,
+                            style = WyuType.body2,
                             color = if (ui.bindError != null) {
-                                MiuixTheme.colorScheme.error
+                                WyuColorScheme.current.error
                             } else {
-                                MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                WyuColorScheme.current.onSurfaceVariantSummary
                             },
                             textAlign = TextAlign.Center,
                         )
@@ -195,23 +185,34 @@ fun LxtBindScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         items(ui.bindItems, key = { it.id }) { node ->
-                            BasicComponent(
-                                title = node.name,
-                                endActions = {
-                                    if (node.id == selectedId) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = MiuixTheme.colorScheme.primary,
-                                        )
-                                    }
-                                },
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 onClick = hapticClick {
                                     if (vm.chooseBindItem(node) && level < BindLevelRoom) {
                                         onNext(level + 1)
                                     }
                                 },
-                            )
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = node.name,
+                                        style = WyuType.body1,
+                                        color = WyuColorScheme.current.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (node.id == selectedId) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = WyuColorScheme.current.primary,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -232,7 +233,7 @@ fun LxtBindScreen(
                             machine.deviceVer.isBlank()
                         Text(
                             text = "已选宿舍：${room.name}",
-                            style = MiuixTheme.textStyles.title4,
+                            style = WyuType.title4,
                         )
                         Spacer(Modifier.height(4.dp))
                         when {
@@ -244,7 +245,7 @@ fun LxtBindScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = if (forValve) "正在查询房间热水机…" else "正在查询房间水表…",
-                                    style = MiuixTheme.textStyles.footnote1,
+                                    style = WyuType.footnote1,
                                 )
                             }
 
@@ -255,8 +256,8 @@ fun LxtBindScreen(
                                         append("  ·  ").append(machine.deviceMac)
                                     }
                                 },
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                style = WyuType.footnote1,
+                                color = WyuColorScheme.current.onSurfaceVariantSummary,
                             )
 
                             else -> Text(
@@ -265,16 +266,16 @@ fun LxtBindScreen(
                                 } else {
                                     "该房间未查询到冷水表，无法绑定"
                                 },
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.error,
+                                style = WyuType.footnote1,
+                                color = WyuColorScheme.current.error,
                             )
                         }
                         if (ui.bindError != null && machine != null) {
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = ui.bindError.orEmpty(),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.error,
+                                style = WyuType.footnote1,
+                                color = WyuColorScheme.current.error,
                             )
                         }
                         if (valveUnsupported || valveIncomplete) {
@@ -285,8 +286,8 @@ fun LxtBindScreen(
                                 } else {
                                     "该设备不支持远程开阀，请现场操作"
                                 },
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.error,
+                                style = WyuType.footnote1,
+                                color = WyuColorScheme.current.error,
                             )
                         }
                         Spacer(Modifier.height(12.dp))
@@ -328,7 +329,7 @@ private fun BindCampusCard(
         ) {
             Text(
                 text = name,
-                style = MiuixTheme.textStyles.title4,
+                style = WyuType.title4,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
@@ -336,14 +337,14 @@ private fun BindCampusCard(
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
-                    tint = MiuixTheme.colorScheme.primary,
+                    tint = WyuColorScheme.current.primary,
                 )
                 Spacer(Modifier.width(6.dp))
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                tint = WyuColorScheme.current.onSurfaceVariantSummary,
                 modifier = Modifier.size(20.dp),
             )
         }

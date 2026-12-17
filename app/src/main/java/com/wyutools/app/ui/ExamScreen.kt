@@ -21,10 +21,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -53,9 +49,7 @@ import com.wyutools.app.exam.ExamEntry
 import com.wyutools.app.exam.ExamUiState
 import com.wyutools.app.exam.ExamViewModel
 // Shared Button from WyuGlass.kt keeps the haptic tick and glass styling.
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -282,17 +276,13 @@ private fun ExamHeader(
             val selectionFraction = remember(pagerState) {
                 { pagerState.currentPage + pagerState.currentPageOffsetFraction }
             }
-            CompositionLocalProvider(
-                LocalWyuPageBackdrop provides LocalWyuGlassBackdrop.current,
-            ) {
-                WyuFloatingTabs(
-                    options = ExamTabTitles,
-                    selectedIndex = pagerState.currentPage,
-                    onSelect = onSelect,
-                    selectionFraction = selectionFraction,
-                    lightThumb = true,
-                )
-            }
+            WyuFloatingTabs(
+                options = ExamTabTitles,
+                selectedIndex = pagerState.currentPage,
+                onSelect = onSelect,
+                selectionFraction = selectionFraction,
+                lightThumb = true,
+            )
         }
     }
 }
@@ -345,8 +335,8 @@ private fun ExamTabList(
                     if (fetchedAt > 0) append(updatedStampLabel(fetchedAt))
                     append("数据来自教务系统，考试安排以教务系统为准。")
                 },
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
@@ -379,8 +369,8 @@ private fun ExamTabEmpty(text: String) {
     ) {
         Text(
             text = text,
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.body2,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -389,7 +379,7 @@ private fun ExamTabEmpty(text: String) {
 
 @Composable
 private fun ExamOverview(data: ExamData, next: ExamEntry?, today: LocalDate) {
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
@@ -399,7 +389,7 @@ private fun ExamOverview(data: ExamData, next: ExamEntry?, today: LocalDate) {
         Column {
             Text(
                 text = data.termName,
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -411,8 +401,8 @@ private fun ExamOverview(data: ExamData, next: ExamEntry?, today: LocalDate) {
                 } else {
                     "共 ${data.entries.size} 场考试"
                 },
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
         if (next != null) {
@@ -428,14 +418,14 @@ private fun ExamOverview(data: ExamData, next: ExamEntry?, today: LocalDate) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "下一场",
-                            style = MiuixTheme.textStyles.footnote2,
+                            style = WyuType.footnote2,
                             fontWeight = FontWeight.SemiBold,
                             color = primary,
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = countdownLabel(next.date, today),
-                            style = MiuixTheme.textStyles.footnote2,
+                            style = WyuType.footnote2,
                             fontWeight = FontWeight.SemiBold,
                             color = primary,
                         )
@@ -443,7 +433,7 @@ private fun ExamOverview(data: ExamData, next: ExamEntry?, today: LocalDate) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = next.courseName,
-                        style = MiuixTheme.textStyles.headline2,
+                        style = WyuType.headline2,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -455,8 +445,8 @@ private fun ExamOverview(data: ExamData, next: ExamEntry?, today: LocalDate) {
                             next.timeLabel,
                             next.room,
                         ).joinToString(" · "),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -464,8 +454,8 @@ private fun ExamOverview(data: ExamData, next: ExamEntry?, today: LocalDate) {
             Spacer(Modifier.height(16.dp))
             Text(
                 text = "本学期考试已经全部结束。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
     }
@@ -482,15 +472,15 @@ private fun DayHeader(date: LocalDate?, today: LocalDate, count: Int) {
     ) {
         Text(
             text = date?.let(::dayLabel) ?: "时间待定",
-            style = MiuixTheme.textStyles.footnote1,
+            style = WyuType.footnote1,
             fontWeight = FontWeight.SemiBold,
         )
         if (date != null) {
             Spacer(Modifier.width(6.dp))
             Text(
                 text = weekdayLabel(date),
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             val badge = countdownLabel(date, today)
             if (!date.isBefore(today)) {
@@ -498,14 +488,14 @@ private fun DayHeader(date: LocalDate?, today: LocalDate, count: Int) {
                 Box(
                     modifier = Modifier
                         .clip(rememberWyuSquircle(9.dp))
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .background(WyuColorScheme.current.primary.copy(alpha = 0.12f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = badge,
-                        style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.sp),
+                        style = WyuType.footnote2.copy(fontSize = 11.sp),
                         fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.primary,
+                        color = WyuColorScheme.current.primary,
                     )
                 }
             }
@@ -514,8 +504,8 @@ private fun DayHeader(date: LocalDate?, today: LocalDate, count: Int) {
         if (count > 1) {
             Text(
                 text = "$count 场",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
     }
@@ -523,7 +513,7 @@ private fun DayHeader(date: LocalDate?, today: LocalDate, count: Int) {
 
 @Composable
 private fun ExamCard(entry: ExamEntry, today: LocalDate) {
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     val soon = entry.date != null && entry.date == today
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -534,7 +524,7 @@ private fun ExamCard(entry: ExamEntry, today: LocalDate) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = entry.courseName,
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -550,7 +540,7 @@ private fun ExamCard(entry: ExamEntry, today: LocalDate) {
                 ) {
                     Text(
                         text = kind,
-                        style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.sp),
+                        style = WyuType.footnote2.copy(fontSize = 11.sp),
                         fontWeight = FontWeight.SemiBold,
                         color = primary,
                         maxLines = 1,
@@ -598,12 +588,12 @@ private fun ExamInfoRow(text: String, highlight: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = text,
-            style = MiuixTheme.textStyles.footnote1,
+            style = WyuType.footnote1,
             fontWeight = if (highlight) FontWeight.Medium else FontWeight.Normal,
             color = if (highlight) {
-                MiuixTheme.colorScheme.primary
+                WyuColorScheme.current.primary
             } else {
-                MiuixTheme.colorScheme.onSurfaceVariantSummary
+                WyuColorScheme.current.onSurfaceVariantSummary
             },
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -625,15 +615,15 @@ private fun ExamEmptyCard(onRefresh: () -> Unit) {
         ) {
             Text(
                 text = "教务系统里还没有本学期的考试安排",
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "考试安排一般在期中、期末前几周由教务处统一发布，发布后下拉刷新就能看到。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(18.dp))

@@ -8,7 +8,6 @@ import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.auth.SsoException
 import com.wyutools.app.core.friendlyAccessMessage
 import com.wyutools.app.schedule.ScheduleTerm
-import com.wyutools.app.ui.WyuMorphPageState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,9 +66,6 @@ class ExamViewModel(
                 val parsed = withContext(Dispatchers.Default) {
                     ExamParser.parse(raw, termCode)
                 }
-                // 刷新时页面可能还在开场动画里，等它停稳再换数据，避免动画
-                // 采到一半内容。
-                if (hadData) WyuMorphPageState.awaitSettled()
                 applyData(parsed, showNotice)
             } catch (error: Throwable) {
                 // 会话过期由 AuthViewModel.fetchExams 统一处理（它会拉起一次

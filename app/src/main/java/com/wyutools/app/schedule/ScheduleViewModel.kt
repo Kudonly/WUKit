@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.auth.SsoException
 import com.wyutools.app.core.friendlyAccessMessage
-import com.wyutools.app.ui.WyuMorphPageState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,7 +72,6 @@ class ScheduleViewModel(
                 val parsed = withContext(Dispatchers.Default) {
                     ScheduleParser.parse(raw, termCode)
                 }
-                if (hadData) WyuMorphPageState.awaitSettled()
                 applyData(parsed, showNotice)
             } catch (error: ScheduleParseException) {
                 if (error.sessionExpired) auth.recoverJxglSession()

@@ -4,6 +4,15 @@ import android.os.Build
 import android.view.RoundedCorner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -14,6 +23,7 @@ import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,8 +32,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
@@ -39,21 +51,18 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.Button as MiuixButton
-import top.yukonga.miuix.kmp.basic.ButtonColors
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
-import top.yukonga.miuix.kmp.basic.CardColors
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
-import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
-import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
-import top.yukonga.miuix.kmp.basic.TextFieldColors
-import top.yukonga.miuix.kmp.basic.TextFieldDefaults
-import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.squircle.addSquircleRect
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
+import com.kyant.capsule.ContinuousRoundedRectangle
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import io.github.neoruaa.glasmio.core.LocalGlassContentColor
+import io.github.neoruaa.glasmio.glass.GlassEmphasis
+import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
+import io.github.neoruaa.glasmio.ui.GlasmioButton
+import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
+import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 
 private const val CardGlassAlpha = 0.55f
 private const val CardSoftGlassAlpha = 0f
@@ -66,96 +75,6 @@ private const val CardSoftGlassAlpha = 0f
  * （浅色白、深色 #242424）再套卡片同一档不透明度：控件与卡片在任何模式下
  * 都是同一块玻璃。
  */
-@Composable
-internal fun wyuGlassControlWash(): Color =
-    MiuixTheme.colorScheme.surfaceContainer.copy(alpha = CardGlassAlpha)
-
-/**
- * 柔光玻璃件的 tint：与卡片同一公式——浅色纯白、深色纯黑，alpha 取调参里的
- * 卡片底色档。
- *
- * 每一块柔光玻璃都要用这一份：tint 决定玻璃的洗色强度，任何一处另起一套
- * 颜色或 alpha（比如 `surfaceContainer @ 0.55`），那块玻璃看上去就跟卡片
- * 不是同一种材质。
- */
-@Composable
-internal fun wyuSoftGlassSurfaceTint(): Color {
-    val tuning by WyuAppearance.softGlassTuning.collectAsState()
-    return if (LocalWyuDarkTheme.current) {
-        Color.Black.copy(alpha = tuning.cardTintAlphaDark)
-    } else {
-        Color.White.copy(alpha = tuning.cardTintAlphaLight)
-    }
-}
-
-/**
- * 液态玻璃控件（顶栏面、胶囊、分段、输入框、底栏、菜单）的底色：
- * 与液态卡片同一公式——浅色白、深色黑，alpha 取液态调参里的
- * 卡片底色档——保证所有玻璃组件的取色跟卡片完全一致。
- */
-@Composable
-internal fun wyuLiquidControlTint(): Color {
-    val liquidTuning by WyuAppearance.liquidGlassTuning.collectAsState()
-    val dark = LocalWyuDarkTheme.current
-    return if (dark) {
-        Color.Black.copy(alpha = liquidTuning.cardTintAlphaDark)
-    } else {
-        Color.White.copy(alpha = liquidTuning.cardTintAlphaLight)
-    }
-}
-
-/**
- * 当前玻璃材质的一整套参数：开关、调参、模糊档位、是不是液态主题。
- *
- * 卡片、输入框、顶栏、分段控件、底栏、对话框、菜单、课表时间轴这八处玻璃面，
- * 原来各自 `collectAsState` 六七个 flow、各自算 `cardTheme == Liquid`。改一档
- * 参数要找八个地方，还容易出现「卡片改了、顶栏没改」的材质不一致。现在只在
- * [rememberWyuGlassStyle] 里读一次。
- *
- * [tuning] 已按深浅色解析过；[softGlass] / [liquidGlass] 已经把「设备是否支持
- * 模糊」折进去了，调用方不必再判 [wyuSoftGlassSupported]。
- */
-internal class WyuGlassStyle(
-    /** 原始主题值：菜单还要区分「柔光玻璃」与液态两个预设。 */
-    val cardTheme: WyuCardTheme,
-    val softGlassOn: Boolean,
-    val blur: Int,
-    val tuning: WyuSoftGlassTuning,
-    val liquid: Boolean,
-    val liquidBlur: Int,
-    val liquidTuning: WyuLiquidGlassTuning,
-    val dark: Boolean,
-) {
-    /** 柔光玻璃（上游 miuix-glass 管线）现在可用。 */
-    val softGlass: Boolean get() = softGlassOn && wyuSoftGlassSupported
-
-    /** 液态玻璃现在可用。 */
-    val liquidGlass: Boolean get() = softGlass && liquid
-}
-
-@Composable
-internal fun rememberWyuGlassStyle(): WyuGlassStyle {
-    val softGlassOn by WyuAppearance.softGlass.collectAsState()
-    val blur by WyuAppearance.softGlassBlur.collectAsState()
-    val tuning by WyuAppearance.softGlassTuning.collectAsState()
-    val liquidTuning by WyuAppearance.liquidGlassTuning.collectAsState()
-    val liquidBlur by WyuAppearance.liquidGlassBlur.collectAsState()
-    val cardTheme by WyuAppearance.cardTheme.collectAsState()
-    val dark = LocalWyuDarkTheme.current
-    return remember(softGlassOn, blur, tuning, liquidTuning, liquidBlur, cardTheme, dark) {
-        WyuGlassStyle(
-            cardTheme = cardTheme,
-            softGlassOn = softGlassOn,
-            blur = blur,
-            tuning = tuning.resolvedFor(dark),
-            liquid = cardTheme == WyuCardTheme.Liquid,
-            liquidBlur = liquidBlur,
-            liquidTuning = liquidTuning,
-            dark = dark,
-        )
-    }
-}
-
 internal const val SoftGlassWhiteTintAlpha = 0.64f
 private const val CardSoftGlassBlurScale = 0.6f// All soft-glass surfaces sample the backdrop at 1/2 resolution. Cards used to
 // step down to 1/4, but there the corner rim lighting quantised into visible
@@ -176,10 +95,7 @@ internal class WyuSquircleShape(private val cornerRadius: Dp) : Shape {
         density: Density,
     ): Outline {
         if (size.width <= 0f || size.height <= 0f) return Outline.Rectangle(Rect.Zero)
-        val radius = with(density) { cornerRadius.toPx() }
-        return Outline.Generic(
-            Path().apply { addSquircleRect(size.width, size.height, radius) },
-        )
+        return ContinuousRoundedRectangle(cornerRadius).createOutline(size, layoutDirection, density)
     }
 }
 
@@ -207,9 +123,7 @@ internal class WyuButtonShape(private val cornerRadius: Dp) : Shape {
                 ),
             )
         } else {
-            Outline.Generic(
-                Path().apply { addSquircleRect(size.width, size.height, radius) },
-            )
+            ContinuousRoundedRectangle(cornerRadius).createOutline(size, layoutDirection, density)
         }
     }
 }
@@ -332,170 +246,38 @@ fun Card(
     cornerRadius: Dp = WyuCardCornerRadius,
     insideMargin: PaddingValues = CardDefaults.InsideMargin,
     colors: CardColors = CardDefaults.defaultColors(),
-    /** Read the live page behind this card instead of the wallpaper. Only
-     *  overlays (date capsules, bars) may use it. */
-    samplePageContent: Boolean = false,
-    /** Short surface (a 40dp band): keep the rim inside the shape. */
-    compactGlass: Boolean = false,
-    pressFeedbackType: PressFeedbackType = PressFeedbackType.None,
-    showIndication: Boolean = false,
-    holdDownState: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") samplePageContent: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") compactGlass: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") pressFeedbackType: PressFeedbackType = PressFeedbackType.None,
+    @Suppress("UNUSED_PARAMETER") showIndication: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") holdDownState: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val interactive = onClick != null || onLongPress != null || showIndication ||
-        holdDownState || pressFeedbackType != PressFeedbackType.None
-    check(!samplePageContent || !interactive) {
-        "A page-sampling Card cannot be clickable: it is recorded as part of the page it samples."
+    val dark = LocalWyuDarkTheme.current
+    val scheme = WyuColorScheme.current
+    val baseContainer = if (dark) scheme.surfaceContainer else Color.White
+    val customTint = colors.color.takeIf {
+        it.alpha > 0.01f && it != baseContainer && it != scheme.surfaceContainer
     }
-    val glassReady = LocalWyuGlassReady.current
-    val glass = if (samplePageContent) {
-        LocalWyuPageBackdrop.current
-    } else {
-        LocalWyuGlassBackdrop.current
-    }
-    val underlay = LocalWyuGlassUnderlay.current
-    val gaussianUnderlay = LocalWyuGaussianUnderlay.current
-    val style = rememberWyuGlassStyle()
-    val dark = style.dark
-    val wallpaper = LocalWyuWallpaper.current
-    // Preset gradients are tinted by Monet; in light mode the user wants
-    // their cards to stay pure white regardless of the wallpaper seed.
-    val cardColors = if (!dark && wallpaper != WyuWallpaper.Custom) {
-        colors.copy(color = Color.White)
-    } else {
-        colors
-    }
-    // Default containers keep the white/dark glass wash; custom containers
-    // (e.g. elec card primaryContainer) carry their own tint into the shader.
-    // The dark wash starts at zero alpha, so the slider adds smoke from nothing;
-    // custom tints must not follow it or coloured cards lose their colour in
-    // dark mode.
-    val softGlassCardTint = when {
-        cardColors.color != MiuixTheme.colorScheme.surfaceContainer ->
-            cardColors.color.copy(alpha = style.tuning.cardTintAlphaLight)
-        dark -> Color.Black.copy(alpha = style.tuning.cardTintAlphaDark)
-        else -> Color.White.copy(alpha = style.tuning.cardTintAlphaLight)
-    }
-    val liquidCardTint = when {
-        cardColors.color != MiuixTheme.colorScheme.surfaceContainer ->
-            cardColors.color.copy(alpha = style.liquidTuning.cardTintAlphaLight)
-        dark -> Color.Black.copy(alpha = style.liquidTuning.cardTintAlphaDark)
-        else -> Color.White.copy(alpha = style.liquidTuning.cardTintAlphaLight)
-    }
-    val shape = remember(cornerRadius) { WyuSquircleShape(cornerRadius) }
-    val blurRadius = if (compactGlass) CompactGlassBlurRadius else CardBlurRadius
-    val liquidEdgePx = if (compactGlass) CompactGlassEdgePx else style.liquidTuning.shapeEdgePx
-    val liquidEdgePow = if (compactGlass) CompactGlassEdgePow else style.liquidTuning.shapeEdgePow
-    val liquidRefractionPx = if (compactGlass) {
-        CompactGlassRefractionPx
-    } else {
-        style.liquidTuning.edgeThickness
-    }
-    val liquidReflectionPx = if (compactGlass) {
-        CompactGlassReflectionPx
-    } else {
-        style.liquidTuning.reflectOffset
-    }
-    // 投影挂在最外层：里面几层都会把内容裁到圆角里，放里面就看不见了。
-    val shadowed = modifier.wyuCardShadow(shape, dark)
-    val glassModifier = when {
-        glass == null -> shadowed
-        style.liquidGlass && !samplePageContent && underlay != null ->
-            shadowed.wyuLiquidGlass(
-                backdrop = null,
-                underlay = underlay,
-                shape = shape,
-                cornerRadius = cornerRadius,
-                tuning = style.liquidTuning,
-                dark = dark,
-                baseTint = liquidCardTint,
-                shapeEdgePx = liquidEdgePx,
-                shapeEdgePow = liquidEdgePow,
-                refractionThicknessPx = liquidRefractionPx,
-                reflectionThicknessPx = liquidReflectionPx,
-            )
-        style.liquidGlass ->
-            shadowed.wyuLiquidGlass(
-                backdrop = glass,
-                shape = shape,
-                cornerRadius = cornerRadius,
-                tuning = style.liquidTuning,
-                dark = dark,
-                baseTint = liquidCardTint,
-                blurPercent = style.liquidBlur,
-                // Interactive cards always used the raw scale; ordinary
-                // containers keep the cheaper card scale they were tuned with.
-                blurScale = if (interactive) 1f else CardSoftGlassBlurScale,
-                downscale = CardSoftGlassDownscale,
-                shapeEdgePx = liquidEdgePx,
-                shapeEdgePow = liquidEdgePow,
-                refractionThicknessPx = liquidRefractionPx,
-                reflectionThicknessPx = liquidReflectionPx,
-            )
-        style.softGlass && !style.liquid && !samplePageContent && underlay != null ->
-            shadowed.wyuCardGlass(
-                underlay = underlay,
-                shape = shape,
-                cornerRadius = cornerRadius,
-                style = wyuUpstreamGlassStyle(style.tuning, dark, style.blur),
-                tint = softGlassCardTint,
-            )
-        style.softGlass && glassReady && !style.liquid ->
-            shadowed.wyuUpstreamCardGlass(
-                backdrop = glass,
-                cornerRadius = cornerRadius,
-                tuning = style.tuning,
-                dark = dark,
-                blurPercent = style.blur,
-                tint = softGlassCardTint,
-            )
-        style.softGlass ->
-            if (underlay != null) {
-                shadowed.wyuWallpaperBlur(underlay = underlay, shape = shape)
-            } else {
-                shadowed.textureBlur(backdrop = glass, shape = shape, blurRadius = blurRadius)
-            }
-        !samplePageContent && gaussianUnderlay != null ->
-            shadowed.wyuWallpaperBlur(underlay = gaussianUnderlay, shape = shape)
-        else -> shadowed.textureBlur(backdrop = glass, shape = shape, blurRadius = blurRadius)
-    }
-    val surfaceColors = if (glass != null) {
-        cardColors.frosted(
-            if (style.softGlass) CardSoftGlassAlpha else CardGlassAlpha,
-        )
-    } else {
-        cardColors
-    }
-    if (interactive) {
-        // Cards stay silent on purpose: they are large surfaces (tool tiles,
-        // semester headers, list rows) where a tick reads as noise. Only real
-        // buttons answer with a haptic.
-        MiuixCard(
-            modifier = glassModifier,
-            cornerRadius = cornerRadius,
-            insideMargin = insideMargin,
-            colors = surfaceColors,
-            pressFeedbackType = pressFeedbackType,
-            showIndication = showIndication,
-            holdDownState = holdDownState,
-            onClick = if (onClick != null) {
-                { onClick.invoke() }
-            } else {
-                null
-            },
-            onLongPress = onLongPress,
-            content = content,
-        )
-    } else {
-        MiuixCard(
-            modifier = glassModifier,
-            cornerRadius = cornerRadius,
-            insideMargin = insideMargin,
-            colors = surfaceColors,
-            content = content,
-        )
+    val tap: (() -> Unit)? = if (onClick != null) hapticClick(action = onClick) else null
+    val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
+    CompositionLocalProvider(
+        LocalContentColor provides colors.contentColor,
+        LocalGlassContentColor provides colors.contentColor,
+    ) {
+        GlassSurface(
+            modifier = modifier,
+            shape = shape,
+            material = NavigationGlassMaterial.RegularMedium,
+            navigationSurfaceColor = customTint,
+            onClick = tap,
+            onLongClick = onLongPress,
+            contentAlignment = Alignment.TopStart,
+        ) {
+            Column(modifier = Modifier.padding(insideMargin), content = content)
+        }
     }
 }
 
@@ -504,143 +286,46 @@ fun Button(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    cornerRadius: Dp = ButtonDefaults.CornerRadius,
-    minWidth: Dp = ButtonDefaults.MinWidth,
+    @Suppress("UNUSED_PARAMETER") cornerRadius: Dp = ButtonDefaults.CornerRadius,
+    @Suppress("UNUSED_PARAMETER") minWidth: Dp = ButtonDefaults.MinWidth,
     minHeight: Dp = ButtonDefaults.MinHeight,
     colors: ButtonColors = ButtonDefaults.buttonColors(),
-    insideMargin: PaddingValues = ButtonDefaults.InsideMargin,
-    /** 关闭后按钮不接管拖拽、也不做位移/缩放形变（长条页内按钮需要让父列表继续滚动时用）。 */
-    dragDeform: Boolean = true,
-    /** 拖拽时是否消费移动事件。横向滚动行里的选项按钮设为 false，保留形变但让列表继续滑动。 */
-    consumeDrag: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") insideMargin: PaddingValues = ButtonDefaults.InsideMargin,
+    @Suppress("UNUSED_PARAMETER") dragDeform: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") consumeDrag: Boolean = true,
+    size: GlasmioButtonSize? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    // 对话框里 LocalWyuGlassBackdrop 被置空（弹窗拿不到页面那层墙纸），
-    // 与 GlassTextField 一样回退到弹窗登记的页面层，按钮就能和页面上的按钮一样成为
-    // 玻璃按钮；按钮自身的取色（主色/危险色/取消色）继续作为着色器 tint 保留。
-    val pageGlass = LocalWyuGlassBackdrop.current
-    val glass = pageGlass ?: LocalWyuDialogInputBackdrop.current
-    // 弹窗里的按钮：模糊度固定跟弹窗玻璃背景一致（PopupGlassBlurPercent / 44f），不随设置变。
-    val inDialog = pageGlass == null && LocalWyuDialogInputBackdrop.current != null
-    val dialogBlurRadius = 44f
-    val glassStyle = rememberWyuGlassStyle()
-    val glassReady = LocalWyuGlassReady.current
-    val liquidGlass = glass != null && glassStyle.liquidGlass
-    val upstreamGlass = glass != null && glassStyle.softGlass && glassReady && !glassStyle.liquid
-    val shaderGlass = liquidGlass || upstreamGlass
-    val shape = remember(cornerRadius) { WyuButtonShape(cornerRadius) }
-    // Every button in the app is one of these, so the tap tick lives here
-    // instead of at each call site.
-    val tap = hapticClick(enabled) { onClick() }
-    // COUI 式按钮动效：按压弹簧 + 拖拽形变（位移/缩放四路弹簧链）。
-    // 形变层放在玻璃层外，拖拽时整颗按钮（含玻璃）一起走；点击仍由 MiuixButton 处理。
-    val motion = rememberWyuButtonMotion(enabled && dragDeform)
-    val deform = if (dragDeform) {
-        Modifier
-            .wyuButtonMotion(motion, enabled, consumeDrag)
-            .graphicsLayer {
-                scaleX = motion.scaleX
-                scaleY = motion.scaleY
-                translationX = motion.translationX
-                translationY = motion.translationY
-            }
-    } else {
-        Modifier
-    }
-    // 按钮的玻璃底与顶栏圆钮、胶囊、分段控件走同一套材质（液态 / 上游柔光 / 纯模糊三选一）：
-    // 以前这里只有 textureBlur，着色器模式下就只是一块带模糊的纯色，完全不像玻璃。
-    // 按钮自身的取色不丢：有线色（主色、次要色、危险色、取消白）直接作为 shader 的 baseTint，
-    // 透明底的选项按钮（对话框里的长条选项）则取中性控件玻璃色，同样有反射/高光/边缘。
-    val buttonColor = if (enabled) colors.color else colors.disabledColor
-    val tinted = buttonColor.alpha > 0.01f
-    val tintAlpha = if (enabled) 1f else 0.55f
-    val liquidTint = if (tinted) {
-        buttonColor.copy(alpha = glassStyle.liquidTuning.cardTintAlphaLight * tintAlpha)
-    } else {
-        wyuLiquidControlTint()
-    }
-    val softTint = if (tinted) {
-        buttonColor.copy(alpha = glassStyle.tuning.cardTintAlphaLight * tintAlpha)
-    } else {
-        wyuSoftGlassSurfaceTint()
-    }
-    val controlWash = wyuGlassControlWash()
-    val rimColor = if (glassStyle.dark) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        Color.Black.copy(alpha = 0.06f)
-    }
-    val glassModifier = when {
-        glass == null -> Modifier
-        liquidGlass -> Modifier.wyuLiquidGlass(
-            backdrop = glass,
-            shape = shape,
-            cornerRadius = cornerRadius,
-            tuning = glassStyle.liquidTuning,
-            dark = glassStyle.dark,
-            baseTint = liquidTint,
-            blurPercent = if (inDialog) PopupGlassBlurPercent else glassStyle.liquidBlur,
-            shapeEdgePx = TopBarGlassEdgePx,
-            shapeEdgePow = TopBarGlassEdgePow,
-            refractionThicknessPx = TopBarGlassRefractionPx,
-            reflectionThicknessPx = TopBarGlassReflectionPx,
-        )
-        upstreamGlass -> Modifier.wyuUpstreamCardGlass(
-            backdrop = glass,
-            cornerRadius = cornerRadius,
-            tuning = glassStyle.tuning,
-            dark = glassStyle.dark,
-            blurPercent = if (inDialog) PopupGlassBlurPercent else glassStyle.blur,
-            tint = softTint,
-        )
-        tinted -> Modifier.textureBlur(
-            backdrop = glass,
-            shape = shape,
-            blurRadius = if (inDialog) dialogBlurRadius else ButtonBlurRadius,
-        )
-        else -> Modifier
-            .textureBlur(
-                backdrop = glass,
-                shape = shape,
-                blurRadius = if (inDialog) dialogBlurRadius else ButtonBlurRadius,
-            )
-            .clip(shape)
-            .background(controlWash)
-    }
-    // 着色器路径自带 tint，Miuix 的实色底要变透明，否则会盖住玻璃；
-    // 纯模糊回退路径仍用原来的 frosted 半透明取色。
-    val surfaceColors = when {
-        glass == null -> colors
-        shaderGlass -> colors.copy(color = Color.Transparent, disabledColor = Color.Transparent)
-        tinted -> colors.frosted(ButtonGlassAlpha)
-        else -> colors
-    }
-    MiuixButton(
+    val scheme = WyuColorScheme.current
+    val tap = hapticClick(enabled, onClick)
+    val isNeutral = colors.color == scheme.surfaceContainer || colors.color == scheme.surface
+    val destructive = colors.color == scheme.error
+    val prominent = !isNeutral
+    val contentTint = if (enabled) colors.contentColor else colors.disabledContentColor
+    GlasmioButton(
         onClick = tap,
-        modifier = modifier
-            .then(deform)
-            .then(glassModifier)
-            .then(
-                if (glass != null) {
-                    Modifier.border(0.5.dp, rimColor, shape)
-                } else {
-                    Modifier
-                },
-            ),
+        // GlasmioButton fixes its own height; an outer min constraint lets tall
+        // two-line chips (date picker) keep their requested minimum.
+        modifier = modifier.heightIn(min = minHeight),
         enabled = enabled,
-        cornerRadius = cornerRadius,
-        minWidth = minWidth,
-        minHeight = minHeight,
-        colors = surfaceColors,
-        insideMargin = insideMargin,
-        content = content,
-    )
+        emphasis = if (prominent) GlassEmphasis.Prominent else GlassEmphasis.Regular,
+        destructive = destructive,
+        size = size,
+        navigationSurfaceColor = when {
+            destructive -> scheme.error
+            prominent && colors.color != scheme.primary -> colors.color
+            else -> null
+        },
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides contentTint,
+            LocalGlassContentColor provides contentTint,
+        ) {
+            content()
+        }
+    }
 }
 
-/**
- * Text-only button, same tick as [Button]. Declared here (instead of importing
- * the Miuix one at every call site) so no click path can skip the haptic.
- */
 @Composable
 fun TextButton(
     text: String,
@@ -648,23 +333,16 @@ fun TextButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val motion = rememberWyuButtonMotion(enabled)
-    MiuixTextButton(
-        text = text,
+    GlasmioButton(
         onClick = hapticClick(enabled, onClick),
-        modifier = modifier
-            .wyuButtonMotion(motion, enabled)
-            .graphicsLayer {
-                scaleX = motion.scaleX
-                scaleY = motion.scaleY
-                translationX = motion.translationX
-                translationY = motion.translationY
-            },
+        modifier = modifier,
         enabled = enabled,
-    )
+        emphasis = GlassEmphasis.Regular,
+    ) {
+        Text(text)
+    }
 }
 
-/** Icon-only button, same tick as [Button]. */
 @Composable
 fun IconButton(
     onClick: () -> Unit,
@@ -672,31 +350,14 @@ fun IconButton(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val motion = rememberWyuButtonMotion(enabled)
-    MiuixIconButton(
+    GlasmioIconButton(
         onClick = hapticClick(enabled, onClick),
-        modifier = modifier
-            .wyuButtonMotion(motion, enabled)
-            .graphicsLayer {
-                scaleX = motion.scaleX
-                scaleY = motion.scaleY
-                translationX = motion.translationX
-                translationY = motion.translationY
-            },
+        modifier = modifier,
         enabled = enabled,
-        content = content,
+        content = { content() },
     )
 }
 
-/**
- * Material Design 3 filled card, used while 莫奈 is the active theme.
- *
- * Opaque tonal container, MD3's 12dp corner and an 8% state layer on press —
- * no blur, no baked underlay, nothing sampled from the page behind. Custom
- * containers (a course tile, an elec `primaryContainer`) keep their colour;
- * only the stock `surfaceContainer` is remapped to MD3's `surfaceContainerHigh`
- * so cards still separate from the page.
- */
 private fun CardColors.frosted(alpha: Float): CardColors =
     if (color.alpha >= 0.99f) copy(color = color.copy(alpha = alpha)) else this
 
@@ -727,7 +388,7 @@ fun GlassTextField(
     state: TextFieldState,
     label: String,
     modifier: Modifier = Modifier,
-    insideMargin: DpSize = TextFieldDefaults.InsideMargin,
+    insideMargin: DpSize = DpSize(16.dp, 14.dp),
     enabled: Boolean = true,
     secure: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -737,60 +398,50 @@ fun GlassTextField(
     inputTransformation: InputTransformation? = null,
     onValueChange: ((String) -> Unit)? = null,
 ) {
-    // 对话框里 LocalWyuGlassBackdrop 被置空（弹窗在另一个窗口，拿不到页面那层
-    // 墙纸），输入框会退化成一块纯色。弹窗自己把页面层登记进
-    // LocalWyuDialogInputBackdrop，这里跟着用，取色和模糊就与页面上的输入框一致。
-    // 注意不能直接用 WyuPageBackdrops.current：页面里的输入框本身就在页面层里，
-    // 采样自己会让 hwui 递归到栈溢出（成绩页页签那次闪退就是这个原因）。
-    val glass = LocalWyuGlassBackdrop.current ?: LocalWyuDialogInputBackdrop.current
-    val shape = remember { WyuSquircleShape(TextFieldDefaults.CornerRadius) }
-    val glassStyle = rememberWyuGlassStyle()
-    val dark = glassStyle.dark
-    val useUpstreamGlass = glass != null &&
-        glassStyle.softGlass && !glassStyle.liquid && LocalWyuGlassReady.current
-    val useLiquidGlass = glass != null && glassStyle.liquidGlass
-    val glassModifier = when {
-        glass == null -> modifier
-        useLiquidGlass -> modifier.wyuLiquidGlass(
-            backdrop = glass,
-            shape = shape,
-            cornerRadius = TextFieldDefaults.CornerRadius,
-            tuning = glassStyle.liquidTuning,
-            dark = dark,
-            baseTint = wyuLiquidControlTint(),
-            blurPercent = glassStyle.liquidBlur,
-        )
-        useUpstreamGlass -> modifier.wyuUpstreamCardGlass(
-            backdrop = glass,
-            cornerRadius = TextFieldDefaults.CornerRadius,
-            tuning = glassStyle.tuning,
-            dark = dark,
-            blurPercent = glassStyle.blur,
-            tint = wyuSoftGlassSurfaceTint(),
-        )
-
-        else -> modifier.textureBlur(backdrop = glass, shape = shape, blurRadius = InputBlurRadius)
-    }
     // ViewModel 仍以 String 持有文本：state 一变就转出去（初始值也会发一次）。
     val listener = rememberUpdatedState(onValueChange)
     LaunchedEffect(state) {
         snapshotFlow { state.text.toString() }.collect { listener.value?.invoke(it) }
     }
-    MiuixTextField(
+    val scheme = WyuColorScheme.current
+    val shape = remember { ContinuousRoundedRectangle(16.dp) }
+    BasicTextField(
         state = state,
-        modifier = glassModifier,
-        insideMargin = insideMargin,
-        colors = glassTextFieldColors(glass != null),
-        label = label,
-        useLabelAsPlaceholder = true,
+        modifier = modifier,
         enabled = enabled,
         inputTransformation = inputTransformation,
+        outputTransformation = if (secure) WyuPasswordMask else null,
+        textStyle = WyuType.body1.copy(color = scheme.onSurface),
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onKeyboardAction,
         lineLimits = TextFieldLineLimits.SingleLine,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        outputTransformation = if (secure) WyuPasswordMask else null,
+        decorator = TextFieldDecorator { innerTextField ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(scheme.surfaceContainer.copy(alpha = 0.55f))
+                    .border(0.5.dp, scheme.outline.copy(alpha = 0.45f), shape)
+                    .padding(horizontal = insideMargin.width, vertical = insideMargin.height),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (leadingIcon != null) {
+                    leadingIcon()
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    if (state.text.isEmpty()) {
+                        Text(
+                            text = label,
+                            style = WyuType.body1,
+                            color = scheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    innerTextField()
+                }
+                if (trailingIcon != null) trailingIcon()
+            }
+        },
     )
 }
 
@@ -799,16 +450,4 @@ private val WyuPasswordMask = OutputTransformation {
     if (length > 0) replace(0, length, "\u2022".repeat(length))
 }
 
-@Composable
-private fun glassTextFieldColors(frosted: Boolean): TextFieldColors {
-    val scheme = MiuixTheme.colorScheme
-    return TextFieldDefaults.textFieldColors(
-        backgroundColor = if (frosted) {
-            scheme.surfaceContainer.copy(alpha = 0.45f)
-        } else {
-            scheme.onSurface.copy(alpha = 0.055f)
-        },
-        labelColor = scheme.onSurfaceVariantSummary,
-        borderColor = scheme.primary.copy(alpha = 0.4f),
-    )
-}
+

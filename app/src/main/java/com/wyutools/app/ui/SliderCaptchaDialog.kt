@@ -17,10 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,11 +33,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import com.wyutools.app.auth.SliderChallenge
 import com.wyutools.app.auth.SliderPayload
 import com.wyutools.app.auth.SliderTrack
@@ -147,9 +140,9 @@ fun SliderCaptchaDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "请完成安全验证",
-                    style = MiuixTheme.textStyles.body1,
+                    style = WyuType.body1,
                     fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onRefresh, enabled = !verifying) {
@@ -165,7 +158,7 @@ fun SliderCaptchaDialog(
                         .width(CanvasWidthDp.dp)
                         .height(CanvasHeightDp.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(MiuixTheme.colorScheme.surfaceVariant),
+                        .background(WyuColorScheme.current.surfaceVariant),
                 ) {
                     if (bigBitmap != null) {
                         Image(
@@ -194,7 +187,7 @@ fun SliderCaptchaDialog(
                         .height(HandleSizeDp.dp),
                 ) {
                     Surface(
-                        color = MiuixTheme.colorScheme.surfaceVariant,
+                        color = WyuColorScheme.current.surfaceVariant,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -204,11 +197,11 @@ fun SliderCaptchaDialog(
                         ) {
                             Text(
                                 text = barText(verifying, dragging, error),
-                                style = MiuixTheme.textStyles.footnote1,
+                                style = WyuType.footnote1,
                                 color = if (error != null) {
-                                    MiuixTheme.colorScheme.error
+                                    WyuColorScheme.current.error
                                 } else {
-                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    WyuColorScheme.current.onSurfaceVariantSummary
                                 },
                             )
                         }
@@ -219,7 +212,7 @@ fun SliderCaptchaDialog(
                             .height(HandleSizeDp.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(
-                                MiuixTheme.colorScheme.primaryContainer
+                                WyuColorScheme.current.primaryContainer
                                     .copy(alpha = 0.55f),
                             ),
                     )
@@ -230,17 +223,17 @@ fun SliderCaptchaDialog(
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 if (dragging) {
-                                    MiuixTheme.colorScheme.primary
+                                    WyuColorScheme.current.primary
                                 } else {
-                                    MiuixTheme.colorScheme.surface
+                                    WyuColorScheme.current.surface
                                 },
                             )
                             .border(
                                 width = 1.dp,
                                 color = if (dragging) {
-                                    MiuixTheme.colorScheme.primary
+                                    WyuColorScheme.current.primary
                                 } else {
-                                    MiuixTheme.colorScheme.dividerLine
+                                    WyuColorScheme.current.dividerLine
                                 },
                                 shape = RoundedCornerShape(8.dp),
                             )
@@ -257,9 +250,9 @@ fun SliderCaptchaDialog(
                                 imageVector = Icons.Filled.ChevronRight,
                                 contentDescription = null,
                                 tint = if (dragging) {
-                                    MiuixTheme.colorScheme.onPrimary
+                                    WyuColorScheme.current.onPrimary
                                 } else {
-                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    WyuColorScheme.current.onSurfaceVariantSummary
                                 },
                                 modifier = Modifier.size(20.dp),
                             )
@@ -273,11 +266,11 @@ fun SliderCaptchaDialog(
                         error != null -> error
                         else -> "拖动小拼图到缺口位置即可"
                     },
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = WyuType.footnote1,
                     color = if (error != null || !imagesReady) {
-                        MiuixTheme.colorScheme.error
+                        WyuColorScheme.current.error
                     } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        WyuColorScheme.current.onSurfaceVariantSummary
                     },
                     textAlign = TextAlign.Center,
                 )

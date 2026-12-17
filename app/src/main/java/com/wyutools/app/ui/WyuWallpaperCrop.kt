@@ -49,7 +49,7 @@ import androidx.core.view.WindowCompat
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.material3.Text
 
 private const val MaxCropZoom = 6f
 private val CropBackground = Color(0xFF101010)

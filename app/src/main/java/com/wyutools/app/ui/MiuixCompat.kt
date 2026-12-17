@@ -1,32 +1,13 @@
 package com.wyutools.app.ui
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.captionBar
-import androidx.compose.foundation.layout.captionBarPadding
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -35,47 +16,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.anim.DecelerateEasing
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.theme.LocalContentColor
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.MiuixPopupUtils
-
-private val DialogCardCorner = 32.dp
-
-/** M3 Expressive extra-large corner: dialogs, sheets and cards. */
-private val DialogScreenMargin = 16.dp
-private const val DialogCardTint = 0.62f
+import androidx.compose.ui.window.DialogProperties
+import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
+import kotlinx.coroutines.delay
 
 /**
- * Every dialog goes through here. The card itself is frosted glass: it samples
- * the current page's backdrop and draws it blurred under a translucent tint.
- * With soft glass enabled the blur becomes the same glass material as cards,
- * at the same radius and the same tint. The page behind stays sharp; only the
- * standard window dim applies.
+ * App-wide dialog wrapper. The presentation, dimming, glass surface and spring
+ * motion now come from [GlasmioAlertDialog]; callers keep their existing
+ * `show` / `content` contract.
  */
 @Composable
 fun WyuOverlayDialog(
@@ -89,214 +42,38 @@ fun WyuOverlayDialog(
     onDismissFinished: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val progress = remember { Animatable(0f, visibilityThreshold = 0.0001f) }
-    val dimProgress = remember { Animatable(0f) }
-    val internallyVisible = remember { mutableStateOf(false) }
-    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
-    val currentOnDismissFinished by rememberUpdatedState(onDismissFinished)
-    val currentOutsideDismiss by rememberUpdatedState(dismissOnOutsideTap)
-
+    val currentDismiss by rememberUpdatedState(onDismissRequest)
+    val currentFinished by rememberUpdatedState(onDismissFinished)
+    var everShown by remember { mutableStateOf(false) }
     LaunchedEffect(show) {
         if (show) {
-            internallyVisible.value = true
-            launch {
-                dimProgress.animateTo(
-                    1f,
-                    tween((340 / WyuMotionSpeed).toInt(), easing = DecelerateEasing(1.5f)),
-                )
-            }
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.88f,
-                    stiffness = 380f * WyuMotionSpeed * WyuMotionSpeed,
-                    visibilityThreshold = 0.0001f,
-                ),
-            )
-        } else {
-            if (!internallyVisible.value) return@LaunchedEffect
-            launch {
-                dimProgress.animateTo(
-                    0f,
-                    tween((300 / WyuMotionSpeed).toInt(), easing = DecelerateEasing(1.5f)),
-                )
-            }
-            progress.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(
-                    (320 / WyuMotionSpeed).toInt(),
-                    easing = DecelerateEasing(1.5f),
-                ),
-            )
-            dimProgress.snapTo(0f)
-            internallyVisible.value = false
-            currentOnDismissFinished?.invoke()
+            everShown = true
+        } else if (everShown) {
+            delay(260)
+            currentFinished?.invoke()
         }
     }
-
-    if (!show && !internallyVisible.value) return
-
-    val windowInfo = LocalWindowInfo.current
-    val screenHeightPx = with(LocalDensity.current) {
-        windowInfo.containerDpSize.height.toPx()
-    }
-    val backdrop = WyuPageBackdrops.current
-    val surface = MiuixTheme.colorScheme.background
-    val glassStyle = rememberWyuGlassStyle()
-    val dark = glassStyle.dark
-    val glassReady = LocalWyuGlassReady.current
-    val useUpstreamGlass = backdrop != null && glassStyle.softGlass && glassReady && !glassStyle.liquid
-    val useLiquidGlass = backdrop != null && glassStyle.liquidGlass
-    val cardColor = when {
-        backdrop == null -> surface
-        useUpstreamGlass || useLiquidGlass -> Color.Transparent
-        else -> surface.copy(alpha = DialogCardTint)
-    }
-    val dialogShape = remember { WyuSquircleShape(DialogCardCorner) }
-    val frostModifier = if (backdrop != null) {
-        if (useLiquidGlass) {
-            Modifier.wyuLiquidGlass(
-                backdrop = backdrop,
-                shape = dialogShape,
-                cornerRadius = DialogCardCorner,
-                tuning = glassStyle.liquidTuning,
-                dark = dark,
-                baseTint = wyuLiquidControlTint(),
-                blurPercent = PopupGlassBlurPercent,
-            )
-        } else if (useUpstreamGlass) {
-            Modifier.wyuUpstreamCardGlass(
-                backdrop = backdrop,
-                cornerRadius = DialogCardCorner,
-                tuning = glassStyle.tuning,
-                dark = dark,
-                // 模糊固定在 PopupGlassBlurPercent 档：弹窗要保证背后文字不透出来，不随设置变化。
-                blurPercent = PopupGlassBlurPercent,
-                tint = wyuSoftGlassSurfaceTint(),
-            )
-        } else {
-            Modifier.textureBlur(
-                backdrop = backdrop,
-                shape = RectangleShape,
-                blurRadius = 44f,
-            )
-        }
-    } else {
-        Modifier
-    }
-    val topInset = maxOf(
-        rememberWyuStatusBarTopInset(),
-        WindowInsets.captionBar.asPaddingValues().calculateTopPadding(),
-        WindowInsets.displayCutout.asPaddingValues().calculateTopPadding(),
-    )
-
-    MiuixPopupUtils.DialogLayout(
-        visible = internallyVisible,
-        enableWindowDim = false,
-        enterTransition = EnterTransition.None,
-        exitTransition = ExitTransition.None,
+    GlasmioAlertDialog(
+        onDismissRequest = { currentDismiss?.invoke() },
+        title = title ?: "",
+        message = if (title != null) summary else null,
+        modifier = modifier,
+        visible = show,
+        properties = DialogProperties(
+            dismissOnBackPress = dismissOnBackPress(onDismissRequest),
+            dismissOnClickOutside = dismissOnOutsideTap,
+            usePlatformDefaultWidth = false,
+        ),
     ) {
-        BackHandler(enabled = show && onDismissRequest != null) {
-            currentOnDismissRequest?.invoke()
-        }
-        Box(Modifier.fillMaxSize()) {
-            val dimColor = if (enableWindowDim) MiuixTheme.colorScheme.windowDimming else Color.Transparent
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        drawRect(dimColor.copy(alpha = dimColor.alpha * dimProgress.value))
-                    }
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-                            if (currentOutsideDismiss) currentOnDismissRequest?.invoke()
-                        }
-                    }
-                    .semantics {
-                        onClick(label = "Dismiss") {
-                            currentOnDismissRequest?.invoke()
-                            true
-                        }
-                    },
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .navigationBarsPadding()
-                    .captionBarPadding()
-                    .padding(
-                        start = DialogScreenMargin,
-                        end = DialogScreenMargin,
-                        top = topInset,
-                        bottom = DialogScreenMargin,
-                    ),
-                verticalArrangement = Arrangement.Bottom,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Column(
-                    modifier = modifier
-                        .graphicsLayer {
-                            translationY = (1f - progress.value) * screenHeightPx
-                        }
-                        .widthIn(max = 440.dp)
-                        .fillMaxWidth()
-                        .then(Modifier.squircleClip(DialogCardCorner))
-                        .then(frostModifier)
-                        .background(cardColor)
-                        .then(
-                            
-                            Modifier.squircleBorder(
-                                width = { 0.5.dp },
-                                color = {
-                                    if (dark) {
-                                        Color.White.copy(alpha = 0.16f)
-                                    } else {
-                                        Color.White.copy(alpha = 0.5f)
-                                    }
-                                },
-                                cornerRadius = DialogCardCorner,
-                            )
-                        ,
-                        )
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .padding(horizontal = 20.dp, vertical = 24.dp),
-                ) {
-                    title?.let {
-                        Text(
-                            text = it,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 6.dp),
-                            style = MiuixTheme.textStyles.body1,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                    summary?.let {
-                        Text(
-                            text = it,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 4.dp),
-                            style = MiuixTheme.textStyles.body2,
-                            textAlign = TextAlign.Center,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                    CompositionLocalProvider(
-                        LocalWyuGlassBackdrop provides null,
-                        // 输入框仍要模糊页面，只是不能用墙纸层（弹窗拿不到），
-                        // 换成页面层的副本。
-                        LocalWyuDialogInputBackdrop provides WyuPageBackdrops.current,
-                    ) {
-                        content()
-                    }
-                }
-            }
-        }
+        GlasmioDialogBodyContent(content)
     }
+}
+
+private fun dismissOnBackPress(onDismissRequest: (() -> Unit)?): Boolean = onDismissRequest != null
+
+@Composable
+private fun GlasmioDialogBodyContent(content: @Composable () -> Unit) {
+    content()
 }
 
 enum class WyuDialogButtonStyle {
@@ -324,16 +101,16 @@ fun WyuDialogButton(
     val colors = when (style) {
         WyuDialogButtonStyle.Primary -> ButtonDefaults.buttonColorsPrimary()
         WyuDialogButtonStyle.Destructive -> ButtonDefaults.buttonColors(
-            color = MiuixTheme.colorScheme.error,
-            disabledColor = MiuixTheme.colorScheme.error.copy(alpha = 0.35f),
-            contentColor = MiuixTheme.colorScheme.onError,
-            disabledContentColor = MiuixTheme.colorScheme.onError.copy(alpha = 0.7f),
+            color = WyuColorScheme.current.error,
+            disabledColor = WyuColorScheme.current.error.copy(alpha = 0.35f),
+            contentColor = WyuColorScheme.current.onError,
+            disabledContentColor = WyuColorScheme.current.onError.copy(alpha = 0.7f),
         )
         WyuDialogButtonStyle.Cancel -> ButtonDefaults.buttonColors(
             color = neutralFill,
             disabledColor = neutralFill.copy(alpha = neutralFill.alpha * 0.5f),
-            contentColor = MiuixTheme.colorScheme.error,
-            disabledContentColor = MiuixTheme.colorScheme.error.copy(alpha = 0.4f),
+            contentColor = WyuColorScheme.current.error,
+            disabledContentColor = WyuColorScheme.current.error.copy(alpha = 0.4f),
         )
     }
     Button(
@@ -358,7 +135,7 @@ fun WyuDialogButton(
         }
         Text(
             text = if (loading && loadingText != null) loadingText else text,
-            style = MiuixTheme.textStyles.button,
+            style = WyuType.button,
             fontWeight = FontWeight.Medium,
         )
     }
@@ -380,7 +157,6 @@ fun WyuDialogCancelButton(
     )
 }
 
-/** A full-width, centered action row, matching HyperLight's action-sheet rows. */
 @Composable
 fun WyuDialogOption(
     text: String,
@@ -398,15 +174,15 @@ fun WyuDialogOption(
         colors = ButtonDefaults.buttonColors(
             color = Color.Transparent,
             disabledColor = Color.Transparent,
-            contentColor = MiuixTheme.colorScheme.onBackground,
-            disabledContentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            contentColor = WyuColorScheme.current.onBackground,
+            disabledContentColor = WyuColorScheme.current.onSurfaceVariantSummary
                 .copy(alpha = 0.5f),
         ),
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(
             text = text,
-            style = MiuixTheme.textStyles.title3,
+            style = WyuType.title3,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
         )
@@ -482,7 +258,7 @@ fun ActionChip(
         }
         Text(
             text = text,
-            style = MiuixTheme.textStyles.footnote1,
+            style = WyuType.footnote1,
         )
     }
 }

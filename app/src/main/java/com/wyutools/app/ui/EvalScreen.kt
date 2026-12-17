@@ -23,10 +23,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -57,10 +53,7 @@ import com.wyutools.app.academics.termDisplayName
 import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.schedule.ScheduleTerm
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 
 /**
  * 教评：按学期列结课评价，点开看这门课的评价明细。
@@ -153,13 +146,6 @@ private fun EvalTabsOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                val morph = WyuMorphPageState.contentProgress
-                val scale = 1f - WyuMorphPageState.ContentShrink * (1f - morph)
-                scaleX = scale
-                scaleY = scale
-                translationY = (1f - morph) * WyuMorphPageState.ContentLift.toPx()
-            }
             .padding(top = rememberWyuStatusBarTopInset())
             .padding(top = 62.dp, start = 16.dp, end = 16.dp),
     ) {
@@ -381,8 +367,8 @@ private fun EvalPage(
             Text(
                 text = "结课评价由教务系统发布，评价内容与得分以教务为准。教务当前未开放学生端提交评价的入口，" +
                     "因此这里只能查看已提交的评价明细。",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
@@ -396,9 +382,9 @@ private fun EvalTermHeader(title: String, tasks: List<EvalTask>) {
     Column(modifier = Modifier.padding(start = 12.dp, bottom = 10.dp)) {
         Text(
             text = title,
-            style = MiuixTheme.textStyles.footnote1,
+            style = WyuType.footnote1,
             fontWeight = FontWeight.SemiBold,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
         Spacer(Modifier.height(2.dp))
         Text(
@@ -407,8 +393,8 @@ private fun EvalTermHeader(title: String, tasks: List<EvalTask>) {
             } else {
                 "共 ${tasks.size} 门课程 · 已评价 $done 门 · 点开可看明细"
             },
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote2,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
     }
 }
@@ -427,7 +413,7 @@ private fun EvalEmptyCard(title: String, body: String) {
         ) {
             Text(
                 text = title,
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(6.dp))
@@ -438,7 +424,7 @@ private fun EvalEmptyCard(title: String, body: String) {
 
 @Composable
 private fun EvalTaskCard(task: EvalTask, onClick: () -> Unit) {
-    val primary = MiuixTheme.colorScheme.primary
+    val primary = WyuColorScheme.current.primary
     val evaluated = task.pjdm != null
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -450,7 +436,7 @@ private fun EvalTaskCard(task: EvalTask, onClick: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = task.courseName,
-                    style = MiuixTheme.textStyles.headline2,
+                    style = WyuType.headline2,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -458,8 +444,8 @@ private fun EvalTaskCard(task: EvalTask, onClick: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = listOfNotNull(task.teacher, task.session).joinToString(" · "),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -467,8 +453,8 @@ private fun EvalTaskCard(task: EvalTask, onClick: () -> Unit) {
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = "结课 $date",
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = WyuType.footnote2,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -480,16 +466,16 @@ private fun EvalTaskCard(task: EvalTask, onClick: () -> Unit) {
                         if (evaluated) {
                             primary.copy(alpha = 0.12f)
                         } else {
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.12f)
+                            WyuColorScheme.current.onSurfaceVariantSummary.copy(alpha = 0.12f)
                         },
                     )
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = if (evaluated) "已评价" else "未开放",
-                    style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.sp),
+                    style = WyuType.footnote2.copy(fontSize = 11.sp),
                     fontWeight = FontWeight.SemiBold,
-                    color = if (evaluated) primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    color = if (evaluated) primary else WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
         }
@@ -517,15 +503,15 @@ private fun EvalSubmitBlockedDialog(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "状态",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Spacer(Modifier.weight(1f))
             Text(
                 text = "教务未开放提交入口",
-                style = MiuixTheme.textStyles.footnote1,
+                style = WyuType.footnote1,
                 fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -589,15 +575,15 @@ private fun EvalDetailBody(detail: EvalDetail) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "评价得分",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Spacer(Modifier.weight(1f))
             Text(
                 text = detail.total ?: "—",
-                style = MiuixTheme.textStyles.title2,
+                style = WyuType.title2,
                 fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.primary,
+                color = WyuColorScheme.current.primary,
             )
         }
         if (detail.answers.isEmpty()) {
@@ -611,28 +597,28 @@ private fun EvalDetailBody(detail: EvalDetail) {
             Row {
                 Text(
                     text = "${index + 1}.",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier.width(22.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = answer.question,
-                        style = MiuixTheme.textStyles.footnote1,
+                        style = WyuType.footnote1,
                     )
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = answer.answer?.let { "答案 $it" } ?: "—",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.primary,
+                            style = WyuType.footnote2,
+                            color = WyuColorScheme.current.primary,
                         )
                         answer.score?.let { weight ->
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "分值 $weight",
-                                style = MiuixTheme.textStyles.footnote2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                style = WyuType.footnote2,
+                                color = WyuColorScheme.current.onSurfaceVariantSummary,
                             )
                         }
                     }
@@ -640,8 +626,8 @@ private fun EvalDetailBody(detail: EvalDetail) {
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = "意见：$feedback",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = WyuType.footnote2,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
                             textAlign = TextAlign.Start,
                         )
                     }

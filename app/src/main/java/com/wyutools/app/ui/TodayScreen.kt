@@ -22,14 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,12 +49,7 @@ import com.wyutools.app.schedule.ScheduleData
 import com.wyutools.app.schedule.ScheduleSections
 import com.wyutools.app.schedule.ScheduleUiState
 import com.wyutools.app.schedule.ScheduleViewModel
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
 
 /**
  * 今日：从课表里拆出来的单日视图。
@@ -219,8 +206,8 @@ private fun TodayContent(
                     ) {
                         Text(
                             text = ScheduleEmptyText,
-                            style = MiuixTheme.textStyles.body1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = WyuType.body1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -284,7 +271,7 @@ private fun TodayDateHeader(
         // 日期和星期同号同粗：这是页面的第一落点，比导航栏标题还重要。
         Text(
             text = "${today.monthValue} 月 ${today.dayOfMonth} 日 ${weekdayLabel(today, short = false)}",
-            style = MiuixTheme.textStyles.headline1.copy(
+            style = WyuType.headline1.copy(
                 fontSize = 30.sp,
                 lineHeight = 36.sp,
             ),
@@ -302,8 +289,8 @@ private fun TodayDateHeader(
                 courseCount?.let { append(" · $it 节课") }
                 week?.let { append(" · 第 $it 周") }
             },
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
     }
 }
@@ -343,23 +330,23 @@ private fun TodaySectionHeader(
         Text(
             text = title,
             style = if (compact) {
-                MiuixTheme.textStyles.footnote1
+                WyuType.footnote1
             } else {
-                MiuixTheme.textStyles.headline2
+                WyuType.headline2
             },
             fontWeight = FontWeight.SemiBold,
             color = if (compact) {
-                MiuixTheme.colorScheme.onSurfaceVariantSummary
+                WyuColorScheme.current.onSurfaceVariantSummary
             } else {
-                MiuixTheme.colorScheme.onSurface
+                WyuColorScheme.current.onSurface
             },
         )
         Spacer(Modifier.weight(1f))
         if (trailing != null) {
             Text(
                 text = trailing,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
         }
     }
@@ -378,14 +365,14 @@ private fun TodayCourseLoginCard(onLogin: () -> Unit) {
         Column(Modifier.fillMaxWidth()) {
             Text(
                 text = "登录后查看今天的课",
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "待办不用登录也能用；课程要在统一身份认证登录后从教务系统读取。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(16.dp))
             Button(
@@ -406,7 +393,7 @@ private fun TodayCourseStateCard(
     loading: Boolean,
     onRetry: (() -> Unit)? = null,
 ) {
-    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val secondary = WyuColorScheme.current.onSurfaceVariantSummary
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
@@ -425,7 +412,7 @@ private fun TodayCourseStateCard(
             Spacer(Modifier.width(12.dp))
             Text(
                 text = message,
-                style = MiuixTheme.textStyles.body2,
+                style = WyuType.body2,
                 color = secondary,
                 modifier = Modifier.weight(1f),
             )
@@ -458,8 +445,8 @@ private fun TodayTodoCard(
     onToggle: (Long) -> Unit,
     onDelete: (Long) -> Unit,
 ) {
-    val primary = MiuixTheme.colorScheme.primary
-    val onPrimary = MiuixTheme.colorScheme.onPrimary
+    val primary = WyuColorScheme.current.primary
+    val onPrimary = WyuColorScheme.current.onPrimary
     val view = LocalView.current
     val canAdd = draft.isNotBlank()
     Card(
@@ -469,15 +456,15 @@ private fun TodayTodoCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "待办",
-                style = MiuixTheme.textStyles.headline2,
+                style = WyuType.headline2,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             if (summary != null) {
                 Text(
                     text = summary,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
         }
@@ -521,8 +508,8 @@ private fun TodayTodoCard(
         if (todos.isEmpty()) {
             Text(
                 text = "今天还空着，加一条试试。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 4.dp, top = 12.dp),
             )
         } else {
@@ -534,7 +521,7 @@ private fun TodayTodoCard(
                             .fillMaxWidth()
                             .padding(start = 34.dp)
                             .height(1.dp)
-                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
+                            .background(WyuColorScheme.current.onSurface.copy(alpha = 0.06f)),
                     )
                 }
                 TodoRow(
@@ -554,7 +541,7 @@ private fun TodoRow(
     onDelete: () -> Unit,
 ) {
     val view = LocalView.current
-    val scheme = MiuixTheme.colorScheme
+    val scheme = WyuColorScheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -578,7 +565,7 @@ private fun TodoRow(
         Spacer(Modifier.width(12.dp))
         Text(
             text = todo.text,
-            style = MiuixTheme.textStyles.body1,
+            style = WyuType.body1,
             color = if (todo.done) scheme.onSurfaceVariantSummary else scheme.onSurface,
             textDecoration = if (todo.done) TextDecoration.LineThrough else null,
             modifier = Modifier.weight(1f),
@@ -614,7 +601,7 @@ private fun TodayCourseCard(
     val ongoing = course.isOngoingAt(nowMinutes)
     val finished = course.hasEndedAt(nowMinutes)
     val room = course.roomForWeek(week)
-    val scheme = MiuixTheme.colorScheme
+    val scheme = WyuColorScheme.current
     val accent = scheme.primary
     // 上完的课不该和接下来的课一样显眼，整行压淡即可，不额外加标签。
     val rowAlpha = if (finished) 0.5f else 1f
@@ -638,7 +625,7 @@ private fun TodayCourseCard(
                         text = course.name,
                         // 课程名是这一行里唯一要看的内容：字号比正文大一号、字重拉满，
                         // 一眼就能从时间和地点里跳出来。
-                        style = MiuixTheme.textStyles.body1.copy(
+                        style = WyuType.body1.copy(
                             fontSize = 18.sp,
                             lineHeight = 23.sp,
                         ),
@@ -659,7 +646,7 @@ private fun TodayCourseCard(
                         ) {
                             Text(
                                 text = "上课中",
-                                style = MiuixTheme.textStyles.footnote2,
+                                style = WyuType.footnote2,
                                 fontWeight = FontWeight.Medium,
                                 color = accent,
                             )
@@ -675,7 +662,7 @@ private fun TodayCourseCard(
                             append(room)
                         }
                     },
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = WyuType.footnote1,
                     color = scheme.onSurfaceVariantSummary.copy(alpha = rowAlpha),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
