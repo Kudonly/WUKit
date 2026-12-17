@@ -75,7 +75,6 @@ import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -749,37 +748,138 @@ fun WyuTopBarIconButton(
 }
 
 
-/** Slim glass segmented control backed by Glasmio. */
+/**
+ * Floating glass segmented control: a frosted capsule that samples the page
+ * behind it, with a lighter translucent thumb that springs between segments
+ * (or follows the pager's continuous scroll fraction while swiping).
+ */
 @Composable
 fun WyuFloatingTabs(
     options: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") selectionFraction: (() -> Float)? = null,
-    @Suppress("UNUSED_PARAMETER") lightThumb: Boolean = false,
+    selectionFraction: (() -> Float)? = null,
+    lightThumb: Boolean = false,
 ) {
     if (options.isEmpty()) return
-    val items = remember(options) {
-        options.mapIndexed { index, label -> index to label }
-    }
     val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
-    // Glasmio's control paints a translucent flat track meant to sit on a bar or
-    // sheet. Floating tabs hover directly over the page, so wrap them in a real
-    // glass capsule: labels stay legible on any wallpaper and the pressed lens
-    // samples the page behind through the control's backdrop.
-    GlassSurface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(percent = 50),
+    val dark = LocalWyuDarkTheme.current
+    val scheme = WyuColorScheme.current
+    val speed = WyuMotionSpeed
+    val shape = RoundedCornerShape(percent = 50)
+    val tabsHeight = 40.dp
+    val inset = 3.dp
+    val animated = remember { Animatable(safeIndex.toFloat()) }
+    LaunchedEffect(safeIndex, speed, selectionFraction != null) {
+        if (selectionFraction == null) {
+            animated.animateTo(
+                safeIndex.toFloat(),
+                spring(dampingRatio = 0.84f, stiffness = 420f * speed * speed),
+            )
+        } else {
+            animated.snapTo(safeIndex.toFloat())
+        }
+    }
+    val fraction = remember(selectionFraction, animated) {
+        derivedStateOf { selectionFraction?.invoke() ?: animated.value }
+    }
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(tabsHeight)
+            .selectableGroup(),
     ) {
-        GlasmioSegmentedControl(
-            items = items,
-            selected = safeIndex,
-            onSelected = onSelect,
-            modifier = Modifier.fillMaxWidth(),
-            backdrop = LocalGlassBackdrop.current,
-            height = 38.dp,
-        )
+        val cellPx = with(LocalDensity.current) { (maxWidth - inset * 2).toPx() } / options.size
+        val cellWidth = (maxWidth - inset * 2) / options.size
+        GlassSurface(
+            modifier = Modifier.fillMaxSize(),
+            shape = shape,
+        ) {}
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(inset),
+        ) {
+            val fill = if (dark) {
+                val lift = if (lightThumb) 1f else 0.82f
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.40f * lift),
+                        Color.White.copy(alpha = 0.18f * lift),
+                    ),
+                )
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.90f),
+                        Color.White.copy(alpha = 0.58f),
+                    ),
+                )
+            }
+            val rim = if (dark) {
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.68f), Color.White.copy(alpha = 0.08f)),
+                )
+            } else {
+                Brush.verticalGradient(
+                    listOf(Color.White, Color.White.copy(alpha = 0.35f)),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { translationX = fraction.value * cellPx }
+                    .width(cellWidth)
+                    .fillMaxHeight()
+                    .shadow(
+                        elevation = if (dark) 6.dp else 4.dp,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.30f),
+                        spotColor = Color.Black.copy(alpha = 0.30f),
+                    )
+                    .clip(shape)
+                    .background(fill)
+                    .border(0.8.dp, rim, shape),
+            )
+            Row(modifier = Modifier.fillMaxSize()) {
+                options.forEachIndexed { index, label ->
+                    val selected = index == safeIndex
+                    val labelColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            scheme.onSurface
+                        } else {
+                            scheme.onSurface.copy(alpha = 0.62f)
+                        },
+                        animationSpec = tween(160),
+                        label = "segmentLabel",
+                    )
+                    val click = hapticClick(enabled = index != safeIndex) { onSelect(index) }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(shape)
+                            .clickable(
+                                interactionSource = null,
+                                indication = null,
+                                role = Role.Tab,
+                                enabled = index != safeIndex,
+                                onClick = click,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = TextStyle(fontSize = 14.sp, lineHeight = 18.sp),
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = labelColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

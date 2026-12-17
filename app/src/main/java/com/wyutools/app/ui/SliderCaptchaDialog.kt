@@ -43,7 +43,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private const val CanvasWidthDp = 280
+private const val CanvasWidthDp = 248
 private const val CanvasHeightDp = 155
 private const val HandleSizeDp = 36f
 private const val MaxOffset = CanvasWidthDp - HandleSizeDp
@@ -129,30 +129,39 @@ fun SliderCaptchaDialog(
     var visible by remember { mutableStateOf(true) }
     WyuOverlayDialog(
         show = visible,
+        title = "请完成安全验证",
         dismissOnOutsideTap = !verifying,
         onDismissRequest = { if (!verifying) visible = false },
         onDismissFinished = onDismiss,
+        titleTrailing = {
+            IconButton(
+                onClick = onRefresh,
+                enabled = !verifying,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = "换一张",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(
+                onClick = { visible = false },
+                enabled = !verifying,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "关闭",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "请完成安全验证",
-                    style = WyuType.body1,
-                    fontWeight = FontWeight.Medium,
-                    color = WyuColorScheme.current.onSurfaceVariantSummary,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onRefresh, enabled = !verifying) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "换一张")
-                }
-                IconButton(onClick = { visible = false }, enabled = !verifying) {
-                    Icon(Icons.Filled.Close, contentDescription = "关闭")
-                }
-            }
-            Spacer(Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
                         .width(CanvasWidthDp.dp)

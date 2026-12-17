@@ -198,3 +198,13 @@
 - 真机截图通过：首页三 Tab、更多网格、设置（壁纸/亮度/深浅色菜单/通透度）、课表、洗澡（含修改宿舍弹窗）、电费、体育馆、考试、教评、成绩/绩点。
 
 仍待做：`GlassTextField`→`GlasmioTextField`、弹窗内容迁 `GlasmioBottomSheet/ActionSheet`、`AcademicUi` 状态组件与 `TermChips`、列表行用 `GlasmioGroupedList/ListRow`、`WyuTopBarMoreMenu`/`WyuDropdownMenu` 兼容字段收敛、SF Pro 斜体与 Medium、`WyuRoutePage` 空壳与死参数清理、清单其余回归与 16KB 校验。
+
+
+## 9. 进度快照（2026-12-18 02:08，WIP 包 `wyu-tabs-dialogs-20261218-0208.apk`）
+
+- **悬浮分段切换条**：`WyuFloatingTabs` 不再套 `GlasmioSegmentedControl`（其指示块在深色下是实心灰）。改为自绘玻璃胶囊：底层 `GlassSurface` 霜冻页面内容，选中拇指是带渐变高光、白色描边和柔和投影的半透明玻璃片，弹簧切换 / 跟分页器连续 fraction 滑动；点击有触感反馈。成绩、绩点、考试、教评、体育馆四处共用。
+- **弹窗排版**：`WyuOverlayDialog` 自管统一头部（20sp 半粗标题 + 脚注次级说明 + 可选 trailing 图标），正文统一 22dp 左右内边距与 22dp 底部留白（修掉原标题 22dp / 正文 14dp 错位、无标题弹窗顶部空白 54dp、底部贴边）；取消按钮改用 Regular 玻璃胶囊 + 主色文字（不再误用错误红或实心强调底色）；`WyuDialogOption` 回到 17sp。
+  - `AcademicDetailDialog` 标题/副标题交给统一头部；`ScheduleCourseDialog` 标题改课程名、副标题日期周次；`WeekendHintDialog` 去掉重复标题；`ScheduleSettingsDialog` 内小节标题降为 17sp 半粗。
+  - `ElecScreen` 充值弹窗由状态生成 title/summary（删除 `RechargeDialogHeader`），三种状态正文统一起点；成功态居中排版；`SliderCaptchaDialog` 标题/右上角刷新与关闭图标走统一头部，画布宽度 280→248 适配内容区。
+- **我的 / 设置卡片收窄**：两页卡片页边距 16dp→20dp（设置页壁纸横向选择器同步 20dp；`MeScreen` 两处空/登录态容器同步），卡片更接近旧版视觉宽度。
+- 编译 + release 构建通过，真机验证：成绩/绩点切换（选中拇指跟随正常）、成绩分析单、学术详情、课表设置、课程详情、洗澡修改宿舍、电费充值、电费宿舍信息、我的、设置。

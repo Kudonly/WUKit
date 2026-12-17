@@ -111,7 +111,7 @@ private fun LoggedOutContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(topPadding))
@@ -212,7 +212,7 @@ private fun LoggedOutContent(
         Text(
             text = "登录状态过期且已记住密码时，会自动重新登录。",
             style = WyuType.footnote1,
-            color = WyuColorScheme.current.onSurfaceVariantActions,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         Spacer(Modifier.height(bottomInset + 24.dp))
@@ -236,7 +236,7 @@ private fun LoggedInContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(topPadding))
@@ -374,7 +374,7 @@ private fun LoggedInContent(
         Text(
             text = "退出后将清除本机保存的登录会话。",
             style = WyuType.footnote1,
-            color = WyuColorScheme.current.onSurfaceVariantActions,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         Spacer(Modifier.height(bottomInset + 24.dp))

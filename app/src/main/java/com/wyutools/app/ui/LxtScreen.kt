@@ -580,7 +580,7 @@ private fun DormCard(
                 },
             )
             Spacer(Modifier.height(16.dp))
-            WyuDialogButton(text = "取消", onClick = { pickerOpen = false })
+            WyuDialogCancelButton(text = "取消", onClick = { pickerOpen = false })
         }
     }
 }
@@ -599,7 +599,7 @@ private fun DormRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = click)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

@@ -1,10 +1,14 @@
 package com.wyutools.app.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -16,10 +20,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
@@ -27,8 +33,14 @@ import kotlinx.coroutines.delay
 
 /**
  * App-wide dialog wrapper. The presentation, dimming, glass surface and spring
- * motion now come from [GlasmioAlertDialog]; callers keep their existing
- * `show` / `content` contract.
+ * motion come from [GlasmioAlertDialog]; this wrapper adds one consistent
+ * layout for every dialog in the app:
+ *
+ * - header (title + optional summary + optional trailing icons) at the shared
+ *   22dp inset, so forms and buttons line up with the title;
+ * - body wrapped in the same horizontal inset with breathing room at the
+ *   bottom, instead of sitting 8dp left of the title;
+ * - no blank title line when a dialog has no header.
  */
 @Composable
 fun WyuOverlayDialog(
@@ -38,6 +50,7 @@ fun WyuOverlayDialog(
     summary: String? = null,
     enableWindowDim: Boolean = true,
     dismissOnOutsideTap: Boolean = true,
+    titleTrailing: (@Composable () -> Unit)? = null,
     onDismissRequest: (() -> Unit)? = null,
     onDismissFinished: (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -53,10 +66,11 @@ fun WyuOverlayDialog(
             currentFinished?.invoke()
         }
     }
+    val hasHeader = !title.isNullOrBlank() || !summary.isNullOrBlank() || titleTrailing != null
     GlasmioAlertDialog(
         onDismissRequest = { currentDismiss?.invoke() },
-        title = title ?: "",
-        message = if (title != null) summary else null,
+        title = title.orEmpty(),
+        message = null,
         modifier = modifier,
         visible = show,
         properties = DialogProperties(
@@ -64,8 +78,59 @@ fun WyuOverlayDialog(
             dismissOnClickOutside = dismissOnOutsideTap,
             usePlatformDefaultWidth = false,
         ),
+        titleContent = if (hasHeader) {
+            {
+                WyuDialogHeader(title = title, summary = summary, trailing = titleTrailing)
+            }
+        } else {
+            null
+        },
     ) {
-        GlasmioDialogBodyContent(content)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+                .padding(bottom = 8.dp),
+        ) {
+            GlasmioDialogBodyContent(content)
+        }
+    }
+}
+
+@Composable
+private fun WyuDialogHeader(
+    title: String?,
+    summary: String?,
+    trailing: (@Composable () -> Unit)?,
+) {
+    val scheme = WyuColorScheme.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (!title.isNullOrBlank()) {
+                Text(
+                    text = title,
+                    style = WyuType.title3,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!summary.isNullOrBlank()) {
+                Text(
+                    text = summary,
+                    style = WyuType.footnote1,
+                    color = scheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+        if (trailing != null) trailing()
     }
 }
 
@@ -92,25 +157,22 @@ fun WyuDialogButton(
     loading: Boolean = false,
     loadingText: String? = null,
 ) {
-    val dark = LocalWyuDarkTheme.current
-    val neutralFill = if (dark) {
-        Color.White.copy(alpha = 0.12f)
-    } else {
-        Color.White.copy(alpha = 0.55f)
-    }
+    val scheme = WyuColorScheme.current
     val colors = when (style) {
         WyuDialogButtonStyle.Primary -> ButtonDefaults.buttonColorsPrimary()
         WyuDialogButtonStyle.Destructive -> ButtonDefaults.buttonColors(
-            color = WyuColorScheme.current.error,
-            disabledColor = WyuColorScheme.current.error.copy(alpha = 0.35f),
-            contentColor = WyuColorScheme.current.onError,
-            disabledContentColor = WyuColorScheme.current.onError.copy(alpha = 0.7f),
+            color = scheme.error,
+            disabledColor = scheme.error.copy(alpha = 0.35f),
+            contentColor = scheme.onError,
+            disabledContentColor = scheme.onError.copy(alpha = 0.7f),
         )
+        // 取消是中性动作：surfaceContainer 让 WyuGlass.Button 走 Regular 玻璃胶囊，
+        // 文字用主色，不再误用错误红或实心强调填充。
         WyuDialogButtonStyle.Cancel -> ButtonDefaults.buttonColors(
-            color = neutralFill,
-            disabledColor = neutralFill.copy(alpha = neutralFill.alpha * 0.5f),
-            contentColor = WyuColorScheme.current.error,
-            disabledContentColor = WyuColorScheme.current.error.copy(alpha = 0.4f),
+            color = scheme.surfaceContainer,
+            disabledColor = scheme.surfaceContainer.copy(alpha = 0.45f),
+            contentColor = scheme.primary,
+            disabledContentColor = scheme.primary.copy(alpha = 0.4f),
         )
     }
     Button(
@@ -169,7 +231,7 @@ fun WyuDialogOption(
         modifier = modifier,
         enabled = enabled,
         minWidth = 0.dp,
-        minHeight = 54.dp,
+        minHeight = 50.dp,
         cornerRadius = 20.dp,
         colors = ButtonDefaults.buttonColors(
             color = Color.Transparent,
@@ -178,11 +240,11 @@ fun WyuDialogOption(
             disabledContentColor = WyuColorScheme.current.onSurfaceVariantSummary
                 .copy(alpha = 0.5f),
         ),
-        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Text(
             text = text,
-            style = WyuType.title3,
+            style = WyuType.body1,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
         )

@@ -198,7 +198,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
             SmallTitle(
                 text = "壁纸",
-                // 与顶栏大标题同一条左边线（卡片本身仍在 16dp 页边距上）。
+                // 与顶栏大标题同一条左边线（卡片比原来收窄 4dp，页边距 20dp）。
                 insideMargin = PaddingValues(horizontal = WyuTextInset, vertical = 8.dp),
             )
             WallpaperPicker(
@@ -235,7 +235,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 20.dp),
             ) {
                 Row(
                     modifier = Modifier.padding(
@@ -271,7 +271,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 20.dp),
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -335,7 +335,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 20.dp),
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     // 拖动中只改这里，松手才写进 Appearance：字号一变整页都要重新
@@ -409,7 +409,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 20.dp),
             ) {
                 Row(
                     modifier = Modifier.padding(20.dp),
@@ -441,7 +441,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 20.dp),
                 pressFeedbackType = PressFeedbackType.Sink,
                 onClick = { palettePickerOpen = true },
             ) {
@@ -490,7 +490,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 20.dp),
                 pressFeedbackType = PressFeedbackType.Sink,
                 onClick = ::checkUpdate,
             ) {
@@ -532,7 +532,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 20.dp),
                 pressFeedbackType = PressFeedbackType.Sink,
                 onClick = { openLink(GitHubUrl) },
             ) {
@@ -861,7 +861,7 @@ private fun CustomBrightnessCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 20.dp),
     ) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -990,7 +990,7 @@ private fun WallpaperPicker(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 20.dp)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

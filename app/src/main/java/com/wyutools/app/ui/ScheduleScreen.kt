@@ -1030,24 +1030,16 @@ private fun courseColors(course: ScheduleCourse): Pair<Color, Color> {
 private fun WeekendHintDialog(show: Boolean, onDismiss: () -> Unit) {
     WyuOverlayDialog(
         show = show,
-        title = "小提示",
+        title = "周末课表",
         onDismissRequest = onDismiss,
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            Text(
-                text = "周末课表",
-                style = WyuType.headline2,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "智能显示默认开启：周六有课就显示周六，周日也有课才显示到周日；整周都没有周末课时只显示周一到周五。关闭后固定显示七天。",
-                style = WyuType.body1,
-                color = WyuColorScheme.current.onSurfaceVariantSummary,
-            )
-            Spacer(Modifier.height(20.dp))
-            WyuDialogButton(text = "知道了", onClick = onDismiss)
-        }
+        Text(
+            text = "智能显示默认开启：周六有课就显示周六，周日也有课才显示到周日；整周都没有周末课时只显示周一到周五。关闭后固定显示七天。",
+            style = WyuType.body2,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
+        )
+        Spacer(Modifier.height(20.dp))
+        WyuDialogButton(text = "知道了", onClick = onDismiss)
     }
 }
 
@@ -1061,24 +1053,13 @@ internal fun ScheduleCourseDialog(
     val course = selection.course
     WyuOverlayDialog(
         show = show,
-        title = "课程详情",
+        title = course.name,
+        summary = "${weekdayLabel(selection.date, short = false)} · " +
+            "${selection.date.monthValue}月${selection.date.dayOfMonth}日 · " +
+            "第 ${selection.week} 周",
         onDismissRequest = onDismiss,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            Text(
-                text = course.name,
-                style = WyuType.headline1,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "${weekdayLabel(selection.date, short = false)} · " +
-                    "${selection.date.monthValue}月${selection.date.dayOfMonth}日 · " +
-                    "第 ${selection.week} 周",
-                style = WyuType.footnote1,
-                color = WyuColorScheme.current.onSurfaceVariantSummary,
-            )
-            Spacer(Modifier.height(14.dp))
             CourseDetailRow(label = "时间", value = courseTimeText(course))
             CourseDetailDivider()
             CourseDetailRow(
@@ -1208,7 +1189,7 @@ private fun ScheduleSettingsDialog(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "智能显示周六日",
-                    style = WyuType.headline2,
+                    style = WyuType.body1,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(2.dp))
@@ -1239,7 +1220,7 @@ private fun ScheduleSettingsDialog(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "当前周次",
-                    style = WyuType.headline2,
+                    style = WyuType.body1,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(2.dp))
@@ -1256,7 +1237,7 @@ private fun ScheduleSettingsDialog(
             )
             Text(
                 text = currentWeek.toString(),
-                style = WyuType.headline2,
+                style = WyuType.body1,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(40.dp),

@@ -254,34 +254,16 @@ internal fun AcademicDetailDialog(
 ) {
     WyuOverlayDialog(
         show = show,
+        title = title,
+        summary = subtitle,
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissed,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = title,
-                style = WyuType.headline2,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    style = WyuType.footnote1,
-                    color = WyuColorScheme.current.onSurfaceVariantSummary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 560.dp),
-                content = content,
-            )
-        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.dp),
+            content = content,
+        )
     }
 }

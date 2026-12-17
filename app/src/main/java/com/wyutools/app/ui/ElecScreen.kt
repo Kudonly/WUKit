@@ -870,8 +870,15 @@ private fun RechargeDialog(
     val qrBitmap = ui.qrBitmap
     var visible by remember { mutableStateOf(true) }
     val requestClose = { visible = false }
+    val dialogTitle = when {
+        ui.payStatus == ElecPayStatus.SUCCESS && order != null -> "充值成功"
+        order != null && qrBitmap != null -> "${ui.rechargeChannel.label}充值"
+        else -> "充值电费"
+    }
     WyuOverlayDialog(
         show = visible,
+        title = dialogTitle,
+        summary = dormLabel(ui),
         dismissOnOutsideTap = false,
         onDismissRequest = requestClose,
         onDismissFinished = onDismiss,
@@ -907,35 +914,6 @@ private fun RechargeDialog(
 }
 
 @Composable
-private fun RechargeDialogHeader(
-    title: String,
-    subtitle: String,
-    onDismiss: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = WyuType.title2,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = WyuType.footnote1,
-                color = WyuColorScheme.current.onSurfaceVariantSummary,
-            )
-        }
-        IconButton(onClick = onDismiss) {
-            Icon(Icons.Filled.Close, contentDescription = "关闭")
-        }
-    }
-}
-
-@Composable
 private fun RechargeAmountContent(
     ui: ElecUiState,
     vm: ElecViewModel,
@@ -947,12 +925,6 @@ private fun RechargeAmountContent(
             amountState.edit { replace(0, length, ui.rechargeAmount) }
         }
     }
-    RechargeDialogHeader(
-        title = "充值电费",
-        subtitle = dormLabel(ui),
-        onDismiss = onDismiss,
-    )
-    Spacer(Modifier.height(16.dp))
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -1097,12 +1069,6 @@ private fun QrRechargeContent(
         }
     }
 
-    RechargeDialogHeader(
-        title = "${ui.rechargeChannel.label}充值",
-        subtitle = dormLabel(ui),
-        onDismiss = onDismiss,
-    )
-    Spacer(Modifier.height(16.dp))
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -1363,12 +1329,10 @@ private fun RechargeSuccessContent(
     order: ElecRechargeOrder,
     onDismiss: () -> Unit,
 ) {
-    RechargeDialogHeader(
-        title = "充值成功",
-        subtitle = dormLabel(ui),
-        onDismiss = onDismiss,
-    )
-    Spacer(Modifier.height(28.dp))
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
     Box(
         modifier = Modifier
             .size(76.dp)
@@ -1421,6 +1385,7 @@ private fun RechargeSuccessContent(
         colors = ButtonDefaults.buttonColorsPrimary(),
     ) {
         Text("完成")
+    }
     }
 }
 
