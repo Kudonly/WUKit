@@ -69,11 +69,13 @@ internal object WyuMorphPageState {
      *  Maintained by MainActivity, so user input outranks all three phases. */
     var morphActive by mutableStateOf(false)
 
-    /** True while the home pager is actually moving between tabs, from a tap or
-     *  a swipe. The return morph paints the home from a still capture, so a
-     *  switch that starts underneath it would play invisibly and only its end
-     *  state would be seen once the overlay comes off. The return window watches
-     *  this and hands the screen back to the live page the moment it flips. */
+    /** True while the live home surface is being changed underneath a morph:
+     *  either the home pager switches tabs, or an ordinary transition (设置 /
+     *  常用·更多卡片选择器) starts and immediately takes the screen. The morph
+     *  paints home from a still capture, so anything changing beneath it would
+     *  play invisibly. Opening-return and return overlays watch this signal,
+     *  fade their whole layer out, and hand navigation back to the live page
+     *  instead of staying on top of the new transition. */
     var homePagerMoving by mutableStateOf(false)
 
     /** A pure opening morph answers only to BACK. Every other press is

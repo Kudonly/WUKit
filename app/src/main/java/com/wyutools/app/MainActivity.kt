@@ -331,7 +331,14 @@ fun WyuApp(
     // ---------------------------------------------------------------------
     val morphSessionSeq = remember { longArrayOf(0L) }
     val latestMorphBackdrop = remember { arrayOfNulls<MorphBackdropTrack>(1) }
+    // 普通页面转场（设置/常用卡片）开始时，旧的一镜到底窗口进入 yield 淡出。
+    // 用代数防止上一次 yield 的定时复位把后来新一次的 yield 信号提前清掉。
+    val liveNavigationYieldGen = remember { intArrayOf(0) }
     fun newMorphSession(): MorphSession {
+        // A newly opened/returning morph owns the live surface again; an older
+        // ordinary-navigation yield must not cancel its opening at birth.
+        liveNavigationYieldGen[0]++
+        WyuMorphPageState.homePagerMoving = false
         val previous = latestMorphBackdrop[0]
         val track = MorphBackdropTrack(
             initialTravel = previous?.travel?.value ?: 0f,
@@ -369,8 +376,10 @@ fun WyuApp(
                 liveReturn?.let { it.session.id to it.route },
             ),
         )
-        // NavHost transitions still treat a parallel close as "no slide".
-        returnRunning.value = returnMorph != null
+        // Only the live (non-retiring) return owns NavHost pop transitions.
+        // Once it has yielded to an ordinary navigation or a new morph it must
+        // not suppress that new page's original push/pop animation.
+        returnRunning.value = liveReturn != null
     }
     // The global press hook must outrank opening, cancelling AND returning,
     // not just the exit. Keeping this in sync makes interruptMorph() a no-op
@@ -732,7 +741,21 @@ fun WyuApp(
         WyuMorphPageState.suppressPageBackground = false
         val opening = cardMorph
         val returning = returnMorph
-        if (opening == null && returning == null) return false
+        if (opening == null && returning == null) {
+            // 只有挂起的 home-layer 捕获、还没有视觉窗口：普通入口点击也必须
+            // 立即取消它，否则之后的 cardMorph 会盖到新页面上/直接丢失响应。
+            if (openPending.value) {
+                openGen[0]++
+                openJob?.cancel()
+                openJob = null
+                openPending.value = false
+                WyuMorphPageState.openingOnly = false
+                WyuMorphPageState.morphSettled = true
+                settleMorphState()
+                return true
+            }
+            return false
+        }
         var retiring = returning?.copy(retiring = true)
         // No snapshot means nothing was drawn yet; the overlay's own effect
         // detaches such a parallel close immediately. Its private clocks must
@@ -812,6 +835,28 @@ fun WyuApp(
         WyuMorphPageState.openingOnly = false
         settleMorphState()
         return true
+    }
+
+    /**
+     * 首页活页面开始一次普通转场（设置 / 常用·更多卡片选择器）时调用。
+     *
+     * 旧的一镜到底退场不能继续占据顶层把新页面藏在截图下面：先把仍在飞的
+     * opening/return 转成 retiring（保留各自 session 的窗口继续收尾），再发
+     * homePagerMoving 信号让旧 overlay 走现有 110ms yield 淡出。新页面本身的
+     * navPush/iosTransitionSpec 已能在同一帧开始，且 returnRunning 不再是 true。
+     */
+    fun yieldMorphForLiveNavigation() {
+        if (cardMorph == null && returnMorph == null && !openPending.value) return
+        val preempted = preemptForInput()
+        Log.d("WyuMorph", "ordinary navigation yields one-take session, preempted=" + preempted)
+        WyuMorphPageState.homePagerMoving = true
+        val gen = ++liveNavigationYieldGen[0]
+        scope.launch {
+            delay(300)
+            if (liveNavigationYieldGen[0] == gen) {
+                WyuMorphPageState.homePagerMoving = false
+            }
+        }
     }
 
     val openTool: (String, SharedCardSnapshot?, WyuMorphStyle) -> Unit =
@@ -919,6 +964,11 @@ fun WyuApp(
                     }
                 }
         } else {
+            // Settings / common-cards picker (and any capture fallback) keep
+            // their original ordinary page transition. If a one-take exit is
+            // still on screen, hand the surface to this navigation immediately:
+            // the old session fades out as retiring while the new page slides.
+            yieldMorphForLiveNavigation()
             navPush(toolRoute)
         }
     }

@@ -731,3 +731,18 @@
 - 完整撤销第54节/提交4f64293对首页右上两入口的morph改造：`MainActivity` 的 `onOpenSettings`/`onOpenCommon` 恢复为无参回调并直接 `openTool(ROUTE_SETTINGS/ROUTE_COMMON, null, WyuMorphStyle.Tile)`；`HomeScreen` 两回调恢复 `() -> Unit`，page0常用卡片按钮与page2 SettingsEntry 恢复用原 `WyuTopBarIconButton(onClick=...)`；删除 `WyuChrome` 新增的 `WyuMorphTopBarIconButton` 与仅为它增加的4个imports。`git diff 4f64293^ -- MainActivity.kt HomeScreen.kt WyuChrome.kt` 为空，确认这三文件精确回到改造前。
 - 结果：设置与常用/更多卡片选择器不再捕获glass按钮快照、不创建 CardMorph/MorphSession，继续走原 `openTool(card=null)` → `navPush` → 普通Glasmio/iOS页面转场；它们不参与morph并行（用户明确要求保持原转场）。首页“更多”Tab的工具图标和常用工具卡片原有onOpen(card)一镜到底逻辑不改。
 - 保留：去幽灵层、per-session第二阶段、全局0.9/设备0.9、额外等待上限1800、第55节撤销弹簧提速后的原弹簧曲线、晨雾/玻璃等全部先前功能。仅三个UI文件回退共9插入91删除，assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime20:18:18 pid15298 crash空 speed.9。`wyu-entrystandard-20261218-2018.apk` 7,038,831B sha256 `8b75d6034ec62e187e5178a31bc1d709f249550b4c997b65f06f3e0aca07c174`。只构建安装启动，用户自验两入口恢复的普通转场。基线26668f3。
+
+
+## 57. 修复一镜到底退场期间设置/常用卡片普通转场不能立即响应（20:23，产物 `wyu-yieldnav-20261218-2023.apk`）
+
+用户：“现在的问题时，一镜到底退场动画过程中，不能马上响应首页到更多卡片和设置的转场动画，请修复”。
+
+- 根因：设置/常用卡片回退到普通 `openTool(card=null)->navPush` 后，`openTool` 的 null 分支原先只 `navPush(toolRoute)`。退场 `returnMorph` 仍作为顶层 overlay 绘制整页 home 捕获，新页面虽已入栈/开始 ios transition，却被旧 overlay 挡住直到退场弹簧/背景 tail 结束；若退场是 opening 的取消反向，`cardMorph != null` 还会让 `transitionSpec` 直接返回 EnterTransition.None，连原转场也被压掉。`returnRunning` 也仍为 true，退出后立即返回的新普通页会被当成 morph pop 禁掉 pop过渡。挂起捕获时点击也可能稍后生成新morph盖住普通页。
+- `MainActivity.yieldMorphForLiveNavigation()`（仅普通/home entries card==null 的 `openTool` else 调用，保留普通转场非morph）：
+  1. 有活动morph/挂起捕获时先 `preemptForInput()`：现有opening会按原session转retiring（保留自己raw与backdrop时钟继续退场），现有return标retiring；重置栈到home，取消旧的捕获任务/prime，清flying/窗口mask等（沿用已验证的抢占路径）。
+  2. 置 `WyuMorphPageState.homePagerMoving=true`，复用 CardReturnOverlay/CardMorphOverlay 已有 yield 监听：旧 overlay 整体 alpha tween110ms淡出→`onSwap/onCancelled`只清理旧session并dispose自己的资源；新普通页面与此同时在底层进行原`iosTransitionSpec`/普通navPush。
+  3. 300ms后按 `liveNavigationYieldGen`代次复位该信号；`newMorphSession()`同时递增代次并清false，防止旧定时清除新morph的取消yield判断。仅把该 state 的注释扩为“首页活surface切换（pager或普通入口导航）”，变量名未改减少改动面。
+- `preemptForInput`的pending-only分支：`cardMorph/returnMorph`都null但`openPending=true`（纯捕获阶段，live home仍可点）时，现也 `openGen++`、cancel `openJob`、清openPending/openingOnly/suppress等并settle，返回true；之后普通navPush直接走原转场，不会晚到的新morph把新页盖住。
+- `settleMorphState`: `returnRunning.value = returnMorph != null` 改为 `liveReturn != null`（即只有非retiring return拥有pop transition）；已yield/被抢占的retiring旧窗口不再压制新普通页的原push/pop转场。其它per-session/时钟/dispose逻辑不改。
+- 结果：退场/取消退场途中点设置或常用卡片选择器，旧一镜到底窗口当帧退出所有权并淡出（不瞬移、不再挡住），新页面普通转场同帧开始；opening取消途中同样生效；点击后立即Back也由普通路由/navPop处理，不再被已retiring旧return吞掉。设置/常用卡片入口本身仍保持普通导航，没有重新引入卡片morph/快照。
+- 验证：assembleRelease成功，git diff --check通过；zipalign-P16 OK；install-r成功 lastUpdate20:23:19 pid19273 crash空 speed0.9。`wyu-yieldnav-20261218-2023.apk` 7,038,831B sha256 `52c9f4fe1c362e422554f947dfaf70e19a6e0df7c46a0e41a63826262ae99b43`。只构建安装启动/代码审查，用户自验：工具页退场中立刻点设置/常用卡片、再返回；打开Cancel退场中同样点击；捕获阶段点击。基线fc431d6。
