@@ -298,6 +298,23 @@ private fun filledCardFor(src: Bitmap): Bitmap? = synchronized(CornerFillCache) 
 }
 
 /**
+ * 保留原来两套填充纹理算法，只把它们降为颜色/底行来源：
+ * 1. [cornerFilled] 把圆角外透明像素补成该行边缘实色 → artwork；
+ * 2. [footRow] 取补完图的底边上那一条 → footStrip（Card 的拉伸底边）。
+ * 真正的卡片/图标表面早已是 live RenderNode；这两个纹理绝不会作为落地卡面。
+ * 在点击的同一帧按原路径从实际 graphicsLayer 截取，完成后通过
+ * [MorphLiveSurface.setFillTexture] 交给 overlay。
+ */
+internal fun buildMorphFillTexture(src: Bitmap): MorphFillTexture {
+    val filled = filledCardFor(src)
+    val artwork = filled ?: src
+    return MorphFillTexture(
+        artwork = artwork.asImageBitmap(),
+        footStrip = footRow(artwork),
+    )
+}
+
+/**
  * 填充的采样源：起点图**底边那一行**颜色，整行保留。
  *
  * 只取一行：把卡片每一行压成一个像素（行平均）铺满窗口，出来就是一张竖直
@@ -1555,29 +1572,41 @@ internal fun CardMorphOverlay(
             if (surfaceVisible && lw > 0f && lh > 0f && hole.rect.width > 0f && hole.rect.height > 0f) {
                 clipPath(holePath) {
                     val content = tileContentRect(hole.rect, lw, lh)
+                    val texture = live.fillTexture
                     when (style) {
                         WyuMorphStyle.Card -> {
-                            // 保持真实卡片自身的透明度/玻璃材质：底色只从它
-                            // 的底边往下补，不再垫在整张卡片后面。
-                            val footTop = content.bottom
-                            if (hole.rect.bottom - footTop > 0.5f) {
-                                drawMorphSurfaceFill(
-                                    Rect(hole.rect.left, footTop, hole.rect.right, hole.rect.bottom),
-                                    snapshot.fillColors,
-                                )
-                            }
+                            // 保持真实卡片自身的透明度/玻璃材质：foot 只从
+                            // content.bottom 开始，与原来完全同一区域/同一时钟。
                             drawLiveSurface(live, content)
+                            val footTop = content.bottom
+                            val footRect = Rect(hole.rect.left, footTop, hole.rect.right, hole.rect.bottom)
+                            if (hole.rect.bottom - footTop > 0.5f) {
+                                if (texture?.footStrip != null) {
+                                    // 原算法逐字保留：cornerFilled 后的底边整行，
+                                    // 1px 拉满 foot，alpha 用原 morphCardFootAlpha。
+                                    drawFoot(texture.footStrip, footRect, layerFoot)
+                                } else {
+                                    drawMorphSurfaceFill(footRect, snapshot.fillColors, layerFoot)
+                                }
+                            }
                         }
                         WyuMorphStyle.Tile -> {
-                            // 图标窗口需要自己的表面色铺满。底色来自图标本身
-                            // 的真实渐变色，不以位图采样得到。
-                            drawMorphSurfaceFill(hole.rect, snapshot.fillColors)
+                            // 原表面列填充算法：取 cornerFilled 图的左12%竖列，
+                            // 保留22%上下内缩，低滤波拉伸铺满窗口。
+                            if (texture != null) {
+                                drawCardSurface(texture.artwork, hole.rect, 1f)
+                            } else {
+                                drawMorphSurfaceFill(hole.rect, snapshot.fillColors)
+                            }
                             drawLiveSurface(live, content)
                             if (layerArtwork < 0.999f) {
-                                // The live layer includes the glyph. The surface
-                                // gradient fading over it replaces the old
-                                // artwork alpha clock; the page fades in after.
-                                drawMorphSurfaceFill(hole.rect, snapshot.fillColors, 1f - layerArtwork)
+                                // 以同一表面列回盖真实图标层（替代旧glyph alpha），
+                                // 页面再按原 surfaceAlpha 在上层淡入。
+                                if (texture != null) {
+                                    drawCardSurface(texture.artwork, hole.rect, 1f - layerArtwork)
+                                } else {
+                                    drawMorphSurfaceFill(hole.rect, snapshot.fillColors, 1f - layerArtwork)
+                                }
                             }
                         }
                     }
@@ -1913,24 +1942,37 @@ internal fun CardReturnOverlay(
             ) {
                 clipPath(holePath) {
                     val content = tileContentRect(hole.rect, lw, lh)
+                    val texture = live.fillTexture
                     when (style) {
                         WyuMorphStyle.Card -> {
-                            val footTop = content.bottom
-                            if (hole.rect.bottom - footTop > 0.5f) {
-                                drawMorphSurfaceFill(
-                                    Rect(hole.rect.left, footTop, hole.rect.right, hole.rect.bottom),
-                                    snapshot.fillColors,
-                                )
-                            }
                             drawLiveSurface(live, content)
+                            val footTop = content.bottom
+                            val footRect = Rect(hole.rect.left, footTop, hole.rect.right, hole.rect.bottom)
+                            if (hole.rect.bottom - footTop > 0.5f) {
+                                if (texture?.footStrip != null) {
+                                    // 与旧实现相同的底行纹理拉伸：不透明满画，
+                                    // 页面快照最后画并以 pageAlpha 淡出。
+                                    drawFoot(texture.footStrip, footRect, 1f)
+                                } else {
+                                    drawMorphSurfaceFill(footRect, snapshot.fillColors, 1f)
+                                }
+                            }
                         }
                         WyuMorphStyle.Tile -> {
-                            drawMorphSurfaceFill(hole.rect, snapshot.fillColors)
+                            if (texture != null) {
+                                drawCardSurface(texture.artwork, hole.rect, 1f)
+                            } else {
+                                drawMorphSurfaceFill(hole.rect, snapshot.fillColors)
+                            }
                             drawLiveSurface(live, content)
                             if (artworkAlpha < 0.999f) {
-                                // 用同一真实表面渐变取代原先的字形淡出；页面
-                                // 再按自己的时钟盖在上面。
-                                drawMorphSurfaceFill(hole.rect, snapshot.fillColors, 1f - artworkAlpha)
+                                // 同旧实现：表面列/底下图形保持，页面在其上淡出；
+                                // 以列颜色回盖 live glyph 得到对应字形淡出。
+                                if (texture != null) {
+                                    drawCardSurface(texture.artwork, hole.rect, 1f - artworkAlpha)
+                                } else {
+                                    drawMorphSurfaceFill(hole.rect, snapshot.fillColors, 1f - artworkAlpha)
+                                }
                             }
                         }
                     }

@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
@@ -395,27 +396,42 @@ private fun MoreToolCell(
     val surfacePool = LocalWyuMorphSurfacePool.current
     val radiusPx = with(density) { MoreIconRadius.toPx() }
     val bounds = remember { Rect() }
+    var launching by remember { mutableStateOf(false) }
     val open: () -> Unit = {
         WyuMorphPageState.interruptMorph()
-        if (bounds.isEmpty) {
-            onOpen(null)
-        } else {
-            // 真正的图标节点作为 live shared element：不导出位图，pool layer
-            // 在每次 draw 里由这个图标自身录制，overlay 回放的是同一 RenderNode。
-            val surface = surfacePool?.acquireNew(tool.route)
-            onOpen(
-                surface?.let { live ->
-                    SharedCardSnapshot(
-                        bounds = Rect(bounds),
-                        radiusPx = radiusPx,
-                        surface = live,
-                        fillColors = listOf(
-                            lerp(tool.iconColor, Color.White, 0.22f),
-                            tool.iconColor,
-                        ),
+        if (!launching) {
+            if (bounds.isEmpty) {
+                onOpen(null)
+            } else {
+                launching = true
+                // 真正的图标节点作为 live shared element。局部层只截取原来
+                // 的表面列/底行填充纹理；overlay 的卡面仍是 pool RenderNode。
+                scope.launch {
+                    val bitmap = runCatching {
+                        graphicsLayer.toImageBitmap().asAndroidBitmap()
+                    }.getOrNull()
+                    val surface = surfacePool?.acquireNew(tool.route)
+                    if (bitmap != null && surface != null) {
+                        runCatching { buildMorphFillTexture(bitmap) }
+                            .getOrNull()
+                            ?.let(surface::updateFillTexture)
+                    }
+                    launching = false
+                    onOpen(
+                        surface?.let { live ->
+                            SharedCardSnapshot(
+                                bounds = Rect(bounds),
+                                radiusPx = radiusPx,
+                                surface = live,
+                                fillColors = listOf(
+                                    lerp(tool.iconColor, Color.White, 0.22f),
+                                    tool.iconColor,
+                                ),
+                            )
+                        },
                     )
-                },
-            )
+                }
+            }
         }
     }
     val jiggle = rememberJiggle(tool.id, editing && (!dragging || settling))

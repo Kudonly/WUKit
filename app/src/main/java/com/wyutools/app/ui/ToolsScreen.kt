@@ -20,12 +20,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wyutools.app.schedule.ScheduleFocus
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import kotlin.math.roundToInt
 
@@ -131,28 +134,41 @@ private fun ToolCard(
     }
     val graphicsLayer = rememberGraphicsLayer()
     val surfacePool = LocalWyuMorphSurfacePool.current
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val radiusPx = with(density) { cornerRadius.toPx() }
     val cardBounds = remember { Rect() }
+    var launching by remember { mutableStateOf(false) }
     val openCard: () -> Unit = {
         WyuMorphPageState.interruptMorph()
-        if (cardBounds.isEmpty) {
-            onClick(null)
+        if (cardBounds.isEmpty || launching) {
+            if (!launching) onClick(null)
         } else {
-            // Live shared element: no toImageBitmap(), no release-time sample.
-            // The pool layer is recorded by this real card every draw; the
-            // morph overlay replays the same RenderNode.
-            val surface = surfacePool?.acquireNew(route)
-            onClick(
-                surface?.let { live ->
-                    SharedCardSnapshot(
-                        bounds = Rect(cardBounds),
-                        radiusPx = radiusPx,
-                        surface = live,
-                        fillColors = listOf(cardColors.color),
-                    )
-                },
-            )
+            launching = true
+            // 只为两套原有填充算法取纹理（底行 footStrip / 表面列 artwork）。
+            // 卡片表面本身仍是 live RenderNode，绝不再作为遮罩绘制。
+            scope.launch {
+                val bitmap = runCatching {
+                    graphicsLayer.toImageBitmap().asAndroidBitmap()
+                }.getOrNull()
+                val surface = surfacePool?.acquireNew(route)
+                if (bitmap != null && surface != null) {
+                    runCatching { buildMorphFillTexture(bitmap) }
+                        .getOrNull()
+                        ?.let(surface::updateFillTexture)
+                }
+                launching = false
+                onClick(
+                    surface?.let { live ->
+                        SharedCardSnapshot(
+                            bounds = Rect(cardBounds),
+                            radiusPx = radiusPx,
+                            surface = live,
+                            fillColors = listOf(cardColors.color),
+                        )
+                    },
+                )
+            }
         }
     }
     Card(

@@ -775,3 +775,20 @@
 - 正常return onSwap / reopening retiring / cancel onCancelled / retiringLayers onSwap/onReopened清理对应pool surface；正常opening onFinished不归还（return仍需同一layer），由snapshot cache继续持有。正常返回落地后return新Home卡在树下record同一persistent layer，overlay回放最新真实帧；不再依赖离开composition的ToolCard局部remember层。
 - 保留前序全部阶段：去ghost、per-session、spring回退、全局0.9、yield ordinary nav、普通设置/常用卡片转场（无新morph）。旧 `drawCardSurface/drawFoot/cornerFilled/filledCardFor/footRow` 等纯bitmap辅助函数目前成为未调用的私有代码，运行时路径不调用它们；Tools/More中的toImageBitmap import/调用已移除。
 - 验证：assembleRelease多轮成功，git diff --check通过，zipalign -P16 OK，install-r成功 lastUpdate20:39:46 pid7820 crash空 speed.9。`wyu-liveshared-20261218-2039.apk` 7,038,831B sha256 `ab67d5f928146d1ef97cfcb4fb017cc3cd1770ce33e5b063469721c4795248f5`。**仅编译/安装/启动和代码审查，按用户此前要求没有自行点击UI**；live RenderNode跨owner回放/缩放是否无异常、颜色玻璃保留、局部foot和Tile渐变视觉、打断/返回落地需要用户实际触摸验收。若触摸后异常优先看logcat（GraphicsLayer owner/released、ConcurrentModification等）。基线423c51c。
+
+
+## 59. live shared element 中恢复原有底部填充/表面列算法（20:42，产物 `wyu-livefill-20261218-2042.apk`）
+
+用户：“动画的底部填充算法不要丢了，跟原来保持一致”。
+
+- 第58节初版把 Card 的 foot 简化成 `cardColors.color` 纯色、Tile 表面简化成渐变，丢失了原有像素纹理。现在恢复原算法，只把用途限定为填充颜色来源，绝不作为落地卡面/遮罩：
+  - 新 `MorphFillTexture(artwork: ImageBitmap, footStrip: ImageBitmap?)` 挂在各自 `MorphLiveSurface.fillTexture`（Compose state；`updateFillTexture` 写入）。
+  - `CardMorph.buildMorphFillTexture(src)` 在点击时调用：`val filled=filledCardFor(src)`（原 `cornerFilled` + `CornerFillCache` 完全保留，透明圆角按该行边缘实色补齐，阈值/逻辑未动）→ `artwork=(filled ?: src).asImageBitmap()` → `footStrip=footRow(artwork)`（仍是底边往上93%那一整行）。即与原 `filledCardFor/footRow` 的来源、坐标、色彩一致。
+  - ToolCard 重新用局部 `graphicsLayer.toImageBitmap()`（仅 tap 时一次，在 scope.launch 中；launching 防重复），capture完 `buildMorphFillTexture` → `surface.updateFillTexture` → 才 onClick 开动画，保证首帧就有原 foot。MoreToolCell同样恢复异步取局部图标层纹理再onOpen。两处局部层原本每次draw已录当前卡/图标，故取到的是原实现同一素材。仍同步 `acquireNew(route)`，surface/renderer本身不再是采样卡面。
+- CardMorph 渲染：
+  - **Opening Card**：真实 live RenderNode 仍按 head 等比缩放；foot区域 `Rect(hole.left, content.bottom, hole.right, hole.bottom)` 用原 `drawFoot(texture.footStrip, footRect, layerFoot)`，`layerFoot=morphCardFootAlpha(progress)` 完全同旧；不再用纯色替代。capture失败才 fallback主题色填充。
+  - **Return Card**：同一 foot区域仍用原 `drawFoot(texture.footStrip, footRect, 1f)`（旧实现 return cardAlpha=1），页面快照最后按 pageAlpha 淡出，不透明底行纹理与旧行为一致。
+  - **Tile opening/return**：原 `drawCardSurface(texture.artwork,hole.rect,alpha)` 恢复 —— `filledCardFor` 结果，x=12%列、上下各22%内缩，纵向1列低滤波拉伸整窗。Opening base alpha1 做底层、glyph fade overlay alpha=`1-artworkAlpha`，return base1、overlay同；page snapshot互补alpha(top)。capture失败才 fallback真实图标渐变色。
+  - 真正的卡片表面/图标glyph始终是 `drawLiveSurface(live.layer)`；foot/色列仅是纹理，不再作为结束时卡面，所以live shared element避免跳变的目标保留。
+- 其它保留：pool生命周期（pending/cached/retiring release）、源卡录制但flying时仅隐藏本地上屏、去ghost/per-session/yield/普通入口/i18n等所有前序。`drawFoot/drawCardSurface/cornerFilled/filledCardFor/footRow` 从dead code重新变为实际路径。
+- 验证：assembleRelease成功，git diff --check通过；zipalign-P16 OK；install-r成功 lastUpdate20:42:38 pid11549 crash空 speed0.9。`wyu-livefill-20261218-2042.apk` 7,038,831B sha256 `6e44037be623479f522bfb12d934b64122208e4fc26ee411cc1695219f20eee7`。只编译安装启动/代码审查，未自行手势；用户自验返回时live卡面不再跳、底边拉伸和图标表面列观感与旧版一致。基线dd5d44c。

@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
@@ -23,12 +24,32 @@ import kotlinx.coroutines.flow.first
  * replay that same live layer. [revision] lets the overlay redraw when the
  * source has recorded a newer frame.
  */
+/**
+ * The original foot-fill textures, captured once by the same algorithm as
+ * before: corner-filled card pixels (cornerFilledFor) and their bottom row
+ * (footRow). They are only a color source for stretching below/behind the live
+ * RenderNode — never the card surface drawn at the landing.
+ */
+class MorphFillTexture(
+    val artwork: ImageBitmap,
+    val footStrip: ImageBitmap?,
+)
+
 class MorphLiveSurface(val layer: GraphicsLayer) {
     var revision by mutableIntStateOf(0)
         private set
 
+    /** Filled lazily on tap; the overlay observes it so the original bottom
+     *  row/fill-column texture appears as soon as capture completes. */
+    var fillTexture by mutableStateOf<MorphFillTexture?>(null)
+        private set
+
     fun markRecorded() {
         revision++
+    }
+
+    fun updateFillTexture(texture: MorphFillTexture) {
+        fillTexture = texture
     }
 }
 
@@ -81,7 +102,9 @@ data class SharedCardSnapshot(
     val bounds: android.graphics.Rect,
     val radiusPx: Float,
     val surface: MorphLiveSurface,
-    val fillColors: List<Color>,
+    /** Only a fallback if the original texture capture failed; the normal
+     *  path uses surface.fillTexture's corner-filled artwork and bottom row. */
+    val fillColors: List<Color> = emptyList(),
 )
 
 /** Home split into the two layers the one-take zoom moves apart. */
