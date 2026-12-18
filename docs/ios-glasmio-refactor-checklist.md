@@ -722,3 +722,12 @@
   - `MorphBackdropOpenStiffness 170→110`、`MorphWallpaperOpenStiffness 115→70`；注释中的 window360回到250，顶部英文原始整段说明恢复。
 - **没有撤销**：a791ccb同时夹带的ghost释放时机（后续用户已要求彻底去幽灵层，现由阶段一捕获后擦除实现）；后续独立要求并已实现的全局默认减速 `WyuDefaultMotionSpeed=0.9`/设备speed0.9；b6ef76c的per-session独立时钟/身份/资源；4f64293的常用卡片/设置入口morph；四段玻璃/晨雾等更早功能。后续b6ef76c把等待安全上限改1800ms也保留（不是动画刚度）。因此当前最终手感=恢复原弹簧曲线，再叠加0.9全局速率（时长约为a791ccb前的约1/0.9，更慢约11%）。
 - 只改CardMorph.kt 38行（24+/14-），assembleRelease成功、git diff --check通过；zipalign -P16 OK；install -r成功 lastUpdateTime20:16:05 pid13124 crash空 speed.9。`wyu-springrevert-20261218-2016.apk` 7,038,831B sha256 `f2dbd600cb77847e1ce7121d0cf3920d5784c2910ed0daf318d0dce682bbab95`。只构建安装启动，用户自验收尾手感。基线4f64293。
+
+
+## 56. 撤销设置/常用卡片入口的一镜到底，恢复原普通转场（20:18，产物 `wyu-entrystandard-20261218-2018.apk`）
+
+用户：“首页到更多卡片和设置的转场动画不要改成一镜到底动画，保持原来的转场”。
+
+- 完整撤销第54节/提交4f64293对首页右上两入口的morph改造：`MainActivity` 的 `onOpenSettings`/`onOpenCommon` 恢复为无参回调并直接 `openTool(ROUTE_SETTINGS/ROUTE_COMMON, null, WyuMorphStyle.Tile)`；`HomeScreen` 两回调恢复 `() -> Unit`，page0常用卡片按钮与page2 SettingsEntry 恢复用原 `WyuTopBarIconButton(onClick=...)`；删除 `WyuChrome` 新增的 `WyuMorphTopBarIconButton` 与仅为它增加的4个imports。`git diff 4f64293^ -- MainActivity.kt HomeScreen.kt WyuChrome.kt` 为空，确认这三文件精确回到改造前。
+- 结果：设置与常用/更多卡片选择器不再捕获glass按钮快照、不创建 CardMorph/MorphSession，继续走原 `openTool(card=null)` → `navPush` → 普通Glasmio/iOS页面转场；它们不参与morph并行（用户明确要求保持原转场）。首页“更多”Tab的工具图标和常用工具卡片原有onOpen(card)一镜到底逻辑不改。
+- 保留：去幽灵层、per-session第二阶段、全局0.9/设备0.9、额外等待上限1800、第55节撤销弹簧提速后的原弹簧曲线、晨雾/玻璃等全部先前功能。仅三个UI文件回退共9插入91删除，assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime20:18:18 pid15298 crash空 speed.9。`wyu-entrystandard-20261218-2018.apk` 7,038,831B sha256 `8b75d6034ec62e187e5178a31bc1d709f249550b4c997b65f06f3e0aca07c174`。只构建安装启动，用户自验两入口恢复的普通转场。基线26668f3。

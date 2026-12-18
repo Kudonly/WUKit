@@ -88,10 +88,6 @@ import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -791,80 +787,6 @@ private val WyuGlassPillHeight = 30.dp
 
 // Half the pill's height, so both ends are semicircles like the discs above.
 private val WyuGlassPillCorner = 15.dp
-
-/**
- * Top-bar entry that opens a page with the same one-take morph as a home tool.
- * The glass button is recorded in its own GraphicsLayer (exactly like ToolCard /
- * MoreToolCell) and the captured snapshot carries its window bounds + circle
- * radius. This lets the settings and common-cards picker entries participate in
- * the per-session parallel morph coordinator instead of falling through to a
- * plain navPush when their card snapshot is null.
- */
-@Composable
-fun WyuMorphTopBarIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onOpen: (SharedCardSnapshot?) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-    val layer = rememberGraphicsLayer()
-    val bounds = remember { android.graphics.Rect() }
-    var launching by remember { mutableStateOf(false) }
-    val radiusPx = with(density) { 24.dp.toPx() }
-    val open = {
-        // A press wins over a running return just like ToolCard/MoreToolCell.
-        WyuMorphPageState.interruptMorph()
-        if (!launching) {
-            if (bounds.isEmpty) {
-                onOpen(null)
-            } else {
-                launching = true
-                scope.launch {
-                    val bitmap = runCatching {
-                        layer.toImageBitmap().asAndroidBitmap()
-                    }.getOrNull()
-                    launching = false
-                    onOpen(
-                        bitmap?.let {
-                            SharedCardSnapshot(
-                                bitmap = it,
-                                bounds = android.graphics.Rect(bounds),
-                                radiusPx = radiusPx,
-                            )
-                        },
-                    )
-                }
-            }
-        }
-    }
-    Box(
-        modifier = modifier
-            .size(48.dp)
-            .onGloballyPositioned { coordinates ->
-                val local = coordinates.boundsInWindow()
-                bounds.set(
-                    local.left.roundToInt(),
-                    local.top.roundToInt(),
-                    local.right.roundToInt(),
-                    local.bottom.roundToInt(),
-                )
-            }
-            .drawWithContent {
-                layer.record { this@drawWithContent.drawContent() }
-                drawLayer(layer)
-            },
-    ) {
-        WyuTopBarGlassButton(
-            icon = icon,
-            contentDescription = contentDescription,
-            onClick = open,
-            enabled = enabled,
-        )
-    }
-}
 
 /**
  * Word-labelled sibling of the glass disc, for chrome that needs a label rather
