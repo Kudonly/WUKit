@@ -768,10 +768,14 @@ fun WyuFloatingTabs(
     // or sheet. Floating tabs hover directly over the page, so wrap them in a real
     // glass capsule: labels stay legible on any wallpaper and the pressed lens
     // samples the page behind through the control's backdrop.
-    GlassSurface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(percent = 50),
-    ) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        // The capsule is a sibling behind the control, not a wrapper: GlassSurface
+        // clips its content to the shape, which would cut off the control's lifted
+        // glass lens as it stretches past the capsule while dragging.
+        GlassSurface(
+            modifier = Modifier.matchParentSize(),
+            shape = RoundedCornerShape(percent = 50),
+        ) {}
         GlasmioSegmentedControl(
             items = items,
             selected = safeIndex,

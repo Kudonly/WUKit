@@ -215,3 +215,7 @@
 - **恢复 `GlasmioSegmentedControl` 玻璃胶囊切换条**：`WyuFloatingTabs` 去掉上节的自绘拇指，改回 `GlassSurface` 胶囊包 `GlasmioSegmentedControl`（`backdrop = LocalGlassBackdrop.current`，高 38dp），保留按压拉伸/拖动的玻璃透镜指示器。
 - **预约时段弹窗时间按钮去纯色**：`WyuDialogOption` 不再传 `Color.Transparent`（会被 `WyuGlass.Button` 判成 prominent 主色实心），恢复 `ButtonDefaults.buttonColors()` 的 Regular 玻璃底。
 - **我的 / 设置卡片压缩纵向高度**：两页卡片内边距由 20dp 统一降为 `horizontal = 20dp, vertical = 12dp`（我的页 14dp、未登录卡片 18/14dp，设置「深浅色模式」行上下 12dp，`CustomBrightnessCard` 上下 12dp）。
+
+### 10.1 补丁：玻璃滑条不再被胶囊裁切（08:25，包 `wyu-tabs-top-20261218-0825.apk`）
+- 原因：`GlassSurface` 的 `drawBackdrop` 会把 `drawContent()` 放进 `withForegroundClip`（按胶囊形状 clipPath），嵌套在里面的 `GlasmioSegmentedControl` 抬起/拖动的玻璃透镜会被胶囊轮廓裁掉。
+- 修法：`WyuFloatingTabs` 改成 `Box { GlassSurface(matchParentSize) {}; GlasmioSegmentedControl(...) }`，胶囊背景只当底层兄弟节点，控件及其透镜在最上层，不受胶囊裁剪。
