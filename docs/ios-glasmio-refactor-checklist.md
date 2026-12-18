@@ -279,3 +279,9 @@
 - **弹窗内按钮玻璃采样改盖弹窗背景**：`GlasmioAlertDialog` 的 `AlertSurface` 会把弹窗表面（`onDrawBehind` + backdrop + surface/front，**不含子内容 `drawContent`**）录进 `alertLensBackdrop`，并通过 `LocalControlLensBackdrop` 提供给弹窗内容。原实现里 `GlasmioButton` 默认 `backdrop = LocalGlassBackdrop.current`，弹窗内容继承的是外层页面的壁纸/页面 backdrop，所以按钮玻璃直接模糊壁纸。
 - **修改**：`WyuOverlayDialog` 的 `GlasmioAlertDialog` content 内读取 `LocalControlLensBackdrop.current`（fallback `LocalGlassBackdrop.current`）作为 `dialogBackdrop`，用 `CompositionLocalProvider` 覆盖 `LocalGlassBackdrop` 与 `LocalBlurBackdrop` 后再渲染内容。导出层不含内容，不会自引用递归。覆盖所有弹窗（`WyuConfirmDialog` 与各页面 `WyuOverlayDialog` 调用点统一受益）。
 - **验证**：`compileReleaseKotlin` / `assembleRelease` 通过；APK 6.6 MB；真机 `adb install -r` 成功并启动 `com.wyutools.app`。待视觉确认：弹窗内主按钮/取消按钮/选项玻璃应模糊弹窗背景（非壁纸），且在深/浅色与不同壁纸下均有正常玻璃底。
+
+## 18. 进度快照（2026-12-18 10:23，产物 `wyu-cardglass-20261218-1023.apk`）
+
+- **卡片内玻璃控件改采卡片表面**：`WyuGlass.Card` 现在给 `GlassSurface` 传 `exportedBackdrop = rememberLayerBackdrop()`（`cardLensBackdrop`），并在 content 外层 `CompositionLocalProvider(LocalGlassBackdrop / LocalBlurBackdrop provides cardLensBackdrop)`。这样卡片里的按钮/胶囊等不再直接模糊壁纸，而是模糊卡片自己的玻璃表面，视觉上真正叠在卡片上。
+- **无自引用**：`exportedBackdrop` 录制的是卡片表面（onDrawBehind + backdrop + surface/front），不含 content；按钮采它不会采到自己。GlassSurface 内部还会把它作为 `LocalControlLensBackdrop` 提供给 content，透镜采样同样落在卡片表面。
+- **验证**：`compileReleaseKotlin` / `assembleRelease` 通过；真机 `adb install -r` 成功并启动。待视觉确认：卡片内主按钮/取消/选项玻璃在深浅色与不同壁纸下是否贴合卡片、无重影。

@@ -37,7 +37,10 @@ import androidx.compose.material3.Text
 import io.github.neoruaa.glasmio.core.LocalGlassContentColor
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
@@ -227,6 +230,11 @@ fun Card(
     }
     val tap: (() -> Unit)? = if (onClick != null) hapticClick(action = onClick) else null
     val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
+    // 卡片内的玻璃控件（按钮/胶囊等）采样卡片自己的表面，而不是直接采壁纸。
+    // exportedBackdrop 录的是卡片表面本身（onDrawBehind + backdrop + surface/front），
+    // 不含 content，所以按钮采它不会自引用。GlassSurface 内部还会把它作为
+    // LocalControlLensBackdrop 提供给 content，透镜采样同样落在卡片表面上。
+    val cardLensBackdrop = rememberLayerBackdrop()
     CompositionLocalProvider(
         LocalContentColor provides colors.contentColor,
         LocalGlassContentColor provides colors.contentColor,
@@ -239,8 +247,14 @@ fun Card(
             onClick = tap,
             onLongClick = onLongPress,
             contentAlignment = Alignment.TopStart,
+            exportedBackdrop = cardLensBackdrop,
         ) {
-            Column(modifier = Modifier.padding(insideMargin), content = content)
+            CompositionLocalProvider(
+                LocalGlassBackdrop provides cardLensBackdrop,
+                LocalBlurBackdrop provides cardLensBackdrop,
+            ) {
+                Column(modifier = Modifier.padding(insideMargin), content = content)
+            }
         }
     }
 }
