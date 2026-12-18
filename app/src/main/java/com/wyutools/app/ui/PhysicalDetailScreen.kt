@@ -30,6 +30,9 @@ import com.wyutools.app.academics.PhysicalGroup
 import com.wyutools.app.academics.PhysicalItem
 import com.wyutools.app.academics.PhysicalTest
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.glass.LocalControlLensBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
+import io.github.neoruaa.glasmio.glass.rememberSheetBackdropRenderer
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
@@ -45,6 +48,8 @@ import io.github.neoruaa.glasmio.ui.rememberGlasmioSheetState
  * （形态 / 肺活量 / 速度 / 耐力 / 柔韧 / 爆发力 / 力量 / 加分 / 视力）各一张卡，
  * 每行是「项目名 —— 成绩 + 得分 + 等级」。
  */
+private val PhysicalSheetCardBlur = 20.dp
+
 @Composable
 internal fun PhysicalDetailSheet(
     test: PhysicalTest?,
@@ -152,10 +157,15 @@ private fun PhysicalSummaryCard(test: PhysicalTest) {
     val primary = WyuColorScheme.current.primary
     val failing = test.total?.toDoubleOrNull()?.let { it < 60 } == true
     val totalTint = if (failing) WyuColorScheme.current.error else primary
+    // 卡片贴在 sheet 表面之上：背景取 sheet 自己的实时导出层，经高斯模糊的
+    // 低分辨率缓存再交给玻璃材质，随 sheet 底色/透明度/拖动实时变化。
+    val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
+    val cardBackdrop = rememberSheetBackdropRenderer(sheetBackdrop, PhysicalSheetCardBlur)
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
         samplePageContent = false,
+        liveBackdrop = cardBackdrop,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -200,10 +210,13 @@ private fun PhysicalSummaryCard(test: PhysicalTest) {
 /** 一个分组一张卡：蓝色组名 + 组内各项。 */
 @Composable
 private fun PhysicalGroupCard(group: PhysicalGroup) {
+    val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
+    val cardBackdrop = rememberSheetBackdropRenderer(sheetBackdrop, PhysicalSheetCardBlur)
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
         samplePageContent = false,
+        liveBackdrop = cardBackdrop,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 15.dp),
     ) {
         Text(

@@ -45,6 +45,7 @@ import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
+import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
@@ -224,6 +225,11 @@ private const val CompactGlassBlurRadius = 30f
  * Preset cards and their wrapped buttons are solid glass now, so the exported
  * surface layer is on demand there. Custom-wallpaper photos keep the live path
  * and still export it, because their buttons and capsules sample the card face.
+ *
+ * [liveBackdrop] forces the live glass material even on preset wallpapers and
+ * supplies the sampled source explicitly. A bottom sheet uses it for cards
+ * that should sit as Gaussian-blurred glass over the sheet surface instead of
+ * being flat colour fills. Leaving it null preserves every existing card path.
  */
 @Composable
 fun Card(
@@ -237,6 +243,7 @@ fun Card(
     @Suppress("UNUSED_PARAMETER") showIndication: Boolean = false,
     @Suppress("UNUSED_PARAMETER") holdDownState: Boolean = false,
     glassChildren: Boolean = false,
+    liveBackdrop: Backdrop? = null,
     onClick: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -250,7 +257,7 @@ fun Card(
     // 预设壁纸是静态渐变，实时采样玻璃不划算：改用按玻璃态算出的纯色。
     // 自定义照片仍然逐帧采样，保留照片透出来的玻璃观感。
     val wallpaper = LocalWyuWallpaper.current
-    val solidGlass = wallpaper != WyuWallpaper.Custom
+    val solidGlass = wallpaper != WyuWallpaper.Custom && liveBackdrop == null
     // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
     // 不再读通透度 LocalGlassAppearance：调通透度不会触发每张卡片重算颜色。
     val solidColor = remember(dark, wallpaper, customTint) {
@@ -276,6 +283,7 @@ fun Card(
             modifier = modifier,
             shape = shape,
             material = NavigationGlassMaterial.RegularMedium,
+            backdrop = liveBackdrop ?: LocalGlassBackdrop.current,
             navigationSurfaceColor = if (solidGlass) solidColor ?: baseContainer else customTint,
             sampleBackdrop = !solidGlass,
             onClick = tap,
