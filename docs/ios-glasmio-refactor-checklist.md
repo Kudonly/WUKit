@@ -221,9 +221,9 @@
 - 修法：`WyuFloatingTabs` 改成 `Box { GlassSurface(matchParentSize) {}; GlasmioSegmentedControl(...) }`，胶囊背景只当底层兄弟节点，控件及其透镜在最上层，不受胶囊裁剪。
 
 
-## 11. 进度快照（2026-12-18 08:32，产物 ）
+## 11. 进度快照（2026-12-18 08:32，产物 `wyu-components-20261218-0832.apk`）
 
-- **剩余控件继续 Glasmio 化**： 改为 （iOS 刻度环）； 的 M3  换为居中的 Glasmio 环； 用 。
-- **路由空壳清理**： 去掉 route/currentRoute/stackRoutes/startSharp/reveal/activeOverride 六个空参数，20 处调用同步简化； 同样去掉四个死参数，删除MainActivity 中对应死变量。
-- **SF Pro 补齐**：新增 、、、， 注册 Normal/Italic 及 Medium/SemiBold/Bold 字重（Medium 不再借用 Semibold）。字体来自 sahibjotsaggu/San-Francisco-Pro-Fonts，源为 Apple Developer Fonts。
-- **构建校验**：release 通过，APK 86MB； 三个 arm64 .so 全部 。设备无线调试仍离线，未装机回归。
+- **剩余控件继续 Glasmio 化**：`WyuControlsShim.CircularProgressIndicator` 改为 `GlasmioProgressIndicator`（iOS 刻度环）；`JxglWebScreen` 的 M3 `LinearProgressIndicator` 换为居中的 Glasmio 环；`AcademicLoadingPage` 用 `GlasmioContentUnavailableView(GlasmioContentUnavailableConfiguration.loading())`。
+- **路由空壳清理**：`WyuRoutePage` 去掉 route/currentRoute/stackRoutes/startSharp/reveal/activeOverride 六个空参数，20 处调用同步简化；`LxtBindDestination` 同样去掉四个死参数，删除 MainActivity 中对应死变量。
+- **SF Pro 补齐**：新增 `sf_pro_text_medium.otf`、`sf_pro_italic.ttf`、`sf_pro_text_semibolditalic.otf`、`sf_pro_text_bolditalic.otf`，`Theme.kt` 注册 Normal/Italic 及 Medium/SemiBold/Bold 字重（Medium 不再借用 Semibold）。字体来自 sahibjotsaggu/San-Francisco-Pro-Fonts，源为 Apple Developer Fonts。
+- **构建校验**：release 通过，APK 86MB；`zipalign -c -P 16 -v 4` 三个 arm64 .so 全部 `(OK)`。设备无线调试仍离线，未装机回归。
