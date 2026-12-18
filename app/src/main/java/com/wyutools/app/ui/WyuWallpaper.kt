@@ -319,6 +319,8 @@ object WyuAppearance {
     private const val BrightnessDarkDefault = 0.6f
     private const val KeyGlassDiffusion = "glass_diffusion"
     private const val KeyHdrEffects = "hdr_effects"
+    private const val KeyPerformanceMode = "performance_mode"
+    private const val DefaultPerformanceMode = true
     private const val KeyMonetSeed = "monet_seed"
     private const val KeyPaletteScheme = "monet_palette_scheme"
     private const val CustomFileName = "custom_wallpaper.jpg"
@@ -352,6 +354,10 @@ object WyuAppearance {
     private val _hdrEffects = MutableStateFlow(false)
     val hdrEffects: StateFlow<Boolean> = _hdrEffects.asStateFlow()
 
+    // 二级页卡片的预模糊高斯回退开关；默认开启以保持当前性能优化。
+    private val _performanceMode = MutableStateFlow(DefaultPerformanceMode)
+    val performanceMode: StateFlow<Boolean> = _performanceMode.asStateFlow()
+
     private val _monetSeed = MutableStateFlow<Int?>(null)
     val monetSeed: StateFlow<Int?> = _monetSeed.asStateFlow()
 
@@ -384,6 +390,7 @@ object WyuAppearance {
             loaded.getFloat(KeyGlassDiffusion, DefaultGlassDiffusion),
         )
         _hdrEffects.value = loaded.getBoolean(KeyHdrEffects, false)
+        _performanceMode.value = loaded.getBoolean(KeyPerformanceMode, DefaultPerformanceMode)
         _monetSeed.value = loaded.getInt(KeyMonetSeed, 0).takeIf { it != 0 }
         _paletteScheme.value = WyuPaletteScheme.fromStored(loaded.getString(KeyPaletteScheme, null))
         val saved = WyuWallpaper.entries
@@ -461,6 +468,17 @@ object WyuAppearance {
         if (_hdrEffects.value == enabled) return
         _hdrEffects.value = enabled
         prefs?.edit()?.putBoolean(KeyHdrEffects, enabled)?.commit()
+    }
+
+    /**
+     * 性能模式：开启时非首页二级页卡片用静态预模糊壁纸 + 高斯回退；
+     * 关闭后恢复组件原来的实时液态玻璃。只改 StateFlow，不重建 Activity。
+     */
+    fun setPerformanceMode(context: Context, enabled: Boolean) {
+        ensureLoaded(context)
+        if (_performanceMode.value == enabled) return
+        _performanceMode.value = enabled
+        prefs?.edit()?.putBoolean(KeyPerformanceMode, enabled)?.apply()
     }
 
     /** 取色方案；独立于卡片表面主题，切换主题后仍然保留。 */

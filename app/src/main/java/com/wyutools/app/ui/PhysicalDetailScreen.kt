@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -155,11 +157,16 @@ private fun PhysicalSummaryCard(test: PhysicalTest) {
     val primary = WyuColorScheme.current.primary
     val failing = test.total?.toDoubleOrNull()?.let { it < 60 } == true
     val totalTint = if (failing) WyuColorScheme.current.error else primary
-    // 卡片贴在 sheet 表面之上：背景取 sheet 自己的实时导出层，经高斯模糊的
-    // 低分辨率缓存再交给玻璃材质，随 sheet 底色/透明度/拖动实时变化。
-    val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
-    val cardBlur = rememberWyuDiffusionBlurDp()
-    val cardBackdrop = rememberSheetBackdropRenderer(sheetBackdrop, cardBlur)
+    // 性能模式开启：背景取 sheet 自己导出的表面层，经高斯模糊低分辨率缓存
+    // 再交给玻璃材质；关闭时 liveBackdrop=null，恢复原来的实时玻璃路径。
+    val performanceMode by WyuAppearance.performanceMode.collectAsState()
+    val cardBackdrop = if (performanceMode) {
+        val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
+        val cardBlur = rememberWyuDiffusionBlurDp()
+        rememberSheetBackdropRenderer(sheetBackdrop, cardBlur)
+    } else {
+        null
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
@@ -209,9 +216,14 @@ private fun PhysicalSummaryCard(test: PhysicalTest) {
 /** 一个分组一张卡：蓝色组名 + 组内各项。 */
 @Composable
 private fun PhysicalGroupCard(group: PhysicalGroup) {
-    val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
-    val cardBlur = rememberWyuDiffusionBlurDp()
-    val cardBackdrop = rememberSheetBackdropRenderer(sheetBackdrop, cardBlur)
+    val performanceMode by WyuAppearance.performanceMode.collectAsState()
+    val cardBackdrop = if (performanceMode) {
+        val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
+        val cardBlur = rememberWyuDiffusionBlurDp()
+        rememberSheetBackdropRenderer(sheetBackdrop, cardBlur)
+    } else {
+        null
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,

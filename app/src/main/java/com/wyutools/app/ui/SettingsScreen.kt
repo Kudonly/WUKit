@@ -110,6 +110,7 @@ fun SettingsScreen(
     val monetSeed by WyuAppearance.monetSeed.collectAsState()
     val glassDiffusion by WyuAppearance.glassDiffusion.collectAsState()
     val hdrEffects by WyuAppearance.hdrEffects.collectAsState()
+    val performanceMode by WyuAppearance.performanceMode.collectAsState()
     val shaderEffectsSupported = remember { isRuntimeShaderSupported() }
     var palettePickerOpen by remember { mutableStateOf(false) }
     // Exactly the seed the theme derives from, so the picker previews the
@@ -335,6 +336,38 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "性能模式",
+                            style = WyuType.headline2,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "二级页面卡片使用高斯模糊壁纸底，降低实时玻璃开销；关闭后恢复原来的实时玻璃",
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Switch(
+                        checked = performanceMode,
+                        onCheckedChange = { enabled ->
+                            WyuAppearance.setPerformanceMode(context, enabled)
+                        },
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))

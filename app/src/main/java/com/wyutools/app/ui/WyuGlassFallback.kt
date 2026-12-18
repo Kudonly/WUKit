@@ -124,7 +124,8 @@ internal fun rememberWyuBlurCardBackdrop(
     dark: Boolean,
     dim: Float,
 ): WyuBlurCardBackdrop? {
-    if (!enabled || source == null) return null
+    val performanceMode by WyuAppearance.performanceMode.collectAsState()
+    if (!enabled || !performanceMode || source == null) return null
     val view = LocalView.current
     val width = view.width
     val height = view.height
