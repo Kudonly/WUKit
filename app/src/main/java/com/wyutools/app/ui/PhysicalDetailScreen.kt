@@ -19,7 +19,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +67,11 @@ internal fun PhysicalDetailSheet(
         skipPartiallyExpanded = false,
         initialValue = GlasmioSheetValue.Medium,
     )
+    // 与库内 largeBackground 同一阈值：展开进度过半后 sheet 背景转为不透明纯色，
+    // 里面的体测卡片也同步回退为纯色玻璃；收回半展开档再恢复高斯玻璃。
+    val sheetExpanded by remember(sheetState) {
+        derivedStateOf { sheetState.expansionProgress > 0.5f }
+    }
     GlasmioBottomSheet(
         visible = visible,
         skipPartiallyExpanded = false,
@@ -119,11 +126,11 @@ internal fun PhysicalDetailSheet(
                     color = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier.padding(start = 12.dp, bottom = 10.dp),
                 )
-                PhysicalSummaryCard(test)
+                PhysicalSummaryCard(test, forceSolidGlass = sheetExpanded)
                 Spacer(Modifier.height(10.dp))
             }
             items(test.groups, key = { it.title }) { group ->
-                PhysicalGroupCard(group)
+                PhysicalGroupCard(group, forceSolidGlass = sheetExpanded)
                 Spacer(Modifier.height(10.dp))
             }
             test.remark?.takeIf { it.isNotBlank() }?.let { remark ->
@@ -153,14 +160,14 @@ internal fun PhysicalDetailSheet(
 
 /** 顶部双栏：总分（强调色）/ 等级。 */
 @Composable
-private fun PhysicalSummaryCard(test: PhysicalTest) {
+private fun PhysicalSummaryCard(test: PhysicalTest, forceSolidGlass: Boolean) {
     val primary = WyuColorScheme.current.primary
     val failing = test.total?.toDoubleOrNull()?.let { it < 60 } == true
     val totalTint = if (failing) WyuColorScheme.current.error else primary
     // 性能模式开启：背景取 sheet 自己导出的表面层，经高斯模糊低分辨率缓存
     // 再交给玻璃材质；关闭时 liveBackdrop=null，恢复原来的实时玻璃路径。
     val performanceMode by WyuAppearance.performanceMode.collectAsState()
-    val cardBackdrop = if (performanceMode) {
+    val cardBackdrop = if (performanceMode && !forceSolidGlass) {
         val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
         val cardBlur = rememberWyuDiffusionBlurDp()
         rememberSheetBackdropRenderer(sheetBackdrop, cardBlur)
@@ -172,6 +179,7 @@ private fun PhysicalSummaryCard(test: PhysicalTest) {
         cornerRadius = WyuCardCornerRadius,
         samplePageContent = false,
         liveBackdrop = cardBackdrop,
+        forceSolidGlass = forceSolidGlass,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -215,9 +223,9 @@ private fun PhysicalSummaryCard(test: PhysicalTest) {
 
 /** 一个分组一张卡：蓝色组名 + 组内各项。 */
 @Composable
-private fun PhysicalGroupCard(group: PhysicalGroup) {
+private fun PhysicalGroupCard(group: PhysicalGroup, forceSolidGlass: Boolean) {
     val performanceMode by WyuAppearance.performanceMode.collectAsState()
-    val cardBackdrop = if (performanceMode) {
+    val cardBackdrop = if (performanceMode && !forceSolidGlass) {
         val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
         val cardBlur = rememberWyuDiffusionBlurDp()
         rememberSheetBackdropRenderer(sheetBackdrop, cardBlur)
@@ -229,6 +237,7 @@ private fun PhysicalGroupCard(group: PhysicalGroup) {
         cornerRadius = WyuCardCornerRadius,
         samplePageContent = false,
         liveBackdrop = cardBackdrop,
+        forceSolidGlass = forceSolidGlass,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 15.dp),
     ) {
         Text(

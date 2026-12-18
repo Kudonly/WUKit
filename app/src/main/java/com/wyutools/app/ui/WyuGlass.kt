@@ -230,6 +230,9 @@ private const val CompactGlassBlurRadius = 30f
  * supplies the sampled source explicitly. A bottom sheet uses it for cards
  * that should sit as Gaussian-blurred glass over the sheet surface instead of
  * being flat colour fills. Leaving it null preserves every existing card path.
+ * [forceSolidGlass] returns a card to the solid-colour glass recipe even on a
+ * custom wallpaper; the physical-test sheet turns it on once the sheet has
+ * expanded past its opaque-background threshold.
  *
  * On custom wallpaper, non-home pages provide [LocalWyuBlurCardBackdrop] (a
  * one-off 1/8 Gaussian-blurred copy of the wallpaper). Cards there bypass the
@@ -251,6 +254,7 @@ fun Card(
     @Suppress("UNUSED_PARAMETER") holdDownState: Boolean = false,
     glassChildren: Boolean = false,
     liveBackdrop: Backdrop? = null,
+    forceSolidGlass: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -264,16 +268,17 @@ fun Card(
     // 预设壁纸是静态渐变，实时采样玻璃不划算：改用按玻璃态算出的纯色。
     // 自定义照片仍然逐帧采样，保留照片透出来的玻璃观感。
     val wallpaper = LocalWyuWallpaper.current
-    val solidGlass = wallpaper != WyuWallpaper.Custom && liveBackdrop == null
+    val solidGlass = liveBackdrop == null &&
+        (forceSolidGlass || wallpaper != WyuWallpaper.Custom)
     // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
     // 不再读通透度 LocalGlassAppearance：调通透度不会触发每张卡片重算颜色。
-    val solidColor = remember(dark, wallpaper, customTint) {
+    val solidColor = remember(dark, wallpaper, customTint, solidGlass) {
         if (solidGlass) wallpaper.glassStateColor(dark, customTint) else null
     }
     val tap: (() -> Unit)? = if (onClick != null) hapticClick(action = onClick) else null
     val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
     val blurFallback = LocalWyuBlurCardBackdrop.current
-    if (blurFallback != null && liveBackdrop == null && !glassChildren &&
+    if (blurFallback != null && liveBackdrop == null && !forceSolidGlass && !glassChildren &&
         onLongPress == null && !LocalWyuSolidButtons.current
     ) {
         WyuBlurGlassCard(
@@ -297,7 +302,8 @@ fun Card(
     // 预设壁纸下卡片和包装过的按钮都已纯色化，绝大多数卡片没有子控件再读这份
     // 表面层；以前无条件导出会让库在每次绘制卡片时都 recordLayer 一整张卡片。
     // 预设卡片改为显式声明 glassChildren 才建层；自定义照片保留原来的实时路径。
-    val exportCardLens = wallpaper == WyuWallpaper.Custom || glassChildren
+    // Custom 的实时卡需要给卡内控件导出表面；强制纯色（展开后的体测 sheet）不再建层。
+    val exportCardLens = glassChildren || (wallpaper == WyuWallpaper.Custom && !solidGlass)
     val cardLensBackdrop = if (exportCardLens) rememberLayerBackdrop() else null
     CompositionLocalProvider(
         LocalContentColor provides colors.contentColor,
@@ -308,7 +314,11 @@ fun Card(
             shape = shape,
             material = NavigationGlassMaterial.RegularMedium,
             backdrop = liveBackdrop ?: LocalGlassBackdrop.current,
-            navigationSurfaceColor = if (solidGlass) solidColor ?: baseContainer else customTint,
+            navigationSurfaceColor = if (solidGlass) {
+                solidColor ?: customTint ?: baseContainer
+            } else {
+                customTint
+            },
             sampleBackdrop = !solidGlass,
             onClick = tap,
             onLongClick = onLongPress,
