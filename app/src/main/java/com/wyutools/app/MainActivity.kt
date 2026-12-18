@@ -506,6 +506,7 @@ fun WyuApp(
                 openJob?.cancel()
                 openJob = null
                 openPending.value = false
+                WyuMorphPageState.homeCapturePending = false
                 pendingOpenSurface?.let { (route, snapshot) ->
                     morphSurfacePool.release(route, snapshot.surface)
                 }
@@ -761,6 +762,7 @@ fun WyuApp(
                 openJob?.cancel()
                 openJob = null
                 openPending.value = false
+                WyuMorphPageState.homeCapturePending = false
                 pendingOpenSurface?.let { (route, snapshot) ->
                     morphSurfacePool.release(route, snapshot.surface)
                 }
@@ -906,6 +908,7 @@ fun WyuApp(
                 val gen = ++openGen[0]
                 openJob?.cancel()
                 openPending.value = false
+                WyuMorphPageState.homeCapturePending = false
                 // The UI acquired a fresh live surface for this tap. Any older
                 // capture that had not committed can now release its own layer.
                 pendingOpenSurface?.let { (oldRoute, oldSnapshot) ->
@@ -914,6 +917,7 @@ fun WyuApp(
                 val preempted = preemptForInput()
                 pendingOpenSurface = toolRoute to card
                 openPending.value = true
+                WyuMorphPageState.homeCapturePending = true
                 openJob = scope.launch {
                     // Only layout frames when a window was handed over,
                     // never animation frames. The retiring close keeps
@@ -929,6 +933,7 @@ fun WyuApp(
                     val layers = recordHomeLayers(cutout = card)
                     if (openGen[0] != gen) return@launch
                     openPending.value = false
+                    WyuMorphPageState.homeCapturePending = false
                     if (pendingOpenSurface?.second === card) pendingOpenSurface = null
                     cardSnapshots[toolRoute] = card
                     morphStyles[toolRoute] = style

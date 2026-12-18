@@ -157,6 +157,12 @@ internal object WyuMorphPageState {
      *  Maintained by MainActivity, so user input outranks all three phases. */
     var morphActive by mutableStateOf(false)
 
+    /** True from the tap that starts the home-layer capture until the overlay
+     *  exists (or the capture is cancelled). The page scaffold must keep the
+     *  stable root wallpaper as glass source during that one captured frame:
+     *  its own backgroundBackdrop is deliberately suppressed while recording. */
+    var homeCapturePending by mutableStateOf(false)
+
     /** True while the live home surface is being changed underneath a morph:
      *  either the home pager switches tabs, or an ordinary transition (设置 /
      *  常用·更多卡片选择器) starts and immediately takes the screen. The morph

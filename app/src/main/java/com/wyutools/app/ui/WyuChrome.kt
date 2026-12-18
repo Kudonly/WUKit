@@ -311,6 +311,14 @@ fun WyuPageScaffold(
     val windowBackdrop = LocalGlassBackdrop.current
     val windowBlurBackdrop = LocalBlurBackdrop.current
     val pageSliding = LocalWyuPageSliding.current
+    // Morph opening/return also transforms this whole page (mask scale/offset);
+    // its dynamic glass must sample the page-local wallpaper recording that
+    // transforms with it, not the stationary root wallpaper. During the capture
+    // frame the page background is intentionally absent → keep root until the
+    // capture flag clears, otherwise captured glass would sample an empty layer.
+    val morphPageMoving = WyuMorphPageState.morphActive &&
+        !WyuMorphPageState.homeCapturePending
+    val sampledPageMoving = pageSliding || morphPageMoving
     val pageBackdrop = rememberCombinedBackdrop(backgroundBackdrop, bodyBackdrop)
     val captureBackdrop = rememberCombinedBackdrop(windowBackdrop, bodyBackdrop)
     val chromeBackdrop = if (WyuMorphPageState.suppressPageBackground) {
@@ -368,8 +376,8 @@ fun WyuPageScaffold(
             // backgroundBackdrop（和玻璃同一父变换，相对位置恒定）。不再采屏幕固定的
             // 根窗口壁纸，否则玻璃纹理会相对壁纸错位，且每移动一帧都要重录滤波源。
             // 顶栏/底栏/overlay 仍由各自的 PageGlassBackdrop(chromeBackdrop) 覆盖。
-            LocalGlassBackdrop provides if (pageSliding) backgroundBackdrop else windowBackdrop,
-            LocalBlurBackdrop provides if (pageSliding) backgroundBackdrop else windowBlurBackdrop,
+            LocalGlassBackdrop provides if (sampledPageMoving) backgroundBackdrop else windowBackdrop,
+            LocalBlurBackdrop provides if (sampledPageMoving) backgroundBackdrop else windowBlurBackdrop,
         ) {
             SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
                 val topPlaceables = subcompose("wyu-top-bar") {

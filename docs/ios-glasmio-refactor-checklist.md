@@ -820,3 +820,35 @@
   - ToolCard/More的真实surface内容不再每次draw重录，只共享源自己的RenderNode静止回放；目标容器页其它卡照常动态。
 - 保留46fb088所有功能：live shared element pool、原cornerFilled/footRow/drawFoot/drawCardSurface底行&表面列算法、去ghost、per-session、全局0.9、yield普通入口等。
 - 验证：assembleRelease成功，git diff --check通过；zipalign -P16 OK；install-r成功 lastUpdate20:51:08 pid22426 crash空 speed0.9。`wyu-sharedpreload-20261218-2051.apk` 7,038,831B sha256 `dbd7e7f7564cb2aa562034adf62ff4c7f97efe1ea4c15e8ea938d4fe6ca86e45`。只编译安装启动/代码审查，未自行手势；用户自验容器页卡片玻璃不跳、More打开页清晰度不突变、共享卡自身仍保持静止玻璃。基线d806396。
+
+
+## 62. 修复 live shared element 对容器页/退场回弹的三处影响（21:02，产物 `wyu-livefix-20261218-2102.apk`）
+
+用户反馈：① 更多图标打开后工具页面仍模糊→突然清晰；打开工具后卡片玻璃背景采样异常→结束才正常；② 退出回首页卡片缩小回弹时四周背景比壁纸浅一点、像遮罩；③ 退出时卡片背景采样概率性错误、结束跳正常。上一节只撤全局冻结未真正修根因，本轮定位三处：
+
+### A. 正常打开不再把缩放中的页面快照盖在 live 目标页上
+- 根因：上一版opening compositor为了给opaque live layer做淡出，在**所有** opening 把 `pageImage`（pagePrimeJob捕获的、带当时mask缩放的页面bitmap）以互补alpha铺在最上层。正常opening的真实目的页本来就在窗口mask下live且清晰；该截图被放大后发软，直到 overaly结束才露出真实页，故 More/Tile/工具页模糊→清晰。也掩盖/扰乱了container真实动态玻璃。
+- 修 `CardMorph.CardMorphOverlay` 正常opening回归原策略：**只有 cancelRequested && pageImage!=null** 才在底层铺opaque page snapshot（页面将pop，需它兜底）。正常opening不画pageImage，窗口内透出live destination。
+- 新 `drawLiveSurfaceAlpha(surface,rect,alpha)`：`drawContext.canvas.saveLayer(bounds, Paint().apply{this.alpha=alpha})` → drawLiveSurface → restore；用真实layer alpha让live共享卡/图标淡入，不再用opaque live layer+页面快照顶层的替代。Opening恢复原层序/时钟：
+  - Card：live RenderNode按 `morphArtworkAlpha(progress)` alpha画在窗口头部；foot原 `drawFoot(footStrip,footRect,morphCardFootAlpha(progress))`；底层是live真实dest（cancel时page snapshot）。
+  - Tile：原 `drawCardSurface(texture.artwork,hole.rect,morphSurfaceAlpha(progress))` + live icon RenderNode按 `morphArtworkAlpha(progress)` 叠上。真实页面始终live可见→到p1是GPU按真实mask收束，不再从放大的旧截图切回清晰。
+
+### B. 共享源仅 opening 封帧；返程每帧用真实Home节点更新（修概率性错误采样/跳正常）
+- 上一节source-only sealed在return新Home composition首个可见帧就seal，但首帧玻璃可能尚未完成预定位置采样/主题/页面backdrop还没ready，概率性录到错误纹理；动画末尾handoff才恢复动态→跳正常。
+- 修 ToolCard/MoreToolCell drawWithContent：
+  - opening在pool surface active且`flyingRoute!=route`（本地可见）时只record+mark一次seal，共享源保持静止预载（上一轮目标），容器其它卡无冻结。
+  - return当`flyingRoute==route`（hiddenNow，overlay唯一可见时）**每draw都record+mark**真实Home节点最新RenderNode，sealed=false，绝不把首帧封死；handoff hiddenNow变false时再录新帧，然后pool disposed回局部layer。保证落点玻璃就是当前实际采样。
+- 仍保留原footRow/cornerFilled/drawFoot/drawCardSurface表面列，不动。
+
+### C. 返程回弹露出真实rest Home，修复卡片四周偏亮的“遮罩圈”
+- 根因：旧return整个回弹阶段洞外仍画captured home backdrop（其travel/wallpaper/content独立较软尾部仍在缩放/淡出），而卡片缩到小于原位再弹回时，洞外那圈captured背景比真实壁纸略亮/偏色；同时real home的contentProgress被return动画拉到0（缩小下沉），无法提前揭示真实背景。看起来像一圈遮罩。
+- 修 `CardMorph.CardReturnOverlay`：
+  - 返回期间不再把真实home内容拉到缩小态：`raw.animateExit(1f){ applyContent(1f) }`，真实Home保持rest（仅非retiring owner且ownership有效时写）。fallback final applyContent(1f)仍在。
+  - 新常量 `MorphLiveHomeRevealFrom=0.94f`（raw exit fraction；raw→1即landing，>1是underdamped回弹）。当 `!retiring && raw.value>=0.94f`：
+    * captured `MorphBackdrop` 的 drawWithContent 不再绘制洞外背景（只留真实live Home在overlay后可见）；
+    * Canvas也不再画洞外black dim；
+    * Canvas仍在hole内画live缩回/反弹的RenderNode（page snapshot渐隐完即live layer），源本地副本在flying期间继续隐藏。 因Home已rest且其普通容器玻璃正常动态采样，回弹过程的洞外就是实际壁纸/实际Home，不再有较浅遮罩圈；落地按原handoff同一live layer。
+  - raw<.94仍由captured backdrop负责大部分退场；retiring并行旧窗口不进入该路径。
+- `WyuChrome.WyuPageScaffold`: morph期间整个page受mask graphicsLayer缩放，container动态玻璃若继续采root（屏幕固定）壁纸会相对变换错位→结束回root时跳正常。新增 `morphPageMoving = WyuMorphPageState.morphActive && !homeCapturePending`，将 `sampledPageMoving=pageSliding||morphPageMoving`，此时内容 LocalGlassBackdrop/LocalBlurBackdrop 改采本页 `backgroundBackdrop`（与page同父变换录制，矩阵相对恒定/可缓存，和stage51普通横滑一致）。结束morphActive=false自动回root；静止同像素。
+- `WyuMorphState`新 `homeCapturePending`：openTool openPending=true时同步true，recordHomeLayers完成/取消/preempt挂起取消/新tap取代pending时清false。捕获那一帧page自己的backgroundBackdrop被suppress为空，所以此时must用root而非空的local；用公开的pending state（在composition已先true）而非draw-phase suppress flag，避免捕获帧采样空backdrop发黑。普通container cards在动画其余帧均正常动态，不冻结/不解冻整卡。
+- 验证：assembleRelease成功，git diff --check通过；zipalign-P16 OK；install-r成功 lastUpdate21:02:18 pid5566 crash空 speed0.9。`wyu-livefix-20261218-2102.apk` 7,038,836B sha256 `3e22af581a45f5ec6e330969159e0aac007d7713cc812c93647c4677770c78ce`。只编译安装启动/代码审查，无法自行触摸，用户自验三项反馈；若仍有模糊需确认是mask缩放本身还是动态glass。基线7b1f3d4。

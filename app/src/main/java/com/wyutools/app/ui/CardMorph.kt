@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -761,6 +762,25 @@ private fun DrawScope.drawLiveSurface(surface: MorphLiveSurface, rect: Rect) {
     }
 }
 
+/** Draw the live RenderNode with a real layer alpha. Used only while the opening
+ *  source fades into the live destination page: drawing the opaque layer over a
+ *  scaled page screenshot made More/tool pages look soft until they snapped
+ *  sharp on finish. Keeping the destination live underneath avoids that. */
+private fun DrawScope.drawLiveSurfaceAlpha(surface: MorphLiveSurface, rect: Rect, alpha: Float) {
+    if (alpha <= 0.001f || rect.width <= 0f || rect.height <= 0f) return
+    if (alpha >= 0.999f) {
+        drawLiveSurface(surface, rect)
+        return
+    }
+    val bounds = Rect(rect.left, rect.top, rect.right, rect.bottom)
+    drawContext.canvas.saveLayer(bounds, Paint().apply { this.alpha = alpha })
+    try {
+        drawLiveSurface(surface, rect)
+    } finally {
+        drawContext.canvas.restore()
+    }
+}
+
 /**
  * The short-lived stretch behind/outside the live card: a solid for Card or
  * the icon's own top-to-bottom gradient for Tile. These are the real surface
@@ -1238,6 +1258,14 @@ private fun DrawScope.drawMorphBackdropContent(
  */
 private const val MorphInteractiveFrom = 0.985f
 
+/** During the final return approach/rebound (exit fraction >= this), hand the
+ *  area outside the shrinking live window back to the actual rest home. The
+ *  captured backdrop's softer wallpaper/content clocks are still settling here;
+ *  showing them around the undershooting card made a slightly lighter halo
+ *  than the real wallpaper. The real home is already at rest and its own glass
+ *  cards are dynamic again, so the bounce happens over the actual background. */
+private const val MorphLiveHomeRevealFrom = 0.94f
+
 /**
  * Opens the card into the page: the card preview stretches with the growing
  * rounded window and dissolves into the destination underneath it, while the
@@ -1559,72 +1587,62 @@ internal fun CardMorphOverlay(
             val layerArtwork = artworkAlpha
             val layerFoot = morphCardFootAlpha(progress)
             val layerSurface = surfaceAlpha
-            // Underlying live surface is opaque; the page snapshot is drawn on
-            // top with the complementary opacity. Opening, reverse and return
-            // all use this same win: the card itself is always the real node.
-            val surfaceVisible = when (style) {
-                WyuMorphStyle.Card -> layerArtwork > 0.001f || layerFoot > 0.001f
-                WyuMorphStyle.Tile -> layerSurface > 0.001f
-            }
             val live = snapshot.surface
             val lw = live.layer.size.width.toFloat()
             val lh = live.layer.size.height.toFloat()
-            if (surfaceVisible && lw > 0f && lh > 0f && hole.rect.width > 0f && hole.rect.height > 0f) {
+            val texture = live.fillTexture
+            // 取消打开时页面已离栈，这张紧的快照仍垫在窗口底部；正常打开
+            // 绝不把页面快照盖回正在运行的 live destination（那样会把缩放中
+            // 的截图放大，结束时才从模糊跳成清晰）。正常路径透出的是下面
+            // 真实、清晰的live页面。
+            if (cancelRequested && pageImage != null) {
                 clipPath(holePath) {
-                    val content = tileContentRect(hole.rect, lw, lh)
-                    val texture = live.fillTexture
-                    when (style) {
-                        WyuMorphStyle.Card -> {
-                            // 保持真实卡片自身的透明度/玻璃材质：foot 只从
-                            // content.bottom 开始，与原来完全同一区域/同一时钟。
-                            drawLiveSurface(live, content)
-                            val footTop = content.bottom
-                            val footRect = Rect(hole.rect.left, footTop, hole.rect.right, hole.rect.bottom)
-                            if (hole.rect.bottom - footTop > 0.5f) {
+                    drawPageInMask(
+                        pageImage,
+                        maskFor(hole, size.width, size.height),
+                        1f,
+                        pageMask,
+                    )
+                }
+            }
+            if (hole.rect.width > 0f && hole.rect.height > 0f && lw > 0f && lh > 0f) {
+                val content = tileContentRect(hole.rect, lw, lh)
+                when (style) {
+                    WyuMorphStyle.Card -> {
+                        if (layerArtwork > 0.001f) {
+                            clipPath(holePath) {
+                                drawLiveSurfaceAlpha(live, content, layerArtwork)
+                            }
+                        }
+                        val footTop = content.bottom
+                        val footRect = Rect(hole.rect.left, footTop, hole.rect.right, hole.rect.bottom)
+                        if (layerFoot > 0.001f && hole.rect.bottom - footTop > 0.5f) {
+                            clipPath(holePath) {
                                 if (texture?.footStrip != null) {
-                                    // 原算法逐字保留：cornerFilled 后的底边整行，
-                                    // 1px 拉满 foot，alpha 用原 morphCardFootAlpha。
+                                    // 原算法：cornerFilled 后的底边整行1px拉满 foot。
                                     drawFoot(texture.footStrip, footRect, layerFoot)
-                                } else {
+                                } else if (layerFoot > 0.001f) {
                                     drawMorphSurfaceFill(footRect, snapshot.fillColors, layerFoot)
                                 }
                             }
                         }
-                        WyuMorphStyle.Tile -> {
-                            // 原表面列填充算法：取 cornerFilled 图的左12%竖列，
-                            // 保留22%上下内缩，低滤波拉伸铺满窗口。
-                            if (texture != null) {
-                                drawCardSurface(texture.artwork, hole.rect, 1f)
-                            } else {
-                                drawMorphSurfaceFill(hole.rect, snapshot.fillColors)
-                            }
-                            drawLiveSurface(live, content)
-                            if (layerArtwork < 0.999f) {
-                                // 以同一表面列回盖真实图标层（替代旧glyph alpha），
-                                // 页面再按原 surfaceAlpha 在上层淡入。
+                    }
+                    WyuMorphStyle.Tile -> {
+                        if (layerSurface > 0.001f) {
+                            clipPath(holePath) {
+                                // 原表面列算法：cornerFilled 图左12%列、上下22%
+                                // 内缩、低滤波拉伸。真实图标节点按 artworkAlpha
+                                // 以 live layer alpha 叠在上面，不再用快照卡面。
                                 if (texture != null) {
-                                    drawCardSurface(texture.artwork, hole.rect, 1f - layerArtwork)
+                                    drawCardSurface(texture.artwork, hole.rect, layerSurface)
                                 } else {
-                                    drawMorphSurfaceFill(hole.rect, snapshot.fillColors, 1f - layerArtwork)
+                                    drawMorphSurfaceFill(hole.rect, snapshot.fillColors, layerSurface)
+                                }
+                                if (layerArtwork > 0.001f) {
+                                    drawLiveSurfaceAlpha(live, content, layerArtwork)
                                 }
                             }
                         }
-                    }
-                }
-            }
-            if (pageImage != null) {
-                val pageAlpha = when (style) {
-                    WyuMorphStyle.Tile -> (1f - layerSurface).coerceIn(0f, 1f)
-                    WyuMorphStyle.Card -> (1f - layerArtwork).coerceIn(0f, 1f)
-                }
-                if (pageAlpha > 0.001f) {
-                    clipPath(holePath) {
-                        drawPageInMask(
-                            pageImage,
-                            maskFor(hole, size.width, size.height),
-                            pageAlpha,
-                            pageMask,
-                        )
                     }
                 }
             }
@@ -1744,7 +1762,11 @@ internal fun CardReturnOverlay(
                 launch {
                     // Underdamped: the window carries its momentum a little
                     // past the card and the spring pulls it back through it.
-                    raw.animateExit(1f) { applyContent((1f - it).coerceIn(0f, 1f)) }
+                    // Return no longer pulls the real home content down to 0
+                    // behind the capture. Keeping it at rest lets us reveal the
+                    // real background for the rebound ring without a second
+                    // scale/offset jump when the overlay finally detaches.
+                    raw.animateExit(1f) { applyContent(1f) }
                 }
                 // Hold the window until the backdrop is home, so the swap
                 // happens under pixels that look unchanged.
@@ -1842,8 +1864,11 @@ internal fun CardReturnOverlay(
                             style = style,
                             allowOvershoot = true,
                         )
-                        clipPath(squirclePath(hole.rect, hole.radius), ClipOp.Difference) {
-                            this@drawWithContent.drawContent()
+                        val liveHomeRevealed = !retiring && raw.value >= MorphLiveHomeRevealFrom
+                        if (!liveHomeRevealed) {
+                            clipPath(squirclePath(hole.rect, hole.radius), ClipOp.Difference) {
+                                this@drawWithContent.drawContent()
+                            }
                         }
                     },
             ) {
@@ -1902,7 +1927,8 @@ internal fun CardReturnOverlay(
             // Mirrors the open: the scrim belongs to the home capture and lifts
             // only as the capture itself leaves, never before.
             val dim = MorphBackdropDim * progress
-            if (!retiring && dim > 0f) {
+            val liveHomeRevealed = !retiring && raw.value >= MorphLiveHomeRevealFrom
+            if (!retiring && !liveHomeRevealed && dim > 0f) {
                 clipPath(holePath, ClipOp.Difference) {
                     drawRect(Color.Black.copy(alpha = dim))
                 }

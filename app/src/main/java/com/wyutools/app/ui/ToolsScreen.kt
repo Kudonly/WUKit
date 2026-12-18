@@ -205,15 +205,20 @@ private fun ToolCard(
                         liveHiddenSeen[0] = hiddenNow
                         liveFrameSealed[0] = false
                     }
-                    if (!liveFrameSealed[0]) {
-                        // Only this source shared card is preloaded/frozen. Once
-                        // sealed, the persistent layer is replayed as static glass.
+                    // Opening: seal the source-only preload frame so the shared
+                    // element shows static glass at its original position.
+                    // Return (hiddenNow): keep recording every draw from the real
+                    // home node — sealing there was the probabilistic stale
+                    // background that snapped back to normal only at the end.
+                    if (!hiddenNow && !liveFrameSealed[0]) {
                         live.layer.record { this@drawWithContent.drawContent() }
                         live.markRecorded()
                         liveFrameSealed[0] = true
+                    } else if (hiddenNow) {
+                        live.layer.record { this@drawWithContent.drawContent() }
+                        live.markRecorded()
+                        liveFrameSealed[0] = false
                     }
-                    // On return the overlay is the only visible copy; the real
-                    // node still records its one fresh frame first.
                     if (!hiddenNow) drawLayer(live.layer)
                 } else {
                     liveFrameSealed[0] = false

@@ -568,12 +568,16 @@ private fun MoreToolCell(
                             liveHiddenSeen[0] = hiddenNow
                             liveFrameSealed[0] = false
                         }
-                        if (!liveFrameSealed[0]) {
-                            // Source-only static preload: the actual icon node is
-                            // recorded once, then replayed without live resampling.
+                        if (!hiddenNow && !liveFrameSealed[0]) {
                             live.layer.record { this@drawWithContent.drawContent() }
                             live.markRecorded()
                             liveFrameSealed[0] = true
+                        } else if (hiddenNow) {
+                            // On return always refresh from the actual home node;
+                            // do not seal its first (possibly not-yet-sampled) frame.
+                            live.layer.record { this@drawWithContent.drawContent() }
+                            live.markRecorded()
+                            liveFrameSealed[0] = false
                         }
                         if (!hiddenNow) drawLayer(live.layer)
                     } else {
