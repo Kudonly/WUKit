@@ -9,14 +9,79 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 
-/** Card / icon pixels captured on the tap frame, in window coordinates. */
+/**
+ * Stage-3 live shared element handle.
+ *
+ * [layer] is a persistent RenderNode owned by the Activity-level surface pool,
+ * not a release-time screenshot. The real card composable records its current
+ * display list into it every draw; both the home copy and the one-take overlay
+ * replay that same live layer. [revision] lets the overlay redraw when the
+ * source has recorded a newer frame.
+ */
+class MorphLiveSurface(val layer: GraphicsLayer) {
+    var revision by mutableIntStateOf(0)
+        private set
+
+    fun markRecorded() {
+        revision++
+    }
+}
+
+/**
+ * A small fixed set of persistent GraphicsLayers shared by the home cards that
+ * can be in flight. Keeping the layers at Activity scope means the source card
+ * may leave composition without releasing the pixels the morph still needs;
+ * a returning home card records its real current content into the same
+ * surface, so the landing is live rather than the old release-time sample.
+ */
+class MorphLiveSurfacePool(layers: List<GraphicsLayer>) {
+    private val surfaces = layers.map(::MorphLiveSurface)
+    private val inUse = mutableMapOf<MorphLiveSurface, String>()
+    private val activeByRoute = mutableStateMapOf<String, MorphLiveSurface>()
+
+    /** New opening gets a fresh surface, even if an older returning copy of the
+     *  same route is still retiring in parallel. */
+    fun acquireNew(route: String): MorphLiveSurface? {
+        val free = surfaces.firstOrNull { it !in inUse } ?: return null
+        inUse[free] = route
+        activeByRoute[route] = free
+        return free
+    }
+
+    /** The home card renders into whichever live surface is currently active
+     *  for its route; callers read this from draw scope so acquiring a surface
+     *  invalidates the source and starts its live recording immediately. */
+    fun surfaceFor(route: String): MorphLiveSurface? = activeByRoute[route]
+
+    /** Releases only this exact ownership. A newer opening of the same route
+     *  may already have replaced [activeByRoute], and must not be detached by
+     *  the old session's cleanup. */
+    fun release(route: String, surface: MorphLiveSurface) {
+        if (inUse[surface] == route) inUse.remove(surface)
+        if (activeByRoute[route] === surface) activeByRoute.remove(route)
+    }
+}
+
+/** Provided around every route so ToolCard/MoreToolCell and their returning
+ *  copies bind to the same persistent live surface pool. */
+val LocalWyuMorphSurfacePool = androidx.compose.runtime.staticCompositionLocalOf<MorphLiveSurfacePool?> { null }
+
+/**
+ * Anchor geometry for a live shared element, in window coordinates. There is
+ * deliberately no card bitmap here anymore: the surface carries the real
+ * card's RenderNode. [fillColors] only seeds the solid/gradient foot that
+ * extends the growing window beyond the live card's own aspect rectangle.
+ */
 data class SharedCardSnapshot(
-    val bitmap: Bitmap,
     val bounds: android.graphics.Rect,
     val radiusPx: Float,
+    val surface: MorphLiveSurface,
+    val fillColors: List<Color>,
 )
 
 /** Home split into the two layers the one-take zoom moves apart. */

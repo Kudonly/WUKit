@@ -1,6 +1,5 @@
 package com.wyutools.app.ui
 
-import android.graphics.Bitmap
 import android.graphics.Rect
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -21,14 +20,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -49,7 +46,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wyutools.app.schedule.ScheduleFocus
-import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import kotlin.math.roundToInt
 
@@ -134,32 +130,29 @@ private fun ToolCard(
         CardDefaults.defaultColors()
     }
     val graphicsLayer = rememberGraphicsLayer()
-    val scope = rememberCoroutineScope()
+    val surfacePool = LocalWyuMorphSurfacePool.current
     val density = LocalDensity.current
     val radiusPx = with(density) { cornerRadius.toPx() }
     val cardBounds = remember { Rect() }
-    var launching by remember { mutableStateOf(false) }
     val openCard: () -> Unit = {
         WyuMorphPageState.interruptMorph()
-        if (cardBounds.isEmpty || launching) {
-            if (!launching) onClick(null)
+        if (cardBounds.isEmpty) {
+            onClick(null)
         } else {
-            launching = true
-            scope.launch {
-                val bitmap = runCatching {
-                    graphicsLayer.toImageBitmap().asAndroidBitmap()
-                }.getOrNull()
-                launching = false
-                onClick(
-                    bitmap?.let {
-                        SharedCardSnapshot(
-                            bitmap = it,
-                            bounds = Rect(cardBounds),
-                            radiusPx = radiusPx,
-                        )
-                    },
-                )
-            }
+            // Live shared element: no toImageBitmap(), no release-time sample.
+            // The pool layer is recorded by this real card every draw; the
+            // morph overlay replays the same RenderNode.
+            val surface = surfacePool?.acquireNew(route)
+            onClick(
+                surface?.let { live ->
+                    SharedCardSnapshot(
+                        bounds = Rect(cardBounds),
+                        radiusPx = radiusPx,
+                        surface = live,
+                        fillColors = listOf(cardColors.color),
+                    )
+                },
+            )
         }
     }
     Card(
@@ -168,7 +161,10 @@ private fun ToolCard(
             // The card in flight leaves its slot empty; layout stays put so the
             // morph target never shifts.
             .graphicsLayer {
-                alpha = if (WyuMorphPageState.flyingRoute == route) 0f else 1f
+                // Live shared element: never blank the source while flying —
+                // the overlay covers it, and the real node must stay drawable
+                // so its persistent RenderNode keeps the current card pixels.
+                alpha = 1f
             }
             .onGloballyPositioned { coordinates ->
                 val bounds = coordinates.boundsInWindow()
@@ -180,8 +176,19 @@ private fun ToolCard(
                 )
             }
             .drawWithContent {
-                graphicsLayer.record { this@drawWithContent.drawContent() }
-                drawLayer(graphicsLayer)
+                val live = surfacePool?.surfaceFor(route)
+                if (live != null) {
+                    // Record the actual composable into the persistent shared
+                    // layer. Same node on the returning home also refreshes it.
+                    live.layer.record { this@drawWithContent.drawContent() }
+                    live.markRecorded()
+                    // On return the overlay is the only visible copy; still
+                    // record the real node so its persistent layer is current.
+                    if (WyuMorphPageState.flyingRoute != route) drawLayer(live.layer)
+                } else {
+                    graphicsLayer.record { this@drawWithContent.drawContent() }
+                    drawLayer(graphicsLayer)
+                }
             },
         insideMargin = PaddingValues(0.dp),
         cornerRadius = cornerRadius,

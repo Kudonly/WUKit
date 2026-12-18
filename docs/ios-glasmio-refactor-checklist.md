@@ -746,3 +746,32 @@
 - `settleMorphState`: `returnRunning.value = returnMorph != null` 改为 `liveReturn != null`（即只有非retiring return拥有pop transition）；已yield/被抢占的retiring旧窗口不再压制新普通页的原push/pop转场。其它per-session/时钟/dispose逻辑不改。
 - 结果：退场/取消退场途中点设置或常用卡片选择器，旧一镜到底窗口当帧退出所有权并淡出（不瞬移、不再挡住），新页面普通转场同帧开始；opening取消途中同样生效；点击后立即Back也由普通路由/navPop处理，不再被已retiring旧return吞掉。设置/常用卡片入口本身仍保持普通导航，没有重新引入卡片morph/快照。
 - 验证：assembleRelease成功，git diff --check通过；zipalign-P16 OK；install-r成功 lastUpdate20:23:19 pid19273 crash空 speed0.9。`wyu-yieldnav-20261218-2023.apk` 7,038,831B sha256 `52c9f4fe1c362e422554f947dfaf70e19a6e0df7c46a0e41a63826262ae99b43`。只构建安装启动/代码审查，用户自验：工具页退场中立刻点设置/常用卡片、再返回；打开Cancel退场中同样点击；捕获阶段点击。基线fc431d6。
+
+
+## 58. 卡片一镜到底改 live shared element：持久 GraphicsLayer 实时重放，不再导出释放瞬间位图（20:39，产物 `wyu-liveshared-20261218-2039.apk`）
+
+用户：“做 live shared element”。针对第38轮确认的问题：原 ToolCard/MoreToolCell 在松手点击时 `graphicsLayer.toImageBitmap()` 得到静态 `SharedCardSnapshot.bitmap`，打开/返回都用这张旧图铺窗口，返回落地隐藏 live 卡后再交接，像素差异（按压缩放/高光/抗锯齿/内容状态）造成跳变。
+
+### 模型
+- `WyuMorphState.kt`: `SharedCardSnapshot(bitmap,bounds,radius)` → **`SharedCardSnapshot(bounds,radius,surface: MorphLiveSurface,fillColors:List<Color>)`**，彻底去掉卡片bitmap。
+- 新 **`MorphLiveSurface(layer: GraphicsLayer)`**：`revision` Compose state + `markRecorded()`，让 overlay 的 Canvas draw 读取 revision 后能在真实卡片录制新帧时失效重画。
+- 新 **`MorphLiveSurfacePool(layers)`**：Activity根部 `rememberWyuMorphSurfacePool()` 用8个 `rememberGraphicsLayer()`创建持久层池，经 `LocalWyuMorphSurfacePool` 下发到NavEntry各路由。`acquireNew(route)` 为新opening取空闲layer并登记 activeByRoute；`surfaceFor(route)` 供home卡录制/return新卡绑定；`release(route,surface)` 只按精确身份释放，旧session cleanup不会误摘同route的新opening。Activity-owned layer在Home离开NavHost/被dispose后仍有效，这是它能跨打开→返回持续live的关键。
+- `ToolsScreen.ToolCard`：删除 `toImageBitmap()`、异步scope/launching采样逻辑、`SharedCardSnapshot.bitmap` 构造；点击同步调用 `surfacePool.acquireNew(route)` + `interruptMorph()` → snapshot带真实 `cardColors.color` 作为foot填色。drawWithContent：pool有active surface时 `live.layer.record { 真 Card 的 drawContent() }` → `live.markRecorded()` → 正常显示drawLayer(live.layer)；无surface时仍用原局部层显示。源 `graphicsLayer` alpha不再因flyingRoute归0（始终1）——返回时源仍在树下执行record保持RenderNode当前帧，但 `if (flyingRoute != route) drawLayer(layer)` 只隐藏本地显示，由overlay显示同一layer；handoff释放flying后本地重新显示同一layer。
+- `MoreScreen.MoreToolCell`：同样删除点击时toImageBitmap采样和launching；使用pool layer录制真实渐变圆角图标（含矢量glyph/lift状态）。`fillColors=listOf(lerp(tool.iconColor,White,.22f),tool.iconColor)` 是该图标真实渐变底色。同ToolCard：return时只隐藏本地replay但仍record，供overlay live显示。
+
+### 渲染
+- `CardMorph.kt` 删掉overlay内 `filledCardFor/cardImage/footStrip` 的使用；新增：
+  - `drawLiveSurface(surface, rect)`：读 `surface.revision`、取 `layer.size`，`withTransform{translate(rect.left,rect.top);scale(rect.width/sw,rect.height/sh,pivot=Zero)}` 内 `drawLayer(layer)`；直接回放真实RenderNode，不生成新卡片位图。
+  - `drawMorphSurfaceFill(rect, colors, alpha)`：surface仅用源卡/图标真实主题色/渐变做短命填充，不再从位图采底行/色列。`tileContentRect(window,width,height)` 改为尺寸输入。
+- **Opening**：正常/打断取消走同一套 live compositor。窗口内先按 style 画：
+  - Card：真实live layer按宽度保持宽高比铺窗口头部；只有其content.bottom以下的foot区域用cardColors.color填色（不垫在卡片背后，保留原卡玻璃透明度）。
+  - Tile：真实图标层+ tool.iconColor渐变铺满窗口（背景渐变用同一真实色）；另叠 surface gradient 的 alpha=1-artworkAlpha 代替原先“只淡出glyph”的clock。
+  页面快照画在最上层，alpha=Card:1-artworkAlpha / Tile:1-surfaceAlpha，等价于原先opaque page + fading starting-image，但起点是实际live layer。pageImage未到前显示live/fill；到达后照常淡入。取消opening(cancelRequested)不再单独先画opaque page再叠位图，而是同一路径，打断帧连续。
+- **Return**：同一live layer反向缩放。按 pageAlpha=Card:(1-artworkAlpha), Tile:(1-surfaceAlpha) 只在其<.999时画live底层/foot或渐变，再画page snapshot on top同alpha。落地progress≈0时page alpha0，hole=原卡bounds，真实layer被1:1绘制；`onHandedOff`让源本地replay重新显示（同一layer同一内容），overlay handingOff停画 → 不再有旧采样帧换实际卡的跳变。
+- 背景wallpaper/content、page snapshot、HomeBackdrop仍是捕获层（它们没有交接成单个live card的问题）。
+
+### 生命周期/资源
+- MainActivity `pendingOpenSurface`跟踪已acquire但尚未commit的snapshot；新open取消旧pending、interruptOpening取消、preemptForInput pending-only分支、捕获失败都release它。`releaseCachedMorphSurface(route,snapshot)`仅在cache正是该snapshot时移除cardSnapshots/homeLayers，但总会按精确surface归还pool（不误摘新route map）。
+- 正常return onSwap / reopening retiring / cancel onCancelled / retiringLayers onSwap/onReopened清理对应pool surface；正常opening onFinished不归还（return仍需同一layer），由snapshot cache继续持有。正常返回落地后return新Home卡在树下record同一persistent layer，overlay回放最新真实帧；不再依赖离开composition的ToolCard局部remember层。
+- 保留前序全部阶段：去ghost、per-session、spring回退、全局0.9、yield ordinary nav、普通设置/常用卡片转场（无新morph）。旧 `drawCardSurface/drawFoot/cornerFilled/filledCardFor/footRow` 等纯bitmap辅助函数目前成为未调用的私有代码，运行时路径不调用它们；Tools/More中的toImageBitmap import/调用已移除。
+- 验证：assembleRelease多轮成功，git diff --check通过，zipalign -P16 OK，install-r成功 lastUpdate20:39:46 pid7820 crash空 speed.9。`wyu-liveshared-20261218-2039.apk` 7,038,831B sha256 `ab67d5f928146d1ef97cfcb4fb017cc3cd1770ce33e5b063469721c4795248f5`。**仅编译/安装/启动和代码审查，按用户此前要求没有自行点击UI**；live RenderNode跨owner回放/缩放是否无异常、颜色玻璃保留、局部foot和Tile渐变视觉、打断/返回落地需要用户实际触摸验收。若触摸后异常优先看logcat（GraphicsLayer owner/released、ConcurrentModification等）。基线423c51c。

@@ -55,6 +55,8 @@ import com.wyutools.app.ui.CardMorphOverlay
 import com.wyutools.app.ui.activePageMask
 import com.wyutools.app.ui.CardReturnOverlay
 import com.wyutools.app.ui.LocalWyuMorphRoute
+import com.wyutools.app.ui.LocalWyuMorphSurfacePool
+import com.wyutools.app.ui.MorphLiveSurfacePool
 import com.wyutools.app.ui.LocalWyuPageSliding
 import com.wyutools.app.ui.MorphBackdropTrack
 import com.wyutools.app.ui.MorphSession
@@ -308,6 +310,11 @@ fun WyuApp(
     // The in-flight open capture. A second tap supersedes it instead of being
     // dropped while these few frames are being recorded.
     var openJob by remember { mutableStateOf<Job?>(null) }
+    // Surface acquired by a tap whose home capture has not committed yet.
+    // Cancellation/supersession must return it to the pool explicitly.
+    var pendingOpenSurface by remember {
+        mutableStateOf<Pair<String, SharedCardSnapshot>?>(null)
+    }
     // The page snapshot of an opening, taken while the window is still growing.
     //
     // An interrupt used to be the first moment anyone asked for the page's
@@ -319,6 +326,7 @@ fun WyuApp(
     var pagePrimeJob by remember { mutableStateOf<Job?>(null) }
     val openGen = remember { intArrayOf(0) }
     val scope = rememberCoroutineScope()
+    val morphSurfacePool = rememberWyuMorphSurfacePool()
 
     // ---------------------------------------------------------------------
     // Per-session motion ownership (stage 2).
@@ -498,6 +506,10 @@ fun WyuApp(
                 openJob?.cancel()
                 openJob = null
                 openPending.value = false
+                pendingOpenSurface?.let { (route, snapshot) ->
+                    morphSurfacePool.release(route, snapshot.surface)
+                }
+                pendingOpenSurface = null
                 WyuMorphPageState.clearFlying()
                 WyuMorphPageState.openingOnly = false
                 WyuMorphPageState.morphSettled = true
@@ -749,6 +761,10 @@ fun WyuApp(
                 openJob?.cancel()
                 openJob = null
                 openPending.value = false
+                pendingOpenSurface?.let { (route, snapshot) ->
+                    morphSurfacePool.release(route, snapshot.surface)
+                }
+                pendingOpenSurface = null
                 WyuMorphPageState.openingOnly = false
                 WyuMorphPageState.morphSettled = true
                 settleMorphState()
@@ -859,6 +875,23 @@ fun WyuApp(
         }
     }
 
+    fun releaseCachedMorphSurface(route: String, snapshot: SharedCardSnapshot) {
+        if (cardSnapshots[route] === snapshot) {
+            cardSnapshots.remove(route)
+            homeLayers.remove(route)
+        }
+        // Always return this exact old surface. release() checks identity, so
+        // it cannot detach a newer opening that already replaced the route map.
+        morphSurfacePool.release(route, snapshot.surface)
+    }
+    fun releasePendingMorphSurface(snapshot: SharedCardSnapshot) {
+        val pending = pendingOpenSurface
+        if (pending != null && pending.second === snapshot) {
+            pendingOpenSurface = null
+            morphSurfacePool.release(pending.first, snapshot.surface)
+        }
+    }
+
     val openTool: (String, SharedCardSnapshot?, WyuMorphStyle) -> Unit =
         { toolRoute, card, style ->
         // No "cardMorph == null" / "openPending" guard any more: a tap that
@@ -873,7 +906,13 @@ fun WyuApp(
                 val gen = ++openGen[0]
                 openJob?.cancel()
                 openPending.value = false
+                // The UI acquired a fresh live surface for this tap. Any older
+                // capture that had not committed can now release its own layer.
+                pendingOpenSurface?.let { (oldRoute, oldSnapshot) ->
+                    morphSurfacePool.release(oldRoute, oldSnapshot.surface)
+                }
                 val preempted = preemptForInput()
+                pendingOpenSurface = toolRoute to card
                 openPending.value = true
                 openJob = scope.launch {
                     // Only layout frames when a window was handed over,
@@ -890,6 +929,7 @@ fun WyuApp(
                     val layers = recordHomeLayers(cutout = card)
                     if (openGen[0] != gen) return@launch
                     openPending.value = false
+                    if (pendingOpenSurface?.second === card) pendingOpenSurface = null
                     cardSnapshots[toolRoute] = card
                     morphStyles[toolRoute] = style
                     if (layers != null) {
@@ -957,7 +997,9 @@ fun WyuApp(
                             }
                         }
                     } else {
-                        // No capture, no morph: hand the slot back at once.
+                        // No capture, no morph: hand the slot back at once and
+                        // return the unused live surface to the Activity pool.
+                        morphSurfacePool.release(toolRoute, card.surface)
                         WyuMorphPageState.clearFlying()
                         WyuMorphPageState.morphSettled = true
                         navPush(toolRoute)
@@ -1072,7 +1114,10 @@ fun WyuApp(
                 },
             ) { route ->
                 NavEntry(key = route, contentKey = route) {
-                    CompositionLocalProvider(LocalWyuMorphRoute provides route) {
+                    CompositionLocalProvider(
+                        LocalWyuMorphRoute provides route,
+                        LocalWyuMorphSurfacePool provides morphSurfacePool,
+                    ) {
                 when (route) {
                     "home" -> {
                 // Stay sharp while a morph is on screen: the return overlay
@@ -1461,7 +1506,7 @@ fun WyuApp(
                                 WyuMorphPageState.openingOnly = false
                                 WyuMorphPageState.morphSettled = true
                                 settleMorphState()
-                                homeLayers.remove(morph.route)
+                                releaseCachedMorphSurface(morph.route, morph.snapshot)
                                 retireMorphSession(morph.session)
                             }
                         }
@@ -1532,6 +1577,7 @@ fun WyuApp(
                             returnReopen.value = false
                             WyuMorphPageState.releaseFlying(morph.session.id)
                             if (cardMorph == null) settleMorphState()
+                            releaseCachedMorphSurface(morph.route, morph.snapshot)
                             retireMorphSession(morph.session)
                         } else {
                             // Normally already popped when the return started; this is
@@ -1545,8 +1591,7 @@ fun WyuApp(
                             returnMorph = null
                             returnReopen.value = false
                             settleMorphState()
-                            cardSnapshots.remove(morph.route)
-                            homeLayers.remove(morph.route)
+                            releaseCachedMorphSurface(morph.route, morph.snapshot)
                             retireMorphSession(morph.session)
                             // Keep card taps waiting for a 50ms margin after the window
                             // lands, so the next snapshot comes from the settled home.
@@ -1566,6 +1611,7 @@ fun WyuApp(
                             returnReopen.value = false
                             WyuMorphPageState.releaseFlying(morph.session.id)
                             if (cardMorph == null) settleMorphState()
+                            releaseCachedMorphSurface(morph.route, morph.snapshot)
                             retireMorphSession(morph.session)
                         } else if (live != null) {
                             // The page was popped when the return started; bring it
@@ -1628,12 +1674,14 @@ fun WyuApp(
                     onSwap = {
                         if (retiringLayers.remove(layer)) {
                             layer.session.backdrop.dispose()
+                            releaseCachedMorphSurface(layer.route, layer.snapshot)
                             Log.d("WyuMorph", "leftover closed " + layer.route)
                         }
                     },
                     onReopened = {
                         if (retiringLayers.remove(layer)) {
                             layer.session.backdrop.dispose()
+                            releaseCachedMorphSurface(layer.route, layer.snapshot)
                         }
                     },
                     // Painted only while this is the newest active session
@@ -1702,9 +1750,26 @@ private fun LxtBindDestination(
  * 时就能复用与原“捕获时隐藏源卡”相同的无卡背景。矩形外扩 3px 覆盖抗锯齿边；
  * 普通卡片间的 12dp 间距足够，不会伤到相邻内容。
  */
+/** Eight persistent live shared-element layers: enough for the active opening,
+ *  primary return and up to the bounded retiring list at the same time. They
+ *  belong to the Activity composition, not to a ToolCard that leaves the
+ *  nav host, so the in-flight card RenderNode stays valid throughout. */
+@Composable
+private fun rememberWyuMorphSurfacePool(): MorphLiveSurfacePool {
+    val l0 = rememberGraphicsLayer()
+    val l1 = rememberGraphicsLayer()
+    val l2 = rememberGraphicsLayer()
+    val l3 = rememberGraphicsLayer()
+    val l4 = rememberGraphicsLayer()
+    val l5 = rememberGraphicsLayer()
+    val l6 = rememberGraphicsLayer()
+    val l7 = rememberGraphicsLayer()
+    return remember { MorphLiveSurfacePool(listOf(l0, l1, l2, l3, l4, l5, l6, l7)) }
+}
+
 private fun cutOutMorphSource(capture: Bitmap, snapshot: SharedCardSnapshot): Bitmap? {
     val bounds = snapshot.bounds
-    if (bounds.isEmpty || snapshot.bitmap.isRecycled) return capture
+    if (bounds.isEmpty) return capture
     val editable = try {
         if (capture.isMutable) capture else capture.copy(Bitmap.Config.ARGB_8888, true)
     } catch (t: Throwable) {

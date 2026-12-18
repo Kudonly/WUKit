@@ -37,7 +37,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import com.kyant.capsule.ContinuousRoundedRectangle
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -707,17 +709,64 @@ private fun DrawScope.drawImageIntoRect(image: ImageBitmap, rect: Rect, alpha: F
  * needs no constant: it is whatever makes the bitmap meet the hole's sides, so
  * the very first frame is the tile pixel for pixel and nothing is ever squeezed.
  */
-private fun tileContentRect(window: Rect, image: ImageBitmap): Rect {
-    if (image.width <= 0 || window.width <= 0f) return window
-    val grow = window.width / image.width
-    val halfWidth = image.width * grow / 2f
+private fun tileContentRect(window: Rect, contentWidth: Float, contentHeight: Float): Rect {
+    if (contentWidth <= 0f || window.width <= 0f) return window
+    val grow = window.width / contentWidth
+    val halfWidth = contentWidth * grow / 2f
     val centerX = window.center.x
     return Rect(
         centerX - halfWidth,
         window.top,
         centerX + halfWidth,
-        window.top + image.height * grow,
+        window.top + contentHeight * grow,
     )
+}
+
+/**
+ * Draw the real card/icon RenderNode into [rect]. This is the live shared
+ * element: the source composable records its current display list into the
+ * same Activity-owned GraphicsLayer on every draw; the morph only replays it
+ * scaled, never a `toImageBitmap` sample taken on finger-up.
+ */
+private fun DrawScope.drawLiveSurface(surface: MorphLiveSurface, rect: Rect) {
+    val layer = surface.layer
+    // Observe source recordings from inside this draw scope.
+    @Suppress("UNUSED_VARIABLE") val revision = surface.revision
+    if (layer.isReleased || rect.width <= 0f || rect.height <= 0f) return
+    val sw = layer.size.width.toFloat()
+    val sh = layer.size.height.toFloat()
+    if (sw <= 0f || sh <= 0f) return
+    withTransform({
+        translate(rect.left, rect.top)
+        scale(rect.width / sw, rect.height / sh, pivot = Offset.Zero)
+    }) {
+        drawLayer(layer)
+    }
+}
+
+/**
+ * The short-lived stretch behind/outside the live card: a solid for Card or
+ * the icon's own top-to-bottom gradient for Tile. These are the real surface
+ * colours passed by the source composable, not pixels sampled from its bitmap.
+ */
+private fun DrawScope.drawMorphSurfaceFill(rect: Rect, colors: List<Color>, alpha: Float = 1f) {
+    if (alpha <= 0f || rect.width <= 0f || rect.height <= 0f || colors.isEmpty()) return
+    val topLeft = Offset(rect.left, rect.top)
+    val size = Size(rect.width, rect.height)
+    if (colors.size >= 2) {
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = colors,
+                start = topLeft,
+                end = Offset(rect.right, rect.bottom),
+            ),
+            topLeft = topLeft,
+            size = size,
+            alpha = alpha,
+        )
+    } else {
+        drawRect(color = colors[0], topLeft = topLeft, size = size, alpha = alpha)
+    }
 }
 
 internal data class MorphHole(val rect: Rect, val radius: Float)
@@ -1212,13 +1261,8 @@ internal fun CardMorphOverlay(
     }
     // Survives effect restarts, so a reversal never re-runs the navigation step.
     val started = remember(snapshot, home) { booleanArrayOf(false) }
-    // 圆角外补成该行边缘色：窗口圆角长过起点图时，那一圈也要有取色。
-    val filledCard = remember(snapshot) { filledCardFor(snapshot.bitmap) }
-    val cardImage = remember(snapshot, filledCard) {
-        (filledCard ?: snapshot.bitmap).asImageBitmap()
-    }
-    // 卡片底部填充的采样源：快照最底部那一行（整行，含圆角边缘色），见 [footRow]。
-    val footStrip = remember(snapshot, filledCard) { footRow(filledCard ?: snapshot.bitmap) }
+    // Live shared element: the real card records its RenderNode into this
+    // persistent surface every draw. Nothing is sampled from a release frame.
     val wallpaperImage = remember(home.wallpaper) { home.wallpaper.asImageBitmap() }
     val contentImage = remember(home.content) { home.content.asImageBitmap() }
     val pageImage = remember(page) { page?.asImageBitmap() }
@@ -1498,64 +1542,60 @@ internal fun CardMorphOverlay(
             val layerArtwork = artworkAlpha
             val layerFoot = morphCardFootAlpha(progress)
             val layerSurface = surfaceAlpha
-            if (pageImage != null && cancelRequested) {
-                // 页面先画、且恒为 1：从第一帧起窗口就是满的，任何方向的交叉
-                // 都只在它上面发生。mask 与 live page 前一帧戴的完全相同，所以
-                // 从 live page 交到快照这一帧看不出接缝。
-                clipPath(holePath) {
-                    drawPageInMask(
-                        pageImage,
-                        maskFor(hole, size.width, size.height),
-                        1f,
-                        pageMask,
-                    )
-                }
+            // Underlying live surface is opaque; the page snapshot is drawn on
+            // top with the complementary opacity. Opening, reverse and return
+            // all use this same win: the card itself is always the real node.
+            val surfaceVisible = when (style) {
+                WyuMorphStyle.Card -> layerArtwork > 0.001f || layerFoot > 0.001f
+                WyuMorphStyle.Tile -> layerSurface > 0.001f
             }
-            if (hole.rect.width > 0f && hole.rect.height > 0f) {
-                when (style) {
-                    // 卡片：图形骑头部 + 底行拉伸，同一时钟收在 0.28。
-                    WyuMorphStyle.Card -> {
-                        if (layerArtwork > 0.001f || layerFoot > 0.001f) {
-                            clipPath(holePath) {
-                                val content = tileContentRect(hole.rect, cardImage)
-                                if (layerArtwork > 0.001f) {
-                                    drawImageIntoRect(cardImage, content, layerArtwork)
-                                }
-                                val footTop = content.bottom
-                                if (layerFoot > 0.001f && footStrip != null &&
-                                    hole.rect.bottom - footTop > 0.5f
-                                ) {
-                                    drawFoot(
-                                        footStrip,
-                                        Rect(
-                                            hole.rect.left,
-                                            footTop,
-                                            hole.rect.right,
-                                            hole.rect.bottom,
-                                        ),
-                                        layerFoot,
-                                    )
-                                }
+            val live = snapshot.surface
+            val lw = live.layer.size.width.toFloat()
+            val lh = live.layer.size.height.toFloat()
+            if (surfaceVisible && lw > 0f && lh > 0f && hole.rect.width > 0f && hole.rect.height > 0f) {
+                clipPath(holePath) {
+                    val content = tileContentRect(hole.rect, lw, lh)
+                    when (style) {
+                        WyuMorphStyle.Card -> {
+                            // 保持真实卡片自身的透明度/玻璃材质：底色只从它
+                            // 的底边往下补，不再垫在整张卡片后面。
+                            val footTop = content.bottom
+                            if (hole.rect.bottom - footTop > 0.5f) {
+                                drawMorphSurfaceFill(
+                                    Rect(hole.rect.left, footTop, hole.rect.right, hole.rect.bottom),
+                                    snapshot.fillColors,
+                                )
+                            }
+                            drawLiveSurface(live, content)
+                        }
+                        WyuMorphStyle.Tile -> {
+                            // 图标窗口需要自己的表面色铺满。底色来自图标本身
+                            // 的真实渐变色，不以位图采样得到。
+                            drawMorphSurfaceFill(hole.rect, snapshot.fillColors)
+                            drawLiveSurface(live, content)
+                            if (layerArtwork < 0.999f) {
+                                // The live layer includes the glyph. The surface
+                                // gradient fading over it replaces the old
+                                // artwork alpha clock; the page fades in after.
+                                drawMorphSurfaceFill(hole.rect, snapshot.fillColors, 1f - layerArtwork)
                             }
                         }
                     }
-
-                    // 图标：恢复合流以前那套——表面列铺满窗口，字形按自己的
-                    // 比例骑在头部；表面 0.60 才消失，比图形晚一步。
-                    WyuMorphStyle.Tile -> {
-                        if (layerSurface > 0.001f) {
-                            clipPath(holePath) {
-                                drawCardSurface(cardImage, hole.rect, layerSurface)
-                                val contentAlpha = layerSurface * layerArtwork
-                                if (contentAlpha > 0.001f) {
-                                    drawImageIntoRect(
-                                        cardImage,
-                                        tileContentRect(hole.rect, cardImage),
-                                        contentAlpha,
-                                    )
-                                }
-                            }
-                        }
+                }
+            }
+            if (pageImage != null) {
+                val pageAlpha = when (style) {
+                    WyuMorphStyle.Tile -> (1f - layerSurface).coerceIn(0f, 1f)
+                    WyuMorphStyle.Card -> (1f - layerArtwork).coerceIn(0f, 1f)
+                }
+                if (pageAlpha > 0.001f) {
+                    clipPath(holePath) {
+                        drawPageInMask(
+                            pageImage,
+                            maskFor(hole, size.width, size.height),
+                            pageAlpha,
+                            pageMask,
+                        )
                     }
                 }
             }
@@ -1625,12 +1665,7 @@ internal fun CardReturnOverlay(
             WyuMorphPageState.contentProgress = value
         }
     }
-    val filledCard = remember(snapshot) { filledCardFor(snapshot.bitmap) }
-    val cardImage = remember(snapshot, filledCard) {
-        (filledCard ?: snapshot.bitmap).asImageBitmap()
-    }
-    // 与打开共用同一条底行采样（细节见 [footRow]）。
-    val footStrip = remember(snapshot, filledCard) { footRow(filledCard ?: snapshot.bitmap) }
+    // The same persistent live layer used by the opening and the home card.
     val wallpaperImage = remember(home?.wallpaper) { home?.wallpaper?.asImageBitmap() }
     val contentImage = remember(home?.content) { home?.content?.asImageBitmap() }
     val pageImage = remember(page) { page?.asImageBitmap() }
@@ -1860,53 +1895,49 @@ internal fun CardReturnOverlay(
             // 窗口缩到卡片原位置那几帧里同时露出"半透明的页面"和"半透明的
             // 卡片"——卡片在原位置提前显形，和还没散完的页面叠在同一块地方，
             // 读起来就是重影。所以图形这一层不能带 alpha 骑在页面上。
-            val cardAlpha = 1f
-            // 与打开（及打断反转）共用同一组按窗口几何进度取的曲线，所以
-            // "窗口多大就画什么"在两个方向上是同一套判定，从任何一帧接过来
-            // 都不会跳变。
+            // 与打开/打断反转共用同一组按窗口几何进度取得的时钟。返回时不再
+            // 画 release-time 的卡片位图：页面快照淡出后露出的是同一个真实
+            // card/icon RenderNode（persistent live layer），落地时与 home 上
+            // 的 live元素本来就是同一份内容，不再有快照→实际卡片的跳变。
             val artworkAlpha = morphArtworkAlpha(progress)
             val surfaceAlpha = morphSurfaceAlpha(progress)
-            // 页面的淡出读的是图形"本该淡入"的那个时钟：图形整块不透明地待在
-            // 底下不动，页面在同一段里散掉，散完露出来的就是它自己。
             val pageAlpha = when (style) {
                 WyuMorphStyle.Tile -> (1f - surfaceAlpha).coerceIn(0f, 1f)
                 WyuMorphStyle.Card -> (1f - artworkAlpha).coerceIn(0f, 1f)
             }
-            if (hole.rect.width > 0f && hole.rect.height > 0f) {
-                when (style) {
-                    // 卡片：图形骑窗口头部 + 底行向下延伸，都按不透明画满。
-                    WyuMorphStyle.Card -> {
-                        clipPath(holePath) {
-                            val content = tileContentRect(hole.rect, cardImage)
-                            drawImageIntoRect(cardImage, content, cardAlpha)
+            val live = snapshot.surface
+            val lw = live.layer.size.width.toFloat()
+            val lh = live.layer.size.height.toFloat()
+            if (pageAlpha < 0.999f && lw > 0f && lh > 0f &&
+                hole.rect.width > 0f && hole.rect.height > 0f
+            ) {
+                clipPath(holePath) {
+                    val content = tileContentRect(hole.rect, lw, lh)
+                    when (style) {
+                        WyuMorphStyle.Card -> {
                             val footTop = content.bottom
-                            if (footStrip != null && hole.rect.bottom - footTop > 0.5f) {
-                                drawFoot(
-                                    footStrip,
+                            if (hole.rect.bottom - footTop > 0.5f) {
+                                drawMorphSurfaceFill(
                                     Rect(hole.rect.left, footTop, hole.rect.right, hole.rect.bottom),
-                                    cardAlpha,
+                                    snapshot.fillColors,
                                 )
                             }
+                            drawLiveSurface(live, content)
                         }
-                    }
-
-                    // 图标：表面列铺满窗口（不透明），字形在页面散完之后按自己
-                    // 的比例浮上来——那时页面 alpha 已经是 0，不会再叠两层。
-                    WyuMorphStyle.Tile -> {
-                        clipPath(holePath) {
-                            drawCardSurface(cardImage, hole.rect, cardAlpha)
-                            if (artworkAlpha > 0.001f) {
-                                drawImageIntoRect(
-                                    cardImage,
-                                    tileContentRect(hole.rect, cardImage),
-                                    artworkAlpha,
-                                )
+                        WyuMorphStyle.Tile -> {
+                            drawMorphSurfaceFill(hole.rect, snapshot.fillColors)
+                            drawLiveSurface(live, content)
+                            if (artworkAlpha < 0.999f) {
+                                // 用同一真实表面渐变取代原先的字形淡出；页面
+                                // 再按自己的时钟盖在上面。
+                                drawMorphSurfaceFill(hole.rect, snapshot.fillColors, 1f - artworkAlpha)
                             }
                         }
                     }
                 }
             }
-            // 页面最后画：整段退出里唯一会变透明的一层。
+            // 页面最后画：整段退出里唯一会变透明的一层。页面背后是实际 live
+            // shared element，不是手指松开那一瞬间录下的旧像素。
             clipPath(holePath) {
                 drawPageInMask(
                     pageBitmap,

@@ -48,7 +48,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
@@ -393,32 +392,30 @@ private fun MoreToolCell(
     val editingNow by rememberUpdatedState(editing)
     val liftPx = with(density) { 3.dp.toPx() }
     val graphicsLayer = rememberGraphicsLayer()
+    val surfacePool = LocalWyuMorphSurfacePool.current
     val radiusPx = with(density) { MoreIconRadius.toPx() }
     val bounds = remember { Rect() }
-    var launching by remember { mutableStateOf(false) }
     val open: () -> Unit = {
         WyuMorphPageState.interruptMorph()
-        if (!launching) {
-            if (bounds.isEmpty) {
-                onOpen(null)
-            } else {
-                launching = true
-                scope.launch {
-                    val bitmap = runCatching {
-                        graphicsLayer.toImageBitmap().asAndroidBitmap()
-                    }.getOrNull()
-                    launching = false
-                    onOpen(
-                        bitmap?.let {
-                            SharedCardSnapshot(
-                                bitmap = it,
-                                bounds = Rect(bounds),
-                                radiusPx = radiusPx,
-                            )
-                        },
+        if (bounds.isEmpty) {
+            onOpen(null)
+        } else {
+            // 真正的图标节点作为 live shared element：不导出位图，pool layer
+            // 在每次 draw 里由这个图标自身录制，overlay 回放的是同一 RenderNode。
+            val surface = surfacePool?.acquireNew(tool.route)
+            onOpen(
+                surface?.let { live ->
+                    SharedCardSnapshot(
+                        bounds = Rect(bounds),
+                        radiusPx = radiusPx,
+                        surface = live,
+                        fillColors = listOf(
+                            lerp(tool.iconColor, Color.White, 0.22f),
+                            tool.iconColor,
+                        ),
                     )
-                }
-            }
+                },
+            )
         }
     }
     val jiggle = rememberJiggle(tool.id, editing && (!dragging || settling))
@@ -526,7 +523,9 @@ private fun MoreToolCell(
         Box(
             modifier = Modifier
                 .graphicsLayer {
-                    alpha = if (WyuMorphPageState.flyingRoute == tool.route) 0f else 1f
+                    // Live shared element: source stays drawn underneath the
+                    // overlay so its persistent layer records current pixels.
+                    alpha = 1f
                     // 长按/拖动时保持放大，松手才缩回；放大只作用在图标本身，
                     // 下面的标签保持原尺寸。
                     scaleX = lift.value
@@ -543,8 +542,17 @@ private fun MoreToolCell(
                     )
                 }
                 .drawWithContent {
-                    graphicsLayer.record { this@drawWithContent.drawContent() }
-                    drawLayer(graphicsLayer)
+                    val live = surfacePool?.surfaceFor(tool.route)
+                    if (live != null) {
+                        live.layer.record { this@drawWithContent.drawContent() }
+                        live.markRecorded()
+                        // Keep recording for the shared element while hiding
+                        // only the local copy during the return handoff.
+                        if (WyuMorphPageState.flyingRoute != tool.route) drawLayer(live.layer)
+                    } else {
+                        graphicsLayer.record { this@drawWithContent.drawContent() }
+                        drawLayer(graphicsLayer)
+                    }
                 }
                 .clip(tileShape)
                 // Opaque like a real app icon: the wallpaper never bleeds
