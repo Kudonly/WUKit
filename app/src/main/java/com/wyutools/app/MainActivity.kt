@@ -35,7 +35,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -47,7 +49,6 @@ import androidx.compose.ui.zIndex
 import com.wyutools.app.ui.CardMorphOverlay
 import com.wyutools.app.ui.activePageMask
 import com.wyutools.app.ui.CardReturnOverlay
-import com.wyutools.app.ui.LocalWyuHomeGlassFrozen
 import com.wyutools.app.ui.LocalWyuMorphRoute
 import com.wyutools.app.ui.MorphBackdropDriver
 import com.wyutools.app.ui.PageMask
@@ -1589,33 +1590,99 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
         isHome = isHome,
     )
     // GlasmioNavDisplay 在普通推/拉/预测返回期间把离场/入场 scene 的 lifecycle 设为 STARTED，
-    // 落定才是 RESUMED；特殊卡片 morph 已被 morphActive 排除，且首页保持 live。这里只冻结
-    // 普通左滑转场：首页的玻璃不再采样实时 backdrop，改用 reduceTransparency 的静态纯色路径
-    // （卡片另外优先走预模糊静态位图）。转场落定恢复原 appearance，不改变静态页面的效果。
+    // 落定才是 RESUMED；特殊卡片 morph 已被 morphActive 排除，且首页保持 live。普通左滑
+    // 转场期间不改变 appearance/不通明化：WyuFrozenHomeHost 把首页当前实时玻璃原样录成静态
+    // 位图并只重放该位图，既保留完整玻璃观感，又停止玻璃的逐帧采样/折射。落定后恢复 live。
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val homeGlassFrozen = isHome &&
         lifecycleState != Lifecycle.State.RESUMED &&
         !WyuMorphPageState.morphActive
     val baseGlassAppearance = LocalGlassAppearance.current
-    val pageGlassAppearance = remember(baseGlassAppearance, pageGlassDiffusion, homeGlassFrozen) {
+    val pageGlassAppearance = remember(baseGlassAppearance, pageGlassDiffusion) {
         GlassAppearance(
             liquidGlassEnabled = baseGlassAppearance.liquidGlassEnabled,
-            reduceTransparency = baseGlassAppearance.reduceTransparency || homeGlassFrozen,
+            reduceTransparency = baseGlassAppearance.reduceTransparency,
             adaptiveColorScheme = baseGlassAppearance.adaptiveColorScheme,
             glassDiffusion = pageGlassDiffusion,
         )
     }
-    CompositionLocalProvider(
-        LocalGlassAppearance provides pageGlassAppearance,
-        LocalWyuHomeGlassFrozen provides homeGlassFrozen,
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .swipeBackExcluded(route != null && route in wyuSwipeBackBlockedRoutes),
-        ) {
-            content()
+    CompositionLocalProvider(LocalGlassAppearance provides pageGlassAppearance) {
+        val pageContent: @Composable () -> Unit = {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .swipeBackExcluded(route != null && route in wyuSwipeBackBlockedRoutes),
+            ) {
+                content()
+            }
         }
+        if (isHome) {
+            WyuFrozenHomeHost(active = homeGlassFrozen, modifier = Modifier.fillMaxSize()) {
+                pageContent()
+            }
+        } else {
+            pageContent()
+        }
+    }
+}
+
+/**
+ * 首页普通导航转场时把实时玻璃原样定格：不更改 LocalGlassAppearance / 卡片回退 / 性能模式。
+ *
+ * active 首次为 true：正常 drawContent 录进一整页 GraphicsLayer 并冻结重放；随后
+ * layer.toImageBitmap() 转成静态位图，之后只 drawImage 这张位图，子级玻璃 Composable
+ * 与原生 GlassSurface/NavigationBar 完全退出绘制，不跑 backdrop 采样/折射/mip 更新。
+ * 玻璃颜色就是定格前一刻的真实玻璃，不降级成纯色或静态模糊卡。转场落定 active=false
+ * 立即恢复实时内容；取消转场（组件销毁）则 snapshot 随 composition 一起释放。
+ */
+@Composable
+private fun WyuFrozenHomeHost(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val layer = rememberGraphicsLayer()
+    val snapshot = remember { mutableStateOf<ImageBitmap?>(null) }
+    val recorded = remember { booleanArrayOf(false) }
+    LaunchedEffect(active) {
+        if (!active) {
+            snapshot.value = null
+            recorded[0] = false
+            return@LaunchedEffect
+        }
+        snapshot.value = null
+        recorded[0] = false
+        // 等冻结后的第一帧 drawWithContent 把原实时玻璃录进 layer，再转成静态位图。
+        repeat(12) {
+            withFrameNanos { }
+            if (recorded[0] && snapshot.value == null) {
+                snapshot.value = runCatching { layer.toImageBitmap() }.getOrNull()
+            }
+            if (snapshot.value != null) return@LaunchedEffect
+        }
+    }
+    Box(
+        modifier
+            .fillMaxSize()
+            .drawWithContent {
+                if (active) {
+                    val frozen = snapshot.value
+                    if (frozen != null) {
+                        drawImage(frozen)
+                    } else {
+                        if (!recorded[0]) {
+                            layer.record { this@drawWithContent.drawContent() }
+                            recorded[0] = true
+                        }
+                        drawLayer(layer)
+                    }
+                } else {
+                    recorded[0] = false
+                    this@drawWithContent.drawContent()
+                }
+            },
+    ) {
+        content()
     }
 }
 

@@ -241,18 +241,15 @@ fun WyuPageScaffold(
     val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
     val customDim = wyuCustomWallpaperDim(if (dark) brightnessDark else brightnessLight)
     // 二级页：自定义壁纸只生成一次预模糊位图（默认 1/8，着色档 1/16），卡片读它而不是实时采样。
-    // home 常态仍用实时玻璃；这里在后台预生成同一份静态图缓存，普通左滑转场冻结时可直接取用。
+    // 首页始终走原来的实时玻璃；普通转场冻结由 WyuFrozenHomeHost 截取整页静态图实现。
     val blurCardRoute = LocalWyuMorphRoute.current
-    val homeGlassFrozen = LocalWyuHomeGlassFrozen.current
-    val onHomeRoute = blurCardRoute == "home"
-    val rawBlurCardBackdrop = rememberWyuBlurCardBackdrop(
-        enabled = customWallpaper != null && blurCardRoute != null,
+    val blurCardBackdrop = rememberWyuBlurCardBackdrop(
+        enabled = customWallpaper != null &&
+            blurCardRoute != null && blurCardRoute != "home",
         source = customWallpaper,
         dark = dark,
         dim = customDim,
-        forceFallback = onHomeRoute && homeGlassFrozen,
     )
-    val blurCardBackdrop = if (onHomeRoute && !homeGlassFrozen) null else rawBlurCardBackdrop
     val currentProgress = rememberUpdatedState(progress)
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
@@ -406,7 +403,7 @@ fun WyuPageScaffold(
                 val maskPlaceables = subcompose("wyu-top-mask") {
                     WyuTopBarMask(
                         backdrop = chromeBackdrop,
-                        active = topMaskActive && !homeGlassFrozen,
+                        active = topMaskActive,
                         alpha = topMaskAlpha,
                         blur = topBarBlur,
                         modifier = Modifier.fillMaxWidth(),

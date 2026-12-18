@@ -441,3 +441,14 @@
 - **弹出菜单实时低采样（仅在菜单打开时）**：新 `rememberWyuPopupRasterBackdrop(source, enabled, renderScale)`（在 `WyuPopupCapture.kt`）复制库 `rememberRasterizedBackdrop` 的 OnPreDraw+CrossWindowBackdrop 逻辑，但 renderScale 由调用方定。`WyuPageScaffold` 按本页 `LocalGlassAppearance.current.glassDiffusion`：着色档 `0.125f`（1/8边长，像素量为原1/4），通透档二级0.5/默认仍 `0.25f`。两个 backdrop 各自仍共用 `popupCaptureActive` 的按需租约；缩放改变时重建 CrossWindowBackdrop（共享GraphicsLayer重录）。这替代了库固定0.25的 rememberRasterizedBackdrop 调用，移除其 import。
 - 未降低的：原生 Glasmio 0.1.7 的 GlassSurface/GlasmioNavigationBar 内部采样率没有公开参数，首页常态实时玻璃、顶栏钮、悬浮分段/底栏原生管线仍按库规则；本轮降低的是 app 自有的静态预模糊位图和弹出菜单实时快照两个可调采样点。
 - 验证：只跑 assembleRelease / zipalign -P16 / install -r / am start / pid/crash。`wyu-freeze-lowres-20261218-1503.apk` 7,038,599字节 sha256 `8d6dbac6e828c4d86ad939222a58323097bd2149b81dc075d2be55db3117c571`；lastUpdateTime15:03:45 pid25462 crash buffer空。用户自验，未截图。
+
+
+## 36. 首页普通转场冻结改为整页静态位图：保持原玻璃观感（15:11，产物 `wyu-freeze-static-20261218-1511.apk`）
+
+- **修正上一轮**：用户指出“停止动态玻璃，但是要保持玻璃观感，使原来的玻璃静止”。上一轮 `homeGlassFrozen` 时把 `LocalGlassAppearance.reduceTransparency=true`、首页卡切静态模糊、top mask 断开，观感变成纯色/回退玻璃，不符合。本轮完全撤掉这些观感降级路径：删除 `LocalWyuHomeGlassFrozen` 及 provider；`WyuRoutePage` 不再修改 `reduceTransparency`；`WyuPageScaffold` 恢复仅二级页生成/下发 fallback，`WyuTopBarMask active=topMaskActive` 不再因 home 冻结关闭；`WyuGlassFallback.rememberWyuBlurCardBackdrop` 移除刚加未用的 `forceFallback` 参数，只受性能模式门控；首页常态与转场时 appearance/卡片/所有玻璃参数都是原样。保留上一轮着色档低采样优化（1/16 静态预模糊、1/8 菜单快照）。
+- **新实现 `MainActivity.WyuFrozenHomeHost(active, modifier, content)`**：普通导航 transition 检测仍用 `homeGlassFrozen = isHome && lifecycle != RESUMED && !WyuMorphPageState.morphActive`（普通 push/pop/predictive back；卡片 morph 排除）。
+  - 外层 `Box(fillMaxSize().drawWithContent { ... })` 包含整个 HomeScreen（top bar、bottom GlasmioNavigationBar、首页实时玻璃卡片、top mask 全部在内）。
+  - `active=false`：直接 `drawContent()`，首页始终是原来的实时玻璃（包括性能模式开 Custom 仍 live，不再预热 static fallback）。
+  - `active` 首次 true：`rememberGraphicsLayer` 正常 `drawContent()` 录进整页 layer（这一帧就是冻结前一刻的原实时玻璃），`recorded=true` 后 `drawLayer(layer)` 重放；同时 `LaunchedEffect(active)` 等第一帧录完后 `layer.toImageBitmap()` → `snapshot: MutableState<ImageBitmap?>`，以后只 `drawImage(snapshot)`。子级 GlassSurface/NavigationBar 的 backdrop 采样、折射、mip/缓存更新完全不再绘制；画面就是原始玻璃的像素，不换材质、不改色、不退纯色。位图就绪前短暂重放同一 DisplayList（内容已是静态录制），最多重试12帧，失败则继续用 layer 重放仍能保持视觉。
+  - `active=false` 时 effect 清空 snapshot、recorded；转场落定回实时绘制。`rememberGraphicsLayer`/`ImageBitmap` 随 composition 释放，取消转场自动清理。新增 import `androidx.compose.ui.graphics.ImageBitmap`、`androidx.compose.ui.graphics.layer.drawLayer`（活动已有 rememberGraphicsLayer/drawWithContent/toImageBitmap）。
+- **验证/安装**：仅 assembleRelease / zipalign -P16 / install -r / am start / pid/crash；用户自验，没有自行截图/滑动。`wyu-freeze-static-20261218-1511.apk` 7,038,599字节 sha256 `edb9ba470f9c0a85d62bb6cd90cf79ffded95712793fa680591042c7b3d6ad38`；lastUpdateTime15:11:25，pid32319，crash buffer空。上一版 `wyu-freeze-lowres-20261218-1503.apk` 的首页纯色冻结已作废，着色低采样仍在。

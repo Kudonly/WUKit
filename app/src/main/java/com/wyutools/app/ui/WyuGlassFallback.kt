@@ -60,7 +60,7 @@ internal class WyuBlurCardBackdrop(
     val scaleY: Float,
 )
 
-/** 二级页面与首页“普通转场冻结”帧提供的静态预模糊壁纸；首页常态仍用实时玻璃卡。 */
+/** 二级页面（route != home）的静态预模糊壁纸；首页始终走原实时玻璃。 */
 internal val LocalWyuBlurCardBackdrop = staticCompositionLocalOf<WyuBlurCardBackdrop?> { null }
 
 private const val BlurDownsampleDefault = 8
@@ -136,11 +136,9 @@ internal fun rememberWyuBlurCardBackdrop(
     source: ImageBitmap?,
     dark: Boolean,
     dim: Float,
-    forceFallback: Boolean = false,
 ): WyuBlurCardBackdrop? {
     val performanceMode by WyuAppearance.performanceMode.collectAsState()
-    // 普通转场冻结首页时不看性能模式开关：冻结本身要求停止动态渲染。
-    if (!enabled || (!performanceMode && !forceFallback) || source == null) return null
+    if (!enabled || !performanceMode || source == null) return null
     val view = LocalView.current
     val width = view.width
     val height = view.height

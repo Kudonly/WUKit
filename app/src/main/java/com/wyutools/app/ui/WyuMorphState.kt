@@ -27,8 +27,6 @@ data class SharedHomeLayers(
 /** Route of the page currently composed inside the navigation host. */
 internal val LocalWyuMorphRoute = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
-/** 首页在普通左滑/侧滑转场期间为 true：暂停动态玻璃渲染，转场落定后恢复。 */
-internal val LocalWyuHomeGlassFrozen = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 internal object WyuMorphPageState {
     /** False while the open morph runs; tool data refreshes wait until it lands. */
