@@ -160,7 +160,7 @@ fun LxtScreen(
         }
     }
 
-    MiuixConfirmDialog(
+    WyuConfirmDialog(
         show = showLogoutDialog,
         title = "退出登录",
         message = "退出后需要重新登录，确定吗？",
@@ -176,7 +176,7 @@ fun LxtScreen(
     val valveTarget = ui.valveDevice?.let { device ->
         (device.buildingName + device.roomName).ifBlank { device.machineId }
     }.orEmpty()
-    MiuixConfirmDialog(
+    WyuConfirmDialog(
         show = showValveDialog,
         title = "开启热水阀",
         message = "将为「$valveTarget」开启热水阀，开阀后开始计费，请在洗澡机上结束用水。",
@@ -188,7 +188,7 @@ fun LxtScreen(
         },
     )
 
-    MiuixConfirmDialog(
+    WyuConfirmDialog(
         show = ui.valveResumePrompt && ui.token != null && ui.valveDevice != null,
         title = "继续开启热水阀",
         message = "登录已恢复。是否为「$valveTarget」开启热水阀？开阀后开始计费，请在洗澡机上结束用水。",

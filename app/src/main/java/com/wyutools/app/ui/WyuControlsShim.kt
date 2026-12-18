@@ -135,6 +135,8 @@ fun Switch(
         onCheckedChange = onCheckedChange,
         modifier = modifier,
         enabled = enabled,
+        // The library defaults to system green; follow the active Monet palette instead.
+        onTintColor = WyuColorScheme.current.primary,
     )
 }
 

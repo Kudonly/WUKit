@@ -246,3 +246,9 @@
 - **结果**：`assets/glasmio/sfcompose` 从 71.2 MiB → 1.0 MiB；APK 从 89.6 MB → **6.5 MB**。字体资源清零。
 - **验证**：`assembleRelease` 通过；`zipalign -c -P 16 -v 4` 三个 arm64 `.so` 全 OK；重开 APK 检查 catalog 136 项、index 141 项，关键符号（含 `clock.arrow.circlepath` 别名、`progress.indicator`、`magnifyingglass`）均可解析。
 - **注意**：裁剪名单是静态的。后续若新增 `WyuGlyph` / `SfIcon` / `SfSymbol` 字面量，必须同步把名字加进 `tools/trim_glasmio_assets.py` 的 `APP_NAMES`，否则图标会缺。设备 adb 仍离线，未做真机回归。
+
+## 14. 进度快照（2026-12-18 09:31，产物 `wyu-monet-20261218-0931.apk`）
+
+- **开关接通莫奈主色**：`WyuControlsShim.Switch` 调 `GlasmioSwitch` 时显式传 `onTintColor = WyuColorScheme.current.primary`。Glasmio 0.1.7 的默认开启轨道是固定系统绿，现在跟随当前壁纸/取色方案生成的莫奈 `primary`；演示模式、课表设置、校园网日志三个开关同时生效。
+- **清掉 Miuix 兼容层命名**：`ui/MiuixCompat.kt` 重命名为 `ui/WyuDialogs.kt`，`MiuixConfirmDialog` 重命名为 `WyuConfirmDialog`，6 处调用（Me 1、Lxt 3、Gym 2）同步更新；实现仍是 `WyuOverlayDialog + GlasmioAlertDialog`，视觉无变化。
+- **构建校验**：`compileReleaseKotlin` / `assembleRelease` 通过；APK 6.5 MB；`zipalign -c -P 16 -v 4` 三个 arm64 `.so` 全 OK。设备 adb 仍离线，未真机验证开关颜色随壁纸/取色方案变化。

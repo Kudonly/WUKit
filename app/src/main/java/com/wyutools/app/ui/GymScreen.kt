@@ -352,7 +352,7 @@ private fun GymContent(
     }
 
     cancelTarget?.let { record ->
-        MiuixConfirmDialog(
+        WyuConfirmDialog(
             show = true,
             title = "取消预约",
             message = "确定取消「${record.venueName}」${record.dateRaw} ${record.slot} 吗？取消后名额会释放。",
@@ -371,7 +371,7 @@ private fun GymContent(
         )
     }
 
-    MiuixConfirmDialog(
+    WyuConfirmDialog(
         show = showLogout,
         title = "退出登录",
         message = "将退出校园统一身份认证并清除本机登录会话（“我”页也会退出），已提交的预约不受影响。",

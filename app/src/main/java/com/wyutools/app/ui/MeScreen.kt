@@ -82,7 +82,7 @@ fun MeContent(
         }
     }
 
-    MiuixConfirmDialog(
+    WyuConfirmDialog(
         show = showLogout,
         title = "退出登录",
         message = "退出后将清除本机保存的登录会话，已记住的密码会保留。",

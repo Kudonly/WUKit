@@ -250,7 +250,7 @@ fun WyuDialogOption(
 }
 
 @Composable
-fun MiuixConfirmDialog(
+fun WyuConfirmDialog(
     show: Boolean,
     title: String,
     message: String,
