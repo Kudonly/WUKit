@@ -119,8 +119,10 @@ import com.wyutools.app.ui.ScheduleScreen
 import com.wyutools.app.ui.SettingsScreen
 import com.wyutools.app.ui.TodayScreen
 import com.wyutools.app.ui.WyuLaunchSplash
+import com.wyutools.app.ui.WyuCardTheme
 import com.wyutools.app.ui.WyuMotion
 import com.wyutools.app.ui.WyuNavEnterMillis
+import io.github.neoruaa.glasmio.core.DefaultGlassDiffusion
 import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.core.swipeBackExcluded
@@ -1581,14 +1583,15 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
     // （课表翻周、横向 chips、体育馆 tab）不该顺带触发返回。二级子页
     // （登录、绑定、体测详情）不在集合里，右滑返回保留。
     val route = LocalWyuMorphRoute.current
-    // 通透度两档按路由生效：通透档 home 强制通透、其余页面用默认；着色档全页一致。
+    // 主题驱动整页玻璃：通透 = 以前液态玻璃的通透档（home diffusion0、其它页面库默认.5）；
+    // 着色与默认主题下，卡片以外的玻璃统一着色 diffusion1（默认主题只额外改卡片外观）。
     // 每个 NavEntry 各自覆盖 LocalGlassAppearance，推拉转场里两页不会互相串色。
-    val selectedDiffusion by WyuAppearance.glassDiffusion.collectAsState()
+    val cardTheme by WyuAppearance.cardTheme.collectAsState()
     val isHome = route == "home"
-    val pageGlassDiffusion = WyuAppearance.effectiveGlassDiffusion(
-        selectedDiffusion,
-        isHome = isHome,
-    )
+    val pageGlassDiffusion = when (cardTheme) {
+        WyuCardTheme.Clear -> if (isHome) 0f else DefaultGlassDiffusion
+        WyuCardTheme.Default, WyuCardTheme.SoftGlass -> 1f
+    }
     // GlasmioNavDisplay 在普通推/拉/预测返回期间把离场/入场 scene 的 lifecycle 设为 STARTED，
     // 落定才是 RESUMED；特殊卡片 morph 已被 morphActive 排除，且首页保持 live。普通左滑
     // 转场期间不改变 appearance/不通明化：WyuFrozenHomeHost 把首页当前实时玻璃原样录成静态

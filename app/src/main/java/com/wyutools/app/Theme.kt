@@ -58,7 +58,6 @@ fun WyuTheme(
     val hasCustomWallpaper by WyuAppearance.hasCustomWallpaper.collectAsState()
     val monetSeed by WyuAppearance.monetSeed.collectAsState()
     val paletteScheme by WyuAppearance.paletteScheme.collectAsState()
-    val glassDiffusion by WyuAppearance.glassDiffusion.collectAsState()
     val systemDensity = LocalDensity.current
     val density = if (textScale <= 0f) {
         systemDensity
@@ -103,7 +102,7 @@ fun WyuTheme(
                 isDark = darkTheme,
                 colorScheme = glasmioColorScheme(darkTheme, scheme.primary),
                 colors = glassColors,
-                appearance = GlassAppearance(glassDiffusion = glassDiffusion),
+                appearance = GlassAppearance(glassDiffusion = 1f),
                 typography = glasmioTypography(FontFamily.Default),
             ) {
                 GlasmioBackdropHost(

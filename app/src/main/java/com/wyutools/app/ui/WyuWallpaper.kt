@@ -317,7 +317,6 @@ object WyuAppearance {
     private const val KeyCustomBrightnessLight = "custom_brightness_light"
     private const val KeyCustomBrightnessDark = "custom_brightness_dark"
     private const val BrightnessDarkDefault = 0.6f
-    private const val KeyGlassDiffusion = "glass_diffusion"
     private const val KeyHdrEffects = "hdr_effects"
     private const val KeyCardTheme = "card_theme"
     private const val KeyMonetSeed = "monet_seed"
@@ -346,34 +345,6 @@ object WyuAppearance {
     // Dark mode no longer forces a dim, so its slider starts at 80%.
     private val _customBrightnessDark = MutableStateFlow(BrightnessDarkDefault)
     val customBrightnessDark: StateFlow<Float> = _customBrightnessDark.asStateFlow()
-
-    private val _glassDiffusion = MutableStateFlow(GlassDiffusionTinted)
-    val glassDiffusion: StateFlow<Float> = _glassDiffusion.asStateFlow()
-
-    /** 通透度现在只有两档：通透=0，着色=1。0.5 只作为“通透”档下二级页的内部默认值。 */
-    const val GlassDiffusionClear = 0f
-    const val GlassDiffusionTinted = 1f
-
-    private fun snapGlassDiffusion(value: Float): Float =
-        if (normalizeGlassDiffusion(value) < DefaultGlassDiffusion) {
-            GlassDiffusionClear
-        } else {
-            GlassDiffusionTinted
-        }
-
-    fun isGlassTinted(value: Float): Boolean =
-        normalizeGlassDiffusion(value) >= DefaultGlassDiffusion
-
-    /**
-     * 某一路由实际使用的玻璃通透度。
-     * - 着色档：所有页面统一 1（着色）；
-     * - 通透档：home 强制 0（通透），其余二级页统一 0.5（库的默认通透度）。
-     */
-    fun effectiveGlassDiffusion(selected: Float, isHome: Boolean): Float = when {
-        isGlassTinted(selected) -> GlassDiffusionTinted
-        isHome -> GlassDiffusionClear
-        else -> DefaultGlassDiffusion
-    }
 
     private val _hdrEffects = MutableStateFlow(false)
     val hdrEffects: StateFlow<Boolean> = _hdrEffects.asStateFlow()
@@ -410,10 +381,6 @@ object WyuAppearance {
         _customBrightnessDark.value = loaded
             .getFloat(KeyCustomBrightnessDark, BrightnessDarkDefault)
             .coerceIn(0.5f, 1f)
-        // 旧版连续值/“默认”0.5 迁成两档：低于默认的归通透，其余归着色。
-        _glassDiffusion.value = snapGlassDiffusion(
-            loaded.getFloat(KeyGlassDiffusion, DefaultGlassDiffusion),
-        )
         _hdrEffects.value = loaded.getBoolean(KeyHdrEffects, false)
         // main used the name Liquid; the option is now called Clear/通透玻璃.
         _cardTheme.value = when (loaded.getString(KeyCardTheme, null)) {
@@ -482,14 +449,6 @@ object WyuAppearance {
         prefs?.edit()
             ?.putFloat(if (dark) KeyCustomBrightnessDark else KeyCustomBrightnessLight, clamped)
             ?.apply()
-    }
-
-    fun setGlassDiffusion(context: Context, value: Float) {
-        ensureLoaded(context)
-        val snapped = snapGlassDiffusion(normalizeGlassDiffusion(value))
-        if (_glassDiffusion.value == snapped) return
-        _glassDiffusion.value = snapped
-        prefs?.edit()?.putFloat(KeyGlassDiffusion, snapped)?.apply()
     }
 
     /** HDR 输出开关；同步落盘，重建 Activity 后 onCreate 才能立刻读到正确值。 */

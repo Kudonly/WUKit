@@ -70,9 +70,6 @@ import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported
 import kotlin.math.roundToInt
 
-private fun glassDiffusionLabel(value: Float): String =
-    if (WyuAppearance.isGlassTinted(value)) "着色" else "通透"
-
 @Composable
 fun SettingsScreen(
     authVm: AuthViewModel,
@@ -95,7 +92,6 @@ fun SettingsScreen(
     val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
     val paletteScheme by WyuAppearance.paletteScheme.collectAsState()
     val monetSeed by WyuAppearance.monetSeed.collectAsState()
-    val glassDiffusion by WyuAppearance.glassDiffusion.collectAsState()
     val hdrEffects by WyuAppearance.hdrEffects.collectAsState()
     val cardTheme by WyuAppearance.cardTheme.collectAsState()
     val shaderEffectsSupported = remember { isRuntimeShaderSupported() }
@@ -285,7 +281,7 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            text = "${cardTheme.summary}；仅作用于卡片，其它控件保持原有玻璃",
+                            text = cardTheme.summary,
                             style = WyuType.footnote1,
                             color = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
@@ -296,58 +292,6 @@ fun SettingsScreen(
                         options = WyuCardTheme.entries,
                         optionLabel = { it.label },
                         onSelect = { WyuAppearance.setCardTheme(context, it) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            // Glasmio 的玻璃通透度（Clear ↔ Tinted），与 demo 的 Liquid Glass 调节一致。
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "通透度",
-                            style = WyuType.headline2,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = glassDiffusionLabel(glassDiffusion),
-                            style = WyuType.footnote1,
-                            color = WyuColorScheme.current.onSurfaceVariantSummary,
-                        )
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = "两档调节：通透更清透，着色更接近磨砂玻璃",
-                        style = WyuType.footnote1,
-                        color = WyuColorScheme.current.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    WyuFloatingTabs(
-                        options = listOf("通透", "着色"),
-                        selectedIndex = if (WyuAppearance.isGlassTinted(glassDiffusion)) 1 else 0,
-                        onSelect = { index ->
-                            WyuAppearance.setGlassDiffusion(
-                                context,
-                                if (index == 0) WyuAppearance.GlassDiffusionClear
-                                else WyuAppearance.GlassDiffusionTinted,
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = if (WyuAppearance.isGlassTinted(glassDiffusion)) {
-                            "当前：全部页面使用着色玻璃"
-                        } else {
-                            "当前：首页强制通透，其余二级页面统一使用默认通透度"
-                        },
-                        style = WyuType.footnote1,
-                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }

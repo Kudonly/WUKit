@@ -552,3 +552,17 @@
 
 ### 验证
 - WSL `:app:assembleRelease` 成功（依赖本机 patched glass mavenLocal仍在）；zipalign -P16 OK；install -r成功；冷启后 pid12997存活 crash空。`wyu-cardtheme-20261218-1550.apk` 7,038,831B sha256 `74e753fa896839c463fd4afbcdabd9b81a368be98932f8d272f723c000e0232a`，lastUpdateTime15:50:31。只构建/安装/启动，用户自验主题切换/视觉；没有自行操作设置。
+
+
+## 44. 去除通透度设置卡；玻璃档位完全由主题（默认/通透/着色）决定（15:55，产物 `wyu-theme-final-20261218-1555.apk`）
+
+用户追加：“通透度设置卡片去除”。第43节已让Clear/SoftGlass主题覆盖整页玻璃，旧两档偏好成了重复状态；本轮删UI并清掉隐藏状态。
+
+- SettingsScreen 删除「通透度」整张 Card（标题/标签/两档 WyuFloatingTabs/状态说明），同时删除其上/下一个重复 Spacer 只保留主题与HDR之间一个12dp间距；删 `glassDiffusionLabel` helper和 `glassDiffusion` collect。
+- `WyuAppearance` 删除 `KeyGlassDiffusion="glass_diffusion"`、`_glassDiffusion/glassDiffusion` StateFlow、GlassDiffusionClear/Tinted、snap/isGlassTinted/effectiveGlassDiffusion、ensureLoaded读取与setGlassDiffusion整个setter。旧存prefs忽略。其它设置（主题/深浅/HDR/取色/字号等）不动。
+- `Theme.kt` 移除全局glassDiffusion collect，GlasmioTheme根默认 appearance glassDiffusion=1f（tinted）；路由内部由WyuRoutePage提供最终值。
+- `MainActivity.WyuRoutePage` 最终直接由 cardTheme 决定全页：
+  - `WyuCardTheme.Clear`（通透）：home→0f，其它二级→`DefaultGlassDiffusion=0.5f`；整页卡片、按钮、顶栏、底栏等所有玻璃一起回到旧液态玻璃通透档（RegularMedium，非完全透明Clear材质）。这一路由逻辑接替已删的 effectiveGlassDiffusion 旧偏好算法。
+  - `WyuCardTheme.Default`（默认）和 `WyuCardTheme.SoftGlass`（着色）：页面/控件 diffusion=1f（着色）。Default仅卡片额外走main静态高斯磨砂（custom wallpaper fallback），其它玻璃着色；着色主题下卡片和整页其它玻璃都着色。
+- `WyuGlass.Card` 无局部appearance覆写，material始终RegularMedium；Default自定义壁纸仍沿用LocalWyuBlurCardBackdrop；Clear/SoftGlass预设壁纸也实时（themedLiveGlass）。原生大卡采样×0.5仍生效。WyuCardTheme KDoc改为最终语义。至此旧「通透度」用户界面/偏好完全移除，不再有隐藏冲突。
+- 验证：assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime15:55:58 pid19187 crash空；`wyu-theme-final-20261218-1555.apk` 7,038,831B sha256 `8eb0bab71a18688d021b14d6941c35e37ab587686ad1f72a960f88b22c4d022b`。只构建安装启动，用户自验。
