@@ -1350,6 +1350,16 @@ fun WyuNavigatorBar(
     // Glasmio shrinks the bar into a compact capsule when compactProgress = 1;
     // the floating tab bar always rests in its expanded form.
     val compactProgress = remember { mutableFloatStateOf(0f) }
+    // 默认卡片主题下其它控件走着色玻璃，底栏单独回到旧液态玻璃的通透档(diffusion0)。
+    val cardTheme by WyuAppearance.cardTheme.collectAsState()
+    val baseAppearance = LocalGlassAppearance.current
+    val barAppearance = remember(baseAppearance, cardTheme) {
+        if (cardTheme == WyuCardTheme.Default) {
+            baseAppearance.copy(glassDiffusion = 0f)
+        } else {
+            baseAppearance
+        }
+    }
     val items = remember(selectedIndex) {
         listOf(
             GlasmioTabItem(
@@ -1365,16 +1375,18 @@ fun WyuNavigatorBar(
         modifier = modifier.fillMaxWidth().padding(bottom = bottomMargin),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        GlasmioNavigationBar(
-            items = items,
-            selectedKey = selectedIndex,
-            onSelected = onSelect,
-            onReselect = onSelect,
-            onExpand = {},
-            compactProgress = compactProgress,
-            compactSize = 48.dp,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            backdrop = LocalGlassBackdrop.current,
-        )
+        CompositionLocalProvider(LocalGlassAppearance provides barAppearance) {
+            GlasmioNavigationBar(
+                items = items,
+                selectedKey = selectedIndex,
+                onSelected = onSelect,
+                onReselect = onSelect,
+                onExpand = {},
+                compactProgress = compactProgress,
+                compactSize = 48.dp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                backdrop = LocalGlassBackdrop.current,
+            )
+        }
     }
 }

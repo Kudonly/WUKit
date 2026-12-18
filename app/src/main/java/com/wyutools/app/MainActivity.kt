@@ -55,6 +55,7 @@ import com.wyutools.app.ui.PageMask
 import com.wyutools.app.ui.SharedCardSnapshot
 import com.wyutools.app.ui.SharedHomeLayers
 import com.wyutools.app.ui.WyuMorphPageState
+import com.wyutools.app.ui.WyuWallpaper
 import com.wyutools.app.ui.WyuMorphStyle
 import com.wyutools.app.ui.WyuTool
 import com.wyutools.app.ui.WyuAppearance
@@ -947,21 +948,33 @@ fun WyuApp(
                 modifier = Modifier.fillMaxSize(),
                 onBack = { handleBack() },
                 transitionSpec = {
-                    if (cardMorph != null || openPending.value) {
+                    val from = initialState.entries.last().contentKey as? String
+                    val to = targetState.entries.last().contentKey as? String
+                    val touchesToolHome = (from != null && from in wyuToolHomeRoutes) ||
+                        (to != null && to in wyuToolHomeRoutes)
+                    if (cardMorph != null || openPending.value || touchesToolHome) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
                         iosTransitionSpec<String>(layoutDirection, densityValue).invoke(this)
                     }
                 },
                 popTransitionSpec = {
-                    if (returnRunning.value) {
+                    val from = initialState.entries.last().contentKey as? String
+                    val to = targetState.entries.last().contentKey as? String
+                    val touchesToolHome = (from != null && from in wyuToolHomeRoutes) ||
+                        (to != null && to in wyuToolHomeRoutes)
+                    if (returnRunning.value || touchesToolHome) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
                         iosPopTransitionSpec<String>(layoutDirection, densityValue).invoke(this)
                     }
                 },
                 predictivePopTransitionSpec = { progress ->
-                    if (returnRunning.value) {
+                    val from = initialState.entries.last().contentKey as? String
+                    val to = targetState.entries.last().contentKey as? String
+                    val touchesToolHome = (from != null && from in wyuToolHomeRoutes) ||
+                        (to != null && to in wyuToolHomeRoutes)
+                    if (returnRunning.value || touchesToolHome) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
                         iosPredictivePopTransitionSpec<String>(layoutDirection, densityValue)(
@@ -1565,12 +1578,14 @@ private fun LxtBindDestination(
     }
 }
 
+/** 所有工具一级首页：进入/退出/预测返回都不做横向转场，也不响应右滑退出。 */
+private val wyuToolHomeRoutes: Set<String> =
+    WyuTool.entries.map { it.route }.toSet()
+
 /**
- * 走 morph 转场打开的一级页面（全部工具首页 + 设置 + 常用卡片）。这些页
- * 不响应 GlasmioNavDisplay 的边缘右滑返回，只从各自返回按钮关闭。
+ * 只有工具首页屏蔽边缘右滑。设置和常用卡片页面保留普通横向转场，并恢复右滑退出手势。
  */
-private val wyuSwipeBackBlockedRoutes: Set<String> =
-    WyuTool.entries.map { it.route }.toSet() + ROUTE_COMMON + ROUTE_SETTINGS
+private val wyuSwipeBackBlockedRoutes: Set<String> = wyuToolHomeRoutes
 
 /**
  * Destination wrapper kept as the single place pages are composed into the
@@ -1579,18 +1594,21 @@ private val wyuSwipeBackBlockedRoutes: Set<String> =
  */
 @Composable
 private fun WyuRoutePage(content: @Composable () -> Unit) {
-    // 工具一级页屏蔽 GlasmioNavDisplay 的边缘右滑返回：页内横向手势
-    // （课表翻周、横向 chips、体育馆 tab）不该顺带触发返回。二级子页
-    // （登录、绑定、体测详情）不在集合里，右滑返回保留。
+    // 只有工具一级首页屏蔽 GlasmioNavDisplay 的边缘右滑返回：页内横向手势
+    // （课表翻周、横向 chips、体育馆 tab）不该顺带触发返回。设置、常用卡片
+    // 以及二级子页不在集合里，右滑退出保留。
     val route = LocalWyuMorphRoute.current
-    // 主题驱动整页玻璃：通透 = 以前液态玻璃的通透档（home diffusion0、其它页面库默认.5）；
-    // 着色与默认主题下，卡片以外的玻璃统一着色 diffusion1（默认主题只额外改卡片外观）。
+    // 默认壁纸不提供主题选择：固定默认主题（纯色卡），且整页所有玻璃统一回通透档
+    // （home0、其它路由库默认.5）。自定义照片仍由主题决定其它玻璃档位。
     // 每个 NavEntry 各自覆盖 LocalGlassAppearance，推拉转场里两页不会互相串色。
-    val cardTheme by WyuAppearance.cardTheme.collectAsState()
+    val storedCardTheme by WyuAppearance.cardTheme.collectAsState()
+    val wallpaper by WyuAppearance.wallpaper.collectAsState()
+    val cardTheme = if (wallpaper == WyuWallpaper.Default) WyuCardTheme.Default else storedCardTheme
     val isHome = route == "home"
-    val pageGlassDiffusion = when (cardTheme) {
-        WyuCardTheme.Clear -> if (isHome) 0f else DefaultGlassDiffusion
-        WyuCardTheme.Default, WyuCardTheme.SoftGlass -> 1f
+    val pageGlassDiffusion = when {
+        wallpaper == WyuWallpaper.Default -> if (isHome) 0f else DefaultGlassDiffusion
+        cardTheme == WyuCardTheme.Clear -> if (isHome) 0f else DefaultGlassDiffusion
+        else -> 1f
     }
     // GlasmioNavDisplay 在普通推/拉/预测返回期间把离场/入场 scene 的 lifecycle 设为 STARTED，
     // 落定才是 RESUMED；特殊卡片 morph 已被 morphActive 排除，且首页保持 live。普通左滑

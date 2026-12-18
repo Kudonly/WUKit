@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -342,6 +343,46 @@ internal fun WyuBlurGlassCard(
             LocalGlassContentColor provides contentColor,
             // 卡内按钮等控件也统一走纯色，不再在回退卡上开实时玻璃。
             LocalWyuSolidButtons provides true,
+        ) {
+            Column(modifier = Modifier.padding(insideMargin), content = content)
+        }
+    }
+}
+
+
+/**
+ * 默认壁纸 + 默认主题的卡片：参考 demo 的 GlasmioCard，只画不透明 elevatedBackground
+ * 纯色（浅色白 / 深色 #1C1C1E）和圆角。没有 GlassSurface、背景采样、柔光或描边。
+ */
+@Composable
+internal fun WyuSolidDefaultCard(
+    modifier: Modifier,
+    shape: Shape,
+    color: Color,
+    contentColor: Color,
+    insideMargin: PaddingValues,
+    onClick: (() -> Unit)?,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val tapModifier = if (onClick != null) {
+        Modifier.clickable(
+            interactionSource = null,
+            indication = null,
+            onClick = onClick,
+        )
+    } else {
+        Modifier
+    }
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(color)
+            .then(tapModifier),
+        contentAlignment = Alignment.TopStart,
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides contentColor,
+            LocalGlassContentColor provides contentColor,
         ) {
             Column(modifier = Modifier.padding(insideMargin), content = content)
         }

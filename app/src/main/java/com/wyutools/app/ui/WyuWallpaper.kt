@@ -39,48 +39,22 @@ import java.io.FileOutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+/** 默认壁纸使用 Glasmio demo 的 grouped background；想用照片的人仍可选相册自定义。 */
+internal fun wyuDefaultWallpaperColor(dark: Boolean): Color =
+    if (dark) Color.Black else Color(0xFFF2F2F6)
+
+/** demo 的普通 GlasmioCard 底色（elevatedBackground），不透明、不采样玻璃。 */
+internal fun wyuDefaultSolidCardColor(dark: Boolean): Color =
+    if (dark) Color(0xFF1C1C1E) else Color.White
+
 enum class WyuWallpaper(val label: String) {
-    // 晨雾 is the stock look: the app ships with it, so there is no "no
-    // wallpaper" entry any more — every non-custom choice is a gradient.
-    Mist("晨雾"),
-    Jade("青岚"),
-    Dusk("晚霞"),
-    Aurora("极光"),
+    Default("默认"),
     Custom("自定义");
 
-    fun backgroundStops(dark: Boolean, surface: Color): List<Pair<Float, Color>>? {
-        val stops = when (this) {
-            Custom -> return null
-            Mist -> if (dark) {
-                listOf(Color(0xFF24324A), Color(0xFF1D2737), Color(0xFF181E2A))
-            } else {
-                listOf(Color(0xFFC9DDF4), Color(0xFFE2EDF9), Color(0xFFF4F7FC))
-            }
-
-            Jade -> if (dark) {
-                listOf(Color(0xFF1E352C), Color(0xFF192822), Color(0xFF16201C))
-            } else {
-                listOf(Color(0xFFCBE8DB), Color(0xFFE0F1E9), Color(0xFFF0F7F3))
-            }
-
-            Dusk -> if (dark) {
-                listOf(Color(0xFF3B2732), Color(0xFF2B2029), Color(0xFF221C22))
-            } else {
-                listOf(Color(0xFFF6D2C2), Color(0xFFF7E4DA), Color(0xFFFBF1F3))
-            }
-
-            Aurora -> if (dark) {
-                listOf(Color(0xFF2F2650), Color(0xFF23203A), Color(0xFF1C1A2C))
-            } else {
-                listOf(Color(0xFFDCD2F6), Color(0xFFE4E8FA), Color(0xFFF2EEFB))
-            }
-        }
-        return listOf(
-            0f to stops[0],
-            0.38f to stops[1],
-            0.72f to stops[2],
-            1f to surface,
-        )
+    fun backgroundStops(dark: Boolean, surface: Color): List<Pair<Float, Color>>? = when (this) {
+        Custom -> null
+        // 纯色背景：上下两个相同 stop，兼容仍按 gradient stops 取代表色的旧工具函数。
+        Default -> wyuDefaultWallpaperColor(dark).let { listOf(0f to it, 1f to it) }
     }
 
     fun background(dark: Boolean, surface: Color): Brush? {
@@ -89,32 +63,22 @@ enum class WyuWallpaper(val label: String) {
     }
 
     /**
-     * 预设壁纸下卡片不再逐帧采样壁纸，纯色和 Monet 取色都改用这个「玻璃态代表色」。
-     * 颜色固定，不随通透度档位变化——调用方不需要订阅 [LocalGlassAppearance]，
-     * 通透度滑动时不会触发全页面重算。自定义照片没有固定色标，仍由
-     * [WyuAppearance.monetSeed] 决定。
+     * 默认壁纸下只给仍走纯色路径的控件取色，沿用原晨雾主题的淡玻璃代表色以保持
+     * 主色/按钮/文字层级稳定；默认主题的卡片本身会直接使用 demo 纯色，不经过这里。
      */
-    fun glassStateColor(dark: Boolean, tint: Color? = null): Color? {
-        val stops = backgroundStops(dark, Color.Black) ?: return null
-        // 浅色壁纸的辨识色在渐变首段（最饱和）；深色沿用中段更贴合实时玻璃观感。
-        val source = (if (dark) stops.getOrNull(1)?.second else stops.firstOrNull()?.second)
-            ?: return null
-        return if (dark) {
-            source.wyuGlassFaceColor(dark, DefaultGlassDiffusion, tint)
-        } else {
-            source.wyuLightGlassFaceColor(tint)
+    fun glassStateColor(dark: Boolean, tint: Color? = null): Color? = when (this) {
+        Custom -> null
+        Default -> {
+            val source = if (dark) Color(0xFF1D2737) else Color(0xFFC9DDF4)
+            if (dark) source.wyuGlassFaceColor(dark, DefaultGlassDiffusion, tint)
+            else source.wyuLightGlassFaceColor(tint)
         }
     }
 
-    /**
-     * One representative colour for Monet key-colour extraction. 深色卡片本身走
-     * 玻璃态变换，主题色跟着卡片走；浅色玻璃经过提亮会冲淡壁纸色相，所以 Monet
-     * 直接从壁纸首段取原色，主题色才贴着壁纸本身。
-     */
-    fun seedColor(dark: Boolean): Color? = if (dark) {
-        glassStateColor(dark)
-    } else {
-        backgroundStops(false, Color.Black)?.firstOrNull()?.second
+    /** 默认壁纸继续沿用原默认主题的蓝色系 seed，不随 demo 的中性背景变灰。 */
+    fun seedColor(dark: Boolean): Color? = when (this) {
+        Custom -> null
+        Default -> if (dark) glassStateColor(dark = true) else Color(0xFFC9DDF4)
     }
 }
 
@@ -324,7 +288,7 @@ object WyuAppearance {
     private const val CustomFileName = "custom_wallpaper.jpg"
     private const val MaxWallpaperSide = 2560
 
-    private val _wallpaper = MutableStateFlow(WyuWallpaper.Mist)
+    private val _wallpaper = MutableStateFlow(WyuWallpaper.Default)
     val wallpaper: StateFlow<WyuWallpaper> = _wallpaper.asStateFlow()
 
     private val _themeMode = MutableStateFlow(WyuThemeMode.System)
@@ -392,12 +356,11 @@ object WyuAppearance {
         _paletteScheme.value = WyuPaletteScheme.fromStored(loaded.getString(KeyPaletteScheme, null))
         val saved = WyuWallpaper.entries
             .firstOrNull { it.name == loaded.getString(KeyWallpaper, null) }
-        // A stored custom choice that no longer has a file falls back to the
-        // stock 晨雾; the retired "Default" entry resolves to the same thing.
+        // 旧版的晨雾/青岚/晚霞/极光全部归入唯一的「默认」；无图的自定义也回默认。
         _wallpaper.value = when {
-            saved == WyuWallpaper.Custom && !_hasCustomWallpaper.value -> WyuWallpaper.Mist
+            saved == WyuWallpaper.Custom && !_hasCustomWallpaper.value -> WyuWallpaper.Default
             saved != null -> saved
-            else -> WyuWallpaper.Mist
+            else -> WyuWallpaper.Default
         }
         _themeMode.value = WyuThemeMode.entries
             .firstOrNull { it.name == loaded.getString(KeyThemeMode, null) }
@@ -496,8 +459,8 @@ object WyuAppearance {
             if (bitmap == null) {
                 _hasCustomWallpaper.value = false
                 if (_wallpaper.value == WyuWallpaper.Custom) {
-                    prefs?.edit()?.putString(KeyWallpaper, WyuWallpaper.Mist.name)?.apply()
-                    _wallpaper.value = WyuWallpaper.Mist
+                    prefs?.edit()?.putString(KeyWallpaper, WyuWallpaper.Default.name)?.apply()
+                    _wallpaper.value = WyuWallpaper.Default
                 }
                 return
             }
@@ -674,6 +637,6 @@ object WyuAppearance {
     }
 }
 
-val LocalWyuWallpaper = staticCompositionLocalOf { WyuWallpaper.Mist }
+val LocalWyuWallpaper = staticCompositionLocalOf { WyuWallpaper.Default }
 val LocalWyuCustomWallpaper = staticCompositionLocalOf<ImageBitmap?> { null }
 val LocalWyuDarkTheme = staticCompositionLocalOf { false }

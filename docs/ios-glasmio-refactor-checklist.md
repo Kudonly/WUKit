@@ -584,3 +584,26 @@
 - App：PhysicalDetailScreen、ElecScreen RechargeDialog、GymSheets 的 Venue/Record 两个sheet 都把外层 `LocalGlassAppearance provides original.copy(reduceTransparency=true)` 替换为 `LocalGlasmioSheetOpaqueBackground provides true`，恢复 import；topBar/content 原appearance provider保留，body仍 LocalWyuSolidButtons true；物理/电费/体育馆三个sheet统一恢复渐进模糊+玻璃按钮，外壳仍不透明纯色。
 - 用户追加“选择预约时间弹窗不要把sheet关掉”：GymContent `GymVenueSheet.onSelectSlots` 删除 `projectSheetVisible=false`，只设 slotPickerTarget=venue；SlotPickerDialog叠加在sheet上，取消/选择后均不先关闭场馆sheet；选择slot后BookingDialog也叠在原sheet上，原流程不变。
 - 最终验证：assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime16:13:12 pid2497 crash空。`wyu-gym-sheets2-20261218-1613.apk` 7,038,831B sha256 `6b894c1537f793655e106b2cdef0e446c1c3123435c3fa27196ecb6e9cb07b9e`。只构建安装启动，用户自验。
+
+
+## 47. 单一默认壁纸（demo配色/纯色卡）＋默认壁纸固定默认主题且全玻璃通透＋工具首页去横向转场（19:29，产物 `wyu-defaultwall-20261218-1927.apk`）
+
+用户连续要求：①“默认壁纸全部删掉，留一个默认，背景颜色参考demo的，默认壁纸默认主题下卡片为纯色卡片不要玻璃，参考demo的卡片；默认主题的底栏单独开通透档玻璃；完全去除每个工具首页的横向转场动画，防止一镜到底动画过程中意外触发横向转场动画（设置，常用卡片页面除外，并单独恢复这两个页面的右滑退出手势）”；②“默认壁纸取消主题设置，只使用默认主题，并且所有玻璃组件改成通透档”。
+
+### 默认壁纸归一
+- `WyuWallpaper` 删除 Mist/Jade/Dusk/Aurora，只剩 `Default("默认")` 与 `Custom("自定义")`（相册自定义仍保留）。旧prefs里的四个旧名字读取找不到→默认；自定义无图也回默认；默认flow/Local初值都改Default。
+- `wyuDefaultWallpaperColor(dark)`：**浅色 #F2F2F6，深色黑**，取自 Glasmio demo `LocalGlassColors.groupedBackground`；`backgroundStops` 返回相同颜色的平直梯度，页面背景由 WyuPageScaffold/Home 直接画纯色。`wyuDefaultSolidCardColor(dark)`：**浅色白，深色 #1C1C1E**，取自 demo `elevatedBackground`/GlasmioCard。
+- 为了不把旧主题主色/按钮配色一起冲掉，Default 壁纸的 `seedColor/glassStateColor` 继续用原晨雾那组蓝色源作为 palette/纯色按钮代表色（不影响新的背景/普通卡片纯色）；自定义仍用 monetSeed。设置里“莫奈取色方案”等未动。
+
+### 默认主题＋默认壁纸的纯色卡 / 主题设置条件
+- `WyuGlass.Card` 在 `cardTheme==Default && wallpaper==Default && liveBackdrop==null && onLongPress==null && !forceSolidGlass` 时走新 `WyuSolidDefaultCard`：普通 Box + clip(shape) + background(color) + clickable，不创建 GlassSurface、不采样、无柔光/描边。高亮色 `customTint` 仍优先，否则 demo 白/#1C1C1E；文字用原 contentColor。仅普通页面卡走纯色，`forceSolidGlass` 的 sheet 内卡片继续保持原先不透明纯色玻璃，避免深色 sheet 白/黑同色失去层级。
+- 默认壁纸下**取消主题设置**：SettingsScreen 的主题 Dropdown 卡仅当 `selected == WyuWallpaper.Custom` 才显示；默认壁纸隐藏且间距自动只留一个12dp。渲染层同时强制有效主题=Default（不修改用户已存偏好，切回自定义还能用原选择）：`WyuGlass.Card` 用 effectiveDefault忽略存储主题；`MainActivity.WyuRoutePage` 同样 wallpaper==Default 强制Default。
+- **默认壁纸下所有玻璃组件通透档**：MainActivity路由 `pageGlassDiffusion` 当 wallpaper Default → home 0、其它路由 DefaultGlassDiffusion .5（旧液态通透档，RegularMedium非完全Clear）；自定义壁纸仍按存储主题 Clear=`home0/二级.5`，其它=`1`。Theme.kt根 `GlasmioTheme appearance.glassDiffusion` 对默认壁纸=0，否则1，让路由外层也统一。默认壁纸下普通 Card 已纯色不走采样，其余按钮/顶栏/底栏/菜单/弹窗/控件全部随路由旧通透档。WyuNavigatorBar 上一轮“Default主题底栏单独0”的局部覆盖保留（自定义+Default时尤其有效；默认壁纸下本来route就是0）。
+
+### 工具首页横向转场/右滑
+- MainActivity新增 `wyuToolHomeRoutes = WyuTool.entries.map{it.route}.toSet()`（所有工具一级首页，不含 settings/common）。`wyuSwipeBackBlockedRoutes = wyuToolHomeRoutes`：从阻塞集合移除 ROUTE_COMMON、ROUTE_SETTINGS，恢复这两页 GlasmioNavDisplay 边缘右滑退出；其它工具首页仍禁用右滑以免和内部横向手势冲突。
+- GlasmioNavDisplay 三个transition lambda（transitionSpec推入、popTransitionSpec、predictivePopTransitionSpec）对 `initialState`/`targetState` 任一 route 在 `wyuToolHomeRoutes` 中时直接 `EnterTransition.None togetherWith ExitTransition.None`；原 cardMorph/openPending/returnRunning 条件仍保留。这样工具首页正常push/pop/预测返回都不走横向滑动；防止一镜到底期间状态切换意外进入iOS横向转场。设置/常用卡片不在集合，继续使用原iOS横向转场和predictive/边缘手势；其它二级子页也保留原滑动返回。
+- 试图注意：触发设置/常用右滑 -> handleBack 对 common 走 closeTool(return morph)，对 settings 走 navPop；交互式侧滑由库的手势负责，边缘排除已移除。只构建/安装/启动检查，实际转场与滑动由用户自验。
+
+### 验证
+- WSL `:app:assembleRelease`多次后最终成功；zipalign -P16 OK；首次安装因无线调试端口从34351变为43823挂在旧端口，终止旧等待并以当前端口安装成功。`lastUpdateTime=2026-12-18 19:29:24`，pid17429，crash buffer空。最终 `wyu-defaultwall-20261218-1927.apk` 7,038,831B sha256 `69d08e50e7fe7db770df0b8000fcabe060be7e6e47ad98f8eb2175fe9ad420d3`。本地mavenLocal补丁glass/ui依赖仍在；仅构建安装启动，用户自验。

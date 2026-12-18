@@ -258,7 +258,8 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            // main 的主题项回归；选择只决定卡片表面，其它控件继续由通透度/全局玻璃控制。
+            if (selected == WyuWallpaper.Custom) {
+            // 主题只对自定义照片壁纸开放；默认壁纸固定使用默认主题，不显示主题设置。
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -296,6 +297,7 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
+            }
             // HDR 效果与 demo 同一套策略：只在运行时着色器可用时允许开启；
             // 写入偏好后重建 Activity，让窗口在 onCreate 里切到 HDR 输出模式。
             Card(
