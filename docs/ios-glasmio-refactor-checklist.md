@@ -334,3 +334,11 @@
 - **背景录制复用**：`WyuPageScaffold` 背景层从 `.layerBackdrop(backgroundBackdrop)` 改为 `.layerBackdrop(backgroundBackdrop, reuseContent = true)`（与 bodyBackdrop 一致）。默认 `reuseContent=false` 每轮先 `drawContent()` 直绘一次壁纸、再 `recordLayer` 录一次；现在只录一份 display list 再 `drawLayer` 回放。该层只有 gradient/照片绘制、不含玻璃/子级读取；根 `GlasmioBackdropHost` 的采样层仍由库控制，未 fork 库、未移除页面背景层（页面推拉/morph 需要它随页面移动）。
 - **电费数值切换双 blur 收敛**：`ElecScreen.BlurredValue` 的新值只做 `alpha(progress)` 淡入，不再挂反向 `blur(8dp*(1-p))`；旧值保留原 `blur(8dp*p)` 淡出与 550ms hold / 420ms fade，过渡期最多一个 RenderEffect；静止时 `blur(0.dp)` 不建效果层。新值观感从「由模糊变清晰」变为「清晰淡入」，旧值曲线不变。
 - **验证**：WSL `:app:assembleRelease` 成功；zipalign `-c -P 16 -v 4` 三个 `.so` 全 OK；APK 7,022,215 字节，真机 `adb install -r` 成功（`192.168.1.190:33971`，lastUpdateTime 12:31:39）。已真机查看：晨雾深/浅色设置页卡片、HDR 开关、通透度滑块、主题下拉菜单均正常；自定义壁纸玻璃路径正常；考试页滚动时顶栏渐进模糊正常；考试卡片打开/收回的 morph 中间帧与落定帧无黑玻璃/缺背景；自定义测试后已恢复深色 + 晨雾。crash buffer 为空。`dumpsys gfxinfo` 首页脚本滚动基线/复测均 1 jank 帧（0.04%）、p90 18ms；该粗场景未体现可分辨差异，不等同于 Perfetto 帧级结论。
+
+
+## 26. 玻璃性能优化第二批：胶囊钮 + 悬浮分段（13:31，产物 `wyu-pilltabs-20261218-1331.apk`）
+
+- **范围**：只改 `WyuGlassPillButton`（唯一调用点是课表底部「本周/返回本周」胶囊）和 `WyuFloatingTabs`（教评/成绩/考试/体育馆四页）；顶栏圆钮、顶栏菜单锚点完全没动。`wyuSolidButtonColor` 从 private 改 internal 供两处复用。
+- **`WyuGlassPillButton`**：取 `wyuSolidButtonColor(scheme.surfaceContainer, 0.55f)`；预设壁纸 `navigationSurfaceColor = tint` + `sampleBackdrop = false`，不再持续采 `chromeBackdrop`；`tint == null`（自定义照片，sheet 强制纯色除外）继续原来的实时 `GlassSurface`。禁用/按压缩放、alpha、圆角、高光保留。
+- **`WyuFloatingTabs`**：预设壁纸下外胶囊与纯色按钮同源（sampleBackdrop=false）；内层 `GlasmioSegmentedControl` 的 `backdrop` 不再传整页 `combined(background,body)`，改传 `rememberCanvasBackdrop(solidCapsuleTint)`（同色本地填充）。自定义壁纸两者为 null，仍走原实时 backdrop。查库：该分段控件静止时 `useGlass=false` 不采样，只有按压/拖动 `isLifted` 时才用透镜；本批拿掉外胶囊常驻采样，并把交互期透镜输入从整页层降为常数画布，透镜动画本身保留。
+- **验证**：WSL `:app:assembleRelease` 成功；zipalign `-c -P 16 -v 4` 三个 `.so` 全 OK；新 APK 7,022,215 字节，`adb install -r` 成功（设备换端口为 `192.168.1.190:34351`，lastUpdateTime 13:32:06）。真机：预设晨雾 深/浅两色下，教评悬浮分段胶囊、选中/未选中文字对比、点按切换（本期↔往期）均正常；考试页悬浮分段切换正常，卡片/背景无黑块；课表滑到第17周后「返回本周」纯色胶囊可点并回到16周，当前周禁用态正常；自定义照片下教评分段仍保留实时玻璃并可切换。测试期间用户已把 App 调成自定义照片+深色+通透档+背景亮度87%，只临时切到晨雾/浅色做回归，测完已逐项恢复成用户的设置并回到系统桌面，未改刷新率/其他应用。crash buffer 为空；本轮未做 Perfetto。

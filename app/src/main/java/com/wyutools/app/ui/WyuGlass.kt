@@ -304,7 +304,7 @@ fun Card(
  * 不采样独立 sheet 窗口之外的像素。
  */
 @Composable
-private fun wyuSolidButtonColor(tint: Color, strength: Float): Color? {
+internal fun wyuSolidButtonColor(tint: Color, strength: Float): Color? {
     val wallpaper = LocalWyuWallpaper.current
     val dark = LocalWyuDarkTheme.current
     val forceSolid = LocalWyuSolidButtons.current

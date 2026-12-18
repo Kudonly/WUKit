@@ -74,6 +74,7 @@ import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.glasmioMenuAnchor
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCanvasBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
@@ -735,6 +736,9 @@ private val WyuGlassPillCorner = 15.dp
  * than an icon (返回本周 under the timetable). Same Glasmio glass material,
  * capsule instead of a circle; [enabled] = false keeps it in place as a "you
  * are here" tag.
+ *
+ * 预设壁纸下使用与纯色按钮同源的 tint + 玻璃态代表色，不再持续采样页面；
+ * 自定义照片仍走实时玻璃。禁用/按压的整钮 alpha 与形变逻辑不变。
  */
 @Composable
 fun WyuGlassPillButton(
@@ -747,6 +751,10 @@ fun WyuGlassPillButton(
 ) {
     val dark = LocalWyuDarkTheme.current
     val view = LocalView.current
+    val solidGlassTint = wyuSolidButtonColor(
+        tint = WyuColorScheme.current.surfaceContainer,
+        strength = 0.55f,
+    )
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val motion = rememberWyuButtonMotion(enabled)
@@ -789,6 +797,9 @@ fun WyuGlassPillButton(
         GlassSurface(
             modifier = if (width != null) Modifier.fillMaxSize() else Modifier.fillMaxHeight(),
             shape = shape,
+            // 预设壁纸 sampleBackdrop=false + 同源纯色；自定义壁纸 tint=null 保持实时采样。
+            navigationSurfaceColor = solidGlassTint,
+            sampleBackdrop = solidGlassTint == null,
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -839,10 +850,22 @@ fun WyuFloatingTabs(
         options.mapIndexed { index, label -> index to label }
     }
     val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
+    // 预设壁纸：外胶囊与纯色按钮同源，不再每帧采页面；按压/拖动时库的透镜
+    // 只取这份同色本地填充（rememberCanvasBackdrop），不采整页 combined 层。
+    // 自定义照片两项均为 null，继续走原来的实时玻璃路径。
+    val solidCapsuleTint = wyuSolidButtonColor(
+        tint = WyuColorScheme.current.surfaceContainer,
+        strength = 0.55f,
+    )
+    val solidCapsuleBackdrop = if (solidCapsuleTint != null) {
+        rememberCanvasBackdrop(solidCapsuleTint)
+    } else {
+        null
+    }
     // The segmented control paints a translucent flat track meant to sit on a bar
     // or sheet. Floating tabs hover directly over the page, so wrap them in a real
     // glass capsule: labels stay legible on any wallpaper and the pressed lens
-    // samples the page behind through the control's backdrop.
+    // samples the capsule through the control's backdrop.
     Box(modifier = modifier.fillMaxWidth()) {
         // The capsule is a sibling behind the control, not a wrapper: GlassSurface
         // clips its content to the shape, which would cut off the control's lifted
@@ -850,13 +873,15 @@ fun WyuFloatingTabs(
         GlassSurface(
             modifier = Modifier.matchParentSize(),
             shape = RoundedCornerShape(percent = 50),
+            navigationSurfaceColor = solidCapsuleTint,
+            sampleBackdrop = solidCapsuleTint == null,
         ) {}
         GlasmioSegmentedControl(
             items = items,
             selected = safeIndex,
             onSelected = onSelect,
             modifier = Modifier.fillMaxWidth(),
-            backdrop = LocalGlassBackdrop.current,
+            backdrop = solidCapsuleBackdrop ?: LocalGlassBackdrop.current,
             height = 38.dp,
         )
     }
