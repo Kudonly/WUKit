@@ -147,7 +147,7 @@ fun MoreContent(
     editing: Boolean,
     tools: List<WyuTool>,
     onMove: (Int, Int) -> Unit,
-    onOpen: (WyuTool) -> Unit,
+    onOpen: (WyuTool, SharedCardSnapshot?) -> Unit,
     onEnterEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -341,7 +341,7 @@ fun MoreContent(
                     }
                 },
                 settling = coasting,
-                onOpen = { onOpen(tool) },
+                onOpen = { snap -> onOpen(tool, snap) },
                 onLongPress = onEnterEdit,
                 onDragStart = { startDrag(tool.id, index) },
                 onDrag = { delta -> moveDrag(delta) },
@@ -369,7 +369,7 @@ private fun MoreToolCell(
      *  coasting into its slot — the jiggle may start here. */
     settling: Boolean,
     dragOffset: () -> Offset,
-    onOpen: () -> Unit,
+    onOpen: (SharedCardSnapshot?) -> Unit,
     onLongPress: () -> Unit,
     onDragStart: () -> Unit,
     onDrag: (Offset) -> Unit,
@@ -392,7 +392,35 @@ private fun MoreToolCell(
     // the pointer input (that would drop the finger that is already down).
     val editingNow by rememberUpdatedState(editing)
     val liftPx = with(density) { 3.dp.toPx() }
-    val open: () -> Unit = { onOpen() }
+    val graphicsLayer = rememberGraphicsLayer()
+    val radiusPx = with(density) { MoreIconRadius.toPx() }
+    val bounds = remember { Rect() }
+    var launching by remember { mutableStateOf(false) }
+    val open: () -> Unit = {
+        WyuMorphPageState.interruptMorph()
+        if (!launching) {
+            if (bounds.isEmpty) {
+                onOpen(null)
+            } else {
+                launching = true
+                scope.launch {
+                    val bitmap = runCatching {
+                        graphicsLayer.toImageBitmap().asAndroidBitmap()
+                    }.getOrNull()
+                    launching = false
+                    onOpen(
+                        bitmap?.let {
+                            SharedCardSnapshot(
+                                bitmap = it,
+                                bounds = Rect(bounds),
+                                radiusPx = radiusPx,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
     val jiggle = rememberJiggle(tool.id, editing && (!dragging || settling))
 
     Column(
@@ -498,12 +526,26 @@ private fun MoreToolCell(
         Box(
             modifier = Modifier
                 .graphicsLayer {
+                    alpha = if (WyuMorphPageState.flyingRoute == tool.route) 0f else 1f
                     // 长按/拖动时保持放大，松手才缩回；放大只作用在图标本身，
                     // 下面的标签保持原尺寸。
                     scaleX = lift.value
                     scaleY = lift.value
                 }
                 .size(MoreIconSize)
+                .onGloballyPositioned { coordinates ->
+                    val local = coordinates.boundsInWindow()
+                    bounds.set(
+                        local.left.roundToInt(),
+                        local.top.roundToInt(),
+                        local.right.roundToInt(),
+                        local.bottom.roundToInt(),
+                    )
+                }
+                .drawWithContent {
+                    graphicsLayer.record { this@drawWithContent.drawContent() }
+                    drawLayer(graphicsLayer)
+                }
                 .clip(tileShape)
                 // Opaque like a real app icon: the wallpaper never bleeds
                 // through the tile, only the glyph sits on top of it.

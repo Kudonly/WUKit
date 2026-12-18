@@ -1,0 +1,190 @@
+package com.wyutools.app.ui
+
+import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+
+/** Card / icon pixels captured on the tap frame, in window coordinates. */
+data class SharedCardSnapshot(
+    val bitmap: Bitmap,
+    val bounds: android.graphics.Rect,
+    val radiusPx: Float,
+)
+
+/** Home split into the two layers the one-take zoom moves apart. */
+data class SharedHomeLayers(
+    val wallpaper: Bitmap,
+    val content: Bitmap,
+)
+
+/** Route of the page currently composed inside the navigation host. */
+internal val LocalWyuMorphRoute = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+internal object WyuMorphPageState {
+    /** False while the open morph runs; tool data refreshes wait until it lands. */
+    var morphSettled by mutableStateOf(true)
+
+    /** 0 = page content slightly smaller and lower, 1 = settled. Both morph
+     *  directions drive it; read it only inside layer/draw scopes. */
+    var contentProgress by mutableFloatStateOf(1f)
+
+    const val ContentShrink = 0.04f
+    val ContentLift = 16.dp
+
+    /** While true the page scaffold skips its own wallpaper. A morph capture
+     *  sets it for exactly one frame so the NavHost records the page content on
+     *  a transparent background; the window backdrop keeps painting the very
+     *  same wallpaper underneath, so nothing changes on screen. Read in the
+     *  draw phase only, so toggling it never recomposes. */
+    var suppressPageBackground by mutableStateOf(false)
+
+    /** The mask the page wore in the frame a snapshot of it was recorded.
+     *  The snapshot comes out of the NavHost, i.e. already shrunk and moved by
+     *  that mask; whoever draws it later compensates for it instead of scaling
+     *  a second time. `null` for a capture taken with no mask on. */
+    var pageMaskAtCapture: PageMask? by mutableStateOf(null)
+
+    /** True from the start of a return until 50ms after it lands. A card tap
+     *  waits on it so its snapshot is never taken from the pulled-back home,
+     *  which would otherwise open the next morph from a shrunk, shifted card. */
+    var returnSettling by mutableStateOf(false)
+
+    /** True while *any* morph is on screen — opening, cancelling or returning.
+     *  Maintained by MainActivity, so user input outranks all three phases. */
+    var morphActive by mutableStateOf(false)
+
+    /** True while the home pager is actually moving between tabs, from a tap or
+     *  a swipe. The return morph paints the home from a still capture, so a
+     *  switch that starts underneath it would play invisibly and only its end
+     *  state would be seen once the overlay comes off. The return window watches
+     *  this and hands the screen back to the live page the moment it flips. */
+    var homePagerMoving by mutableStateOf(false)
+
+    /** A pure opening morph answers only to BACK. Every other press is
+     *  deliberately ignored by [interruptMorph]: the destination page is still
+     *  settling, and bumping the generation / snapping [contentProgress] would
+     *  make it jump for a frame. Hit-testing is separate: CardMorphOverlay
+     *  passes presses inside the container through once the window is the live
+     *  page, so those taps must stay neutral here. Once BACK starts the
+     *  interrupt, this flips false and the very next press may open another
+     *  card. */
+    var openingOnly by mutableStateOf(false)
+
+    /** Generation of the gesture that currently owns the screen. A press does
+     *  not cancel a running animation: it only advances this generation. The
+     *  old morph keeps playing its own Animatable in parallel, while the new
+     *  one starts immediately on a fresh one. */
+    var inputEpoch by mutableIntStateOf(0)
+        private set
+
+    /** The active window's own progress. State, not a plain field: the page's
+     *  mask ([pageMask]) is computed from it inside a graphics layer, and that
+     *  layer must be able to redraw without a recomposition for every frame. */
+    var morphWindowProgress by mutableFloatStateOf(0f)
+
+    /** The tile the active window grew out of, in window coordinates, plus the
+     *  two radii the mask needs. `null` means the page simply fills the screen.
+     *
+     *  The page keeps its own geometry for the whole morph; this is what lets it
+     *  work out where its own visible square sits without knowing anything
+     *  about the overlay. Written on the first frame of an opening, cleared once
+     *  it lands. */
+    var morphStartRect: Rect? by mutableStateOf(null)
+    var morphStartRadius = 0f
+    var morphScreenRadius = 0f
+    var morphStyle = WyuMorphStyle.Tile
+
+    /** The route the active window opens onto. Every page shares the same
+     *  page shell, so the mask has to know which one it belongs to — the rest
+     *  of the stack (home included) must keep drawing at 1:1 underneath. */
+    var morphRoute: String? by mutableStateOf(null)
+
+    /** Non-consuming DOWN hook. The press wins instantly: it ends every wait,
+     *  puts the page content back at rest and starts a new generation. It never
+     *  touches any Animatable, so no animation is stopped or waited out. */
+    fun interruptMorph() {
+        // flyingRoute is set synchronously at the very start of open/close,
+        // so it covers the frame before morphActive has been published.
+        if (!morphActive && flyingRoute == null) return
+        // During the opening animation only BACK may interrupt. A stray touch
+        // here must not bump the generation or reset contentProgress, or the
+        // page would visibly jump out of its settle for one frame.
+        if (openingOnly) return
+        inputEpoch++
+        // This is the fix for the "element drops and shrinks" bug: a morph
+        // that is being left behind must not keep driving the page's scale and
+        // translation, and the next morph must inherit a fully settled page.
+        contentProgress = 1f
+        returnSettling = false
+    }
+
+    /** Only the newest generation may write [contentProgress]. Old morphs
+     *  still animate their windows in parallel, but leave the page alone. */
+    fun ownsContent(epoch: Int): Boolean = inputEpoch == epoch
+
+    /** 页面遮罩（[pageMask]）的所有权令牌。
+     *
+     *  刻意与输入代数 [inputEpoch] 分开：任何一次 DOWN 都会推进代数（包括
+     *  退出动画进行中的那一下触摸），但遮罩只属于「当前那一个窗口」。用代数
+     *  当门禁时，退出中的旧窗口会在被摸一下之后**停止写进度、又不再清理**，
+     *  遮罩就冻结在旧值上——正在离场的页面戴着它，与并行收拢的旧窗口叠成
+     *  两层，露出的缝里直接透出一级页面。
+     *
+     *  窗口创建时 [claimWindow] 领走令牌（上一个持有者从此只能看不能写）；
+     *  销毁时 [dropWindow] 归还并清空；一次打断在 [invalidateWindows] 里立刻
+     *  放掉遮罩，直到新窗口在自己的 SideEffect 里把矩形与进度一起重新发布。 */
+    private var windowToken = 0
+
+    fun claimWindow(): Int {
+        windowToken++
+        return windowToken
+    }
+
+    fun ownsWindow(token: Int): Boolean = windowToken == token
+
+    /** 仍持有令牌的窗口离场：遮罩随它一起消失。 */
+    fun dropWindow(token: Int) {
+        if (windowToken != token) return
+        windowToken++
+        clearWindow()
+    }
+
+    /** 没有任何窗口在飞的那一刻调用（打断/接管）：立刻放掉遮罩，栈里正在
+     *  离场的页面不再戴着上一任窗口留下的遮罩。 */
+    fun invalidateWindows() {
+        windowToken++
+        clearWindow()
+    }
+
+    private fun clearWindow() {
+        morphStartRect = null
+        morphRoute = null
+        morphWindowProgress = 0f
+    }
+
+    /** Route whose own copy is currently in flight.
+     *
+     *  The page keeps the slot — layout must never move when an element leaves —
+     *  but draws nothing in it, so the animated copy is the only one on screen.
+     *  Two things need that: the capture (the home layers are recorded for the
+     *  morph's backdrop, and a card baked into them would sit frozen under the
+     *  window for the whole flight), and the close's landing rebound, which
+     *  shrinks the window below the card it came from — without the hole, the
+     *  live card would show through that reveal as a second, overlapping copy.
+     *
+     *  Read it in draw scopes only (a `graphicsLayer` block), never in
+     *  composition: a capture sets it and records in the very same frame. */
+    var flyingRoute by mutableStateOf<String?>(null)
+
+    /** Returns once no open morph is running, so refreshes never land mid-animation. */
+    suspend fun awaitSettled() {
+        if (!morphSettled) snapshotFlow { morphSettled }.first { it }
+    }
+}

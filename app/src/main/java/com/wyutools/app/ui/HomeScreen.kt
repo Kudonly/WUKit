@@ -51,8 +51,8 @@ private val HomeTabs = listOf("常用", "更多", "我")
 fun HomeScreen(
     authVm: AuthViewModel,
     scheduleVm: ScheduleViewModel,
-    onOpenCard: (WyuTool) -> Unit,
-    onOpenIcon: (WyuTool) -> Unit,
+    onOpenCard: (WyuTool, SharedCardSnapshot?) -> Unit,
+    onOpenIcon: (WyuTool, SharedCardSnapshot?) -> Unit,
     onLogin: () -> Unit,
     onOpenJxgl: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -109,7 +109,20 @@ fun HomeScreen(
             wallpaper.background(dark, surface) ?: wyuHomeBackground(dark, surface, primary)
         }
     }
-    val selectTab: (Int) -> Unit = { index -> if (index in HomeTabs.indices) page = index }
+    val selectTab: (Int) -> Unit = { index ->
+        if (index in HomeTabs.indices && index != page) {
+            // A return morph paints home from a still capture; it yields as
+            // soon as the user switches tabs underneath it.
+            WyuMorphPageState.homePagerMoving = true
+            page = index
+        }
+    }
+    LaunchedEffect(page) {
+        if (WyuMorphPageState.homePagerMoving) {
+            kotlinx.coroutines.delay(240)
+            WyuMorphPageState.homePagerMoving = false
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         WyuPageScaffold(
             progress = { activeFraction.value },

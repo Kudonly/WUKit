@@ -10,6 +10,56 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import android.graphics.Bitmap
+import android.util.Log
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import com.wyutools.app.ui.CardMorphOverlay
+import com.wyutools.app.ui.activePageMask
+import com.wyutools.app.ui.CardReturnOverlay
+import com.wyutools.app.ui.LocalWyuMorphRoute
+import com.wyutools.app.ui.MorphBackdropDriver
+import com.wyutools.app.ui.PageMask
+import com.wyutools.app.ui.SharedCardSnapshot
+import com.wyutools.app.ui.SharedHomeLayers
+import com.wyutools.app.ui.WyuMorphPageState
+import com.wyutools.app.ui.WyuMorphStyle
+import com.wyutools.app.ui.WyuTool
+import com.wyutools.app.ui.WyuWindowBackdrop
+import io.github.neoruaa.glasmio.scaffold.navigation.iosPopTransitionSpec
+import io.github.neoruaa.glasmio.scaffold.navigation.iosPredictivePopTransitionSpec
+import io.github.neoruaa.glasmio.scaffold.navigation.iosTransitionSpec
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -69,6 +119,9 @@ import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavDisplay
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavHeaderMotion
 
 private const val MotionSpeedSettingKey = "wyu_motion_speed"
+
+private const val MorphOpenZ = 100f
+private const val MorphReturnZ = 10f
 
 class MainActivity : ComponentActivity() {
     private val motionSpeedObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -149,16 +202,38 @@ fun WyuApp(
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as WyuApplication
+    val activity = context.findActivity()
     val backStack = remember { mutableStateListOf(initialRoute) }
     val motion = remember { GlasmioNavHeaderMotion(initialRoute) }
+    val currentRoute = backStack.lastOrNull() ?: initialRoute
     val authVm = app.authViewModel
-    // A double tap must not push the same destination twice while the first
-    // push is still travelling.
+    val densityValue = LocalDensity.current.density
+    val layoutDirection = LocalLayoutDirection.current
     val subpageOpens = remember { HashMap<String, Long>() }
-    val goBack: () -> Unit = {
-        if (backStack.size > 1) backStack.removeLast() else onExit()
+
+    fun navPush(route: String) {
+        if (backStack.lastOrNull() != route) backStack.add(route)
     }
-    val closeTool: (String) -> Unit = { goBack() }
+    fun navPushFromHome(route: String) {
+        while (backStack.size > 1 && backStack.lastOrNull() != "home") backStack.removeLast()
+        if (backStack.lastOrNull() != route) backStack.add(route)
+    }
+    fun navPop(): Boolean {
+        if (backStack.size > 1) {
+            backStack.removeLast()
+            return true
+        }
+        return false
+    }
+    fun navPopTo(route: String, inclusive: Boolean) {
+        while (backStack.size > 1 && backStack.lastOrNull() != route) backStack.removeLast()
+        if (inclusive && backStack.lastOrNull() == route && backStack.size > 1) {
+            backStack.removeLast()
+        }
+    }
+    fun navResetToHome() {
+        while (backStack.size > 1 && backStack.lastOrNull() != "home") backStack.removeLast()
+    }
     fun goBackTo(route: String) {
         while (backStack.size > 1 && backStack.lastOrNull() != route) backStack.removeLast()
     }
@@ -174,15 +249,716 @@ fun WyuApp(
         prepare()
         backStack.add(route)
     }
-    val openTool: (String) -> Unit = { route -> openSubpage(route) }
-    Box(Modifier.fillMaxSize()) {
-        GlasmioNavDisplay(
-            backStack = backStack,
-            motion = motion,
-            modifier = Modifier.fillMaxSize(),
-            onBack = { goBack() },
-        ) { route ->
-            NavEntry(key = route, contentKey = route) {
+
+    val morphRoutes = remember {
+        WyuTool.entries.map { it.route }.toSet() + ROUTE_COMMON
+    }
+
+    val cardSnapshots = remember { mutableMapOf<String, SharedCardSnapshot>() }
+    // Which pipeline each open window belongs to, remembered per route so the
+    // return uses exactly the same one. Cards and tiles are separate on purpose:
+    // retuning the tile morph must leave the 常用卡片 alone.
+    val morphStyles = remember { mutableMapOf<String, WyuMorphStyle>() }
+    // Home split into the two layers the morph moves apart: the wallpaper and
+    // the content on top of it. Captured once per open and reused by the return.
+    val homeLayers = remember { mutableMapOf<String, SharedHomeLayers>() }
+    var cardMorph by remember { mutableStateOf<CardMorph?>(null) }
+    // Activity-level ghost: the tapped card's own pixels, drawn OUTSIDE the
+    // wyu-content capture layer. It covers the source slot from the tap
+    // frame on, so hiding the live card for the capture can never leave a
+    // visible hole: every frame until the morph window lands has card
+    // pixels exactly where the user tapped.
+    var ghostSnapshot by remember { mutableStateOf<SharedCardSnapshot?>(null) }
+    var returnMorph by remember { mutableStateOf<CardReturn?>(null) }
+    // Windows left behind by a rapid switch while the parallel slot was already
+    // taken. Each keeps its own Animatable and plays its close to the end; none
+    // of them owns navigation, input or the shared backdrop clocks.
+    val retiringLayers = remember { mutableStateListOf<CardReturn>() }
+    val returnRunning = remember { mutableStateOf(false) }
+    val openPending = remember { mutableStateOf(false) }
+    val openCancel = remember { mutableStateOf(false) }
+    val returnReopen = remember { mutableStateOf(false) }
+    // The page capture that starts a return. A press cancels it so the new
+    // morph's own capture is the only one writing the shared capture flags.
+    var closeCaptureJob by remember { mutableStateOf<Job?>(null) }
+    // The snapshot taken when BACK interrupts an opening. It is cancelled as
+    // soon as a new card is tapped, so it can never pop the stack afterwards.
+    var cancelCaptureJob by remember { mutableStateOf<Job?>(null) }
+    // The in-flight open capture. A second tap supersedes it instead of being
+    // dropped while these few frames are being recorded.
+    var openJob by remember { mutableStateOf<Job?>(null) }
+    // The page snapshot of an opening, taken while the window is still growing.
+    //
+    // An interrupt used to be the first moment anyone asked for the page's
+    // pixels, which meant the hole had nothing to show for its first frames and
+    // fell back to the card's own colour — the flash at the start of every
+    // reversal. With the snapshot already in hand, the interrupt paints the page
+    // from its very first frame and can still pop the stack on that same frame,
+    // so rapid open/interrupt chains keep their pace.
+    var pagePrimeJob by remember { mutableStateOf<Job?>(null) }
+    val openGen = remember { intArrayOf(0) }
+    val scope = rememberCoroutineScope()
+    fun settleMorphState() {
+        // A retiring window is a parallel visual layer only: it must not claim
+        // the source slot or the settled state of the new morph.
+        val liveReturn = returnMorph?.takeUnless { it.retiring }
+        if (cardMorph == null && liveReturn == null) {
+            WyuMorphPageState.contentProgress = 1f
+        }
+        WyuMorphPageState.morphSettled = cardMorph == null
+        // The source slot stays empty for exactly as long as one of its copies
+        // is in flight, and is handed back the frame the overlay comes off — the
+        // window covers the slot at that instant, so the swap has nothing to show.
+        WyuMorphPageState.flyingRoute = cardMorph?.route ?: liveReturn?.route
+        // NavHost transitions still treat a parallel close as "no slide".
+        returnRunning.value = returnMorph != null
+    }
+    // The global press hook must outrank opening, cancelling AND returning,
+    // not just the exit. Keeping this in sync makes interruptMorph() a no-op
+    // when the screen is idle.
+    LaunchedEffect(cardMorph, returnMorph, openPending.value, openCancel.value) {
+        WyuMorphPageState.morphActive =
+            cardMorph != null || returnMorph != null || openPending.value
+        // Only a pure opening ignores stray presses. A parallel (retiring)
+        // close is irrelevant here — it owns no navigation and no input.
+        // As soon as BACK starts the interrupt, the screen must be ready for
+        // the very next operation.
+        WyuMorphPageState.openingOnly =
+            cardMorph != null && !openCancel.value
+    }
+    // Exit snapshots are recorded from the NavHost layer while the live page
+    // hides its title, so no title pixels have to be painted out afterwards.
+    val pageLayer = rememberGraphicsLayer()
+    var pageCaptureRequested by remember { mutableStateOf(false) }
+    val pageCaptureDone = remember { booleanArrayOf(false) }
+    // Which route the requested snapshot is allowed to contain. A capture is
+    // raised right after `navigate()`, and the frame the hook answers can still
+    // be the one *before* the NavHost swapped its content — recording that
+    // frame bakes the previous destination (home) into the "page" snapshot,
+    // which then shows up as the level above flashing inside the window. The
+    // hook skips such frames and waits for the requested destination instead.
+    var pageCaptureRoute by remember { mutableStateOf<String?>(null) }
+    // The wallpaper is recorded from the window backdrop: it paints the
+    // wallpaper for every page and is not part of the NavHost.
+    val wallpaperLayer = rememberGraphicsLayer()
+    var wallpaperCaptureRequested by remember { mutableStateOf(false) }
+    val wallpaperCaptureDone = remember { booleanArrayOf(false) }
+    // Pages first composed during the cold start appear without a slide, so
+    // the page-card corners must not play for them. Pages composed underneath
+    // a card morph are covered by the overlay and must start square too.
+    val coldStart = remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        withFrameNanos { }
+        coldStart.value = false
+    }
+    val pageStartsSharp = coldStart.value || cardMorph != null || returnMorph != null
+
+    /**
+     * [startImmediately] skips the leading frame wait. Used by an interrupt,
+     * where the page is about to be popped and every frame counts: the request
+     * is raised while the frame is still open, so the draw hook answers on the
+     * next one instead of the one after.
+     *
+     * [expectedRoute] only accepts a frame in which the NavHost is already
+     * drawing that destination. Without it a request raised immediately after
+     * `navigate()` can be answered a frame early, recording home instead of the
+     * page being opened.
+     */
+    suspend fun recordNavHostPage(
+        startImmediately: Boolean = false,
+        expectedRoute: String? = null,
+    ): PageShot? {
+        if (!startImmediately) withFrameNanos { }
+        WyuMorphPageState.pageMaskAtCapture = null
+        pageCaptureRoute = expectedRoute
+        pageCaptureRequested = true
+        var frames = 0
+        // The draw hook normally answers on the next frame. If the page is not
+        // repainting at all, waiting the old 100 frames (~1.6s) left a
+        // full-screen touch blocker and a disabled BackHandler on screen, which
+        // is what made "open the same tool, then return" feel stuck. Give up
+        // quickly and let the caller fall back to a plain pop instead.
+        while (!pageCaptureDone[0] && frames < 24) {
+            withFrameNanos { }
+            frames++
+        }
+        pageCaptureRequested = false
+        pageCaptureRoute = null
+        val recorded = pageCaptureDone[0]
+        pageCaptureDone[0] = false
+        return if (recorded) {
+            val bitmap = runCatching { pageLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+            // The mask is read from the very frame the hook recorded, so the
+            // pixels and the transform they were baked with can never come from
+            // two different frames.
+            if (bitmap != null) PageShot(bitmap, WyuMorphPageState.pageMaskAtCapture) else null
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Reverses an opening window from the frame it is on — what BACK has always
+     * done here, now shared with the page's own 返回 button.
+     *
+     * The window hands hit-testing over to the live page at 85% of its spring,
+     * so a 返回 tap in that tail really reaches the page. It used to be dropped
+     * there: [closeTool] bailed out whenever [cardMorph] was on screen, so the
+     * button read as dead for the rest of every open. Tapping 返回 on a page
+     * that has not finished opening means "abort", which is exactly BACK's
+     * reverse: no window is restarted, nothing is waited out.
+     */
+    fun interruptOpening() {
+        val current = cardMorph
+        if (current == null) {
+            val liveReturn = returnMorph?.takeUnless { it.retiring }
+            if (liveReturn != null) {
+                // The window is already on its way home and the user tapped the
+                // card again, so it is reversing. A second 返回 must not be
+                // swallowed for the length of that reversal: the very same
+                // window turns around once more from the frame it is on.
+                if (returnReopen.value) {
+                    returnReopen.value = false
+                    WyuMorphPageState.returnSettling = true
+                }
+            } else if (openPending.value) {
+                // No window exists yet: the home layers are still being
+                // recorded. Drop the pending open at once instead of leaving
+                // the button dead until the capture finishes.
+                openGen[0]++
+                openJob?.cancel()
+                openJob = null
+                openPending.value = false
+                WyuMorphPageState.flyingRoute = null
+                ghostSnapshot = null
+                WyuMorphPageState.openingOnly = false
+                WyuMorphPageState.morphSettled = true
+                settleMorphState()
+            }
+            return
+        }
+        if (openCancel.value) return
+        openCancel.value = true
+        returnRunning.value = true
+        // The interrupt is now the only thing that has happened, and every
+        // later press must be able to open another card.
+        WyuMorphPageState.openingOnly = false
+        cancelCaptureJob = scope.launch {
+            // Capture the destination before it leaves the host: the reverse
+            // window is painted from these pixels afterwards.
+            if (cardMorph !== current) return@launch
+            // The opening primed a snapshot already, so the reverse has pixels
+            // from its very first frame and never shows the card's own colour
+            // inside the hole. That primed frame, though, was recorded while
+            // the page was still shrunk to a sliver: `drawPageInMask` has to
+            // scale it back up by `mask.scale / baked.scale`, and a bitmap
+            // recorded at a fraction of its size comes back blurred — the whole
+            // reverse looked soft.
+            //
+            // So record one more, this time with the mask the window is wearing
+            // *now*: the compensation collapses to ~1 and the window carries the
+            // page's own sharp pixels. It costs a single frame, and the primed
+            // snapshot covers that frame, so nothing flashes.
+            //
+            // The priming job shares the capture flags; stop it before asking
+            // for this frame.
+            pagePrimeJob?.cancel()
+            pagePrimeJob = null
+            val sharp = recordNavHostPage(
+                startImmediately = true,
+                expectedRoute = current.route,
+            )
+            if (cardMorph !== current) return@launch
+            // Null means the page never answered the draw hook; keep whatever
+            // the opening primed rather than dropping the only pixels we have.
+            //
+            // Pixels and mask always move as one pair: the mask is what the
+            // window needs to know to undo the shrink baked into them. Replacing
+            // one without the other is what put a small, off-centre page inside
+            // a large window with the level above showing around it.
+            if (sharp != null) {
+                cardMorph = cardMorph?.copy(page = sharp.bitmap, pageMask = sharp.mask)
+            } else if (current.page == null) {
+                // Nothing was primed and this frame could not be recorded: fall
+                // back to a plain capture so the reverse is not left without
+                // page pixels at all.
+                val late = recordNavHostPage(expectedRoute = current.route)
+                if (cardMorph !== current) return@launch
+                if (late != null) {
+                    cardMorph = cardMorph?.copy(page = late.bitmap, pageMask = late.mask)
+                }
+            }
+            // Home becomes the live destination while the reverse is still
+            // playing, so its cards are real, hit-testable composables from
+            // this point on. The overlay paints the whole screen from
+            // snapshots, so the swap is invisible.
+            //
+            // This must stay as early as possible: the whole point of the
+            // interrupt is that another card can be opened on the next press.
+            // Only the one frame the sharp capture needs sits here, and it is
+            // answered while the page is still drawing.
+            if (backStack.lastOrNull() == current.route) {
+                navPop()
+            }
+        }
+    }
+
+    /**
+     * Captures home as the two layers an iOS-style zoom needs, in one frame: the
+     * window backdrop records the wallpaper, while the NavHost records the page
+     * with its own wallpaper switched off, so the content comes out on a
+     * transparent background. The backdrop keeps painting that same wallpaper
+     * underneath the suppressed page, so the frame looks unchanged on screen.
+     *
+     * [hideRoute] blanks one card only for the frame that is actually recorded.
+     * Keeping it hidden for the whole await used to make the tapped card vanish
+     * for a few frames before the morph window appeared — the "flash" on open.
+     */
+    suspend fun recordHomeLayers(hideRoute: String? = null): SharedHomeLayers? {
+        withFrameNanos { }
+        val previousFlying = WyuMorphPageState.flyingRoute
+        var hiding = hideRoute != null
+        if (hideRoute != null) WyuMorphPageState.flyingRoute = hideRoute
+        WyuMorphPageState.suppressPageBackground = true
+        pageCaptureRequested = true
+        wallpaperCaptureRequested = true
+        pageCaptureDone[0] = false
+        wallpaperCaptureDone[0] = false
+        var content: Bitmap? = null
+        var wallpaper: Bitmap? = null
+        try {
+            var frames = 0
+            while ((!pageCaptureDone[0] || !wallpaperCaptureDone[0]) && frames < 100) {
+                // The page layer owns the card pixels. As soon as it has been
+                // recorded the live card can come back; the wallpaper layer
+                // does not contain it and can keep recording without it.
+                if (hiding && pageCaptureDone[0]) {
+                    WyuMorphPageState.flyingRoute = previousFlying
+                    hiding = false
+                }
+                withFrameNanos { }
+                frames++
+            }
+            if (pageCaptureDone[0]) {
+                content = runCatching {
+                    pageLayer.toImageBitmap().asAndroidBitmap()
+                }.getOrNull()
+            }
+            if (wallpaperCaptureDone[0]) {
+                wallpaper = runCatching {
+                    wallpaperLayer.toImageBitmap().asAndroidBitmap()
+                }.getOrNull()
+            }
+        } finally {
+            // A second tap may cancel this capture mid-frame. Leaving the
+            // request flags set would freeze the next capture or strip the
+            // wallpaper off the live home page for good.
+            if (hiding) WyuMorphPageState.flyingRoute = previousFlying
+            WyuMorphPageState.suppressPageBackground = false
+            pageCaptureRequested = false
+            wallpaperCaptureRequested = false
+            pageCaptureDone[0] = false
+            wallpaperCaptureDone[0] = false
+        }
+        if (content == null || wallpaper == null) {
+            Log.w("WyuMorph", "home capture incomplete, content=" + (content != null) +
+                " wallpaper=" + (wallpaper != null))
+            return null
+        }
+        return SharedHomeLayers(wallpaper = wallpaper, content = content)
+    }
+
+    val goBack: () -> Unit = {
+        if (!navPop()) onExit()
+    }
+    val closeTool: (String) -> Unit = close@{ toolRoute ->
+        // A parallel (retiring) close owns no navigation; it must not swallow
+        // an immediate back on the page the user just switched to.
+        val busyReturn = returnMorph?.takeUnless { it.retiring }
+        // The window lets presses through to the live page before its spring
+        // ends, so 返回 can be tapped while the page is still opening. Abort it
+        // the way BACK does instead of dropping the tap: silently returning
+        // here left the button dead for the whole tail of every open.
+        if (cardMorph != null || openPending.value) {
+            interruptOpening()
+            return@close
+        }
+        if (busyReturn != null) {
+            // While the page snapshot is still being recorded no window exists
+            // yet: there is only a full-screen touch blocker and a disabled
+            // BackHandler. A second BACK is unambiguous — drop the pending
+            // morph and leave at once instead of waiting for the capture. The
+            // first BACK never lands here (it is what created the return), so
+            // this can only ever mean "the user pressed again".
+            if (busyReturn.page == null) {
+                closeCaptureJob?.cancel()
+                closeCaptureJob = null
+                returnMorph = null
+                returnRunning.value = false
+                WyuMorphPageState.returnSettling = false
+                settleMorphState()
+                goBack()
+            }
+            return@close
+        }
+        val snapshot = cardSnapshots[toolRoute]
+        if (snapshot != null &&
+            (backStack.size >= 2 && backStack[backStack.size - 2] == "home") &&
+            activity != null
+        ) {
+            returnReopen.value = false
+            // The page keeps its own title through the whole close now: it rides
+            // the page mask back into the card, so there is no flight to hand
+            // it to and nothing to hide.
+            returnRunning.value = true
+            WyuMorphPageState.returnSettling = true
+            // Same rule on the way home: home is about to compose underneath the
+            // overlay with its own copy of this card, and the window shrinks past
+            // the card's rect before it settles — so the slot has to stay empty
+            // until the window has landed on it.
+            WyuMorphPageState.flyingRoute = toolRoute
+            returnMorph = CardReturn(
+                toolRoute,
+                snapshot,
+                null,
+                homeLayers[toolRoute],
+                style = morphStyles[toolRoute] ?: WyuMorphStyle.Tile,
+            )
+            closeCaptureJob = scope.launch {
+                val page = recordNavHostPage()
+                if (page != null) {
+                    // The overlay paints the window from this snapshot from the
+                    // first animation frame on, so the real page can leave the
+                    // host right away: home composes and lays out during the
+                    // whole return and is interactive the instant the window
+                    // lands. Its state is saved so an interrupted return can
+                    // re-navigate straight back into the same page.
+                    returnMorph = returnMorph?.copy(page = page.bitmap, pageMask = page.mask)
+                    if (backStack.lastOrNull() == toolRoute) {
+                        navPopTo(toolRoute, inclusive = true)
+                    }
+                } else {
+                    returnMorph = null
+                    returnRunning.value = false
+                    WyuMorphPageState.returnSettling = false
+                    if (backStack.lastOrNull() == toolRoute) {
+                        navPop()
+                    }
+                }
+            }
+        } else {
+            goBack()
+        }
+    }
+    /**
+     * A press outranks every morph on screen. Nothing is stopped and nothing
+     * is waited out: the current window is moved to the parallel-closing slot,
+     * where it keeps animating from its exact current value on its own
+     * Animatable, while [cardMorph] is freed for the new window that starts in
+     * the same frame. Both windows therefore fly at the same time.
+     */
+    fun preemptForInput(): Boolean {
+        // Resets run even when there is no window left to hand over: a
+        // superseded capture coroutine may have been cancelled mid-frame.
+        closeCaptureJob?.cancel()
+        closeCaptureJob = null
+        cancelCaptureJob?.cancel()
+        cancelCaptureJob = null
+        // The primed page belongs to the window being superseded; the new one
+        // primes its own. Left running it would write the shared capture flags
+        // under the new window.
+        pagePrimeJob?.cancel()
+        pagePrimeJob = null
+        pageCaptureRequested = false
+        wallpaperCaptureRequested = false
+        pageCaptureDone[0] = false
+        wallpaperCaptureDone[0] = false
+        WyuMorphPageState.suppressPageBackground = false
+        ghostSnapshot = null
+        val opening = cardMorph
+        val returning = returnMorph
+        if (opening == null && returning == null) return false
+        var retiring = returning?.copy(retiring = true)
+        // No snapshot means nothing was drawn yet; the overlay's own effect
+        // detaches such a parallel close immediately.
+        if (retiring?.page == null) retiring = null
+        if (opening != null) {
+            cardMorph = null
+            openCancel.value = false
+            if (opening.page != null) {
+                val abandoned = CardReturn(
+                    route = opening.route,
+                    snapshot = opening.snapshot,
+                    page = opening.page,
+                    pageMask = opening.pageMask,
+                    home = opening.home,
+                    style = opening.style,
+                    retiring = true,
+                    // The open's 0 -> 1 is the close's 1 -> 0: resume from the
+                    // very frame on screen instead of snapping back to full.
+                    initialFraction =
+                        (1f - WyuMorphPageState.morphWindowProgress).coerceIn(0f, 1f),
+                )
+                if (retiring == null) {
+                    retiring = abandoned
+                } else {
+                    // The parallel slot is already taken by a window that is
+                    // still on its way home. Give this one its own layer
+                    // instead of dropping it: no window on screen may freeze
+                    // mid-move just because a newer one was tapped.
+                    retiringLayers.add(abandoned)
+                    Log.d("WyuMorph", "abandoned open " + abandoned.route +
+                        " frac=" + abandoned.initialFraction + " layers=" + retiringLayers.size)
+                    // The leftovers are only ever a few frames of motion; keep
+                    // the stack bounded so a manic tap spree cannot pile up.
+                    while (retiringLayers.size > 3) retiringLayers.removeAt(0)
+                }
+            }
+            // Home has to be the current destination so the new morph can
+            // freeze its layers. This is a stack change, not an animation wait.
+            if (backStack.lastOrNull() == opening.route) {
+                navPopTo(opening.route, inclusive = true)
+            }
+        }
+        // A new morph always starts from home. If a return's page capture was
+        // cancelled before it popped, the destination would still be on top;
+        // fix the stack now so the home layers are captured from the real home.
+        if (backStack.lastOrNull() != "home") {
+            navResetToHome()
+        }
+        returnReopen.value = false
+        returnMorph = retiring
+        // The page mask belongs to the window that is being handed over, and
+        // that window is now only a parallel visual layer. Drop the mask here,
+        // synchronously: until the new window publishes its own rect and
+        // progress, the page that is leaving the stack must not keep wearing
+        // the old window's mask — it would sit at the old window's geometry
+        // while the parallel close keeps shrinking its own, and the seam
+        // between the two shows the home straight through. The new overlay
+        // claims the token again on its first frame.
+        WyuMorphPageState.invalidateWindows()
+        WyuMorphPageState.contentProgress = 1f
+        WyuMorphPageState.returnSettling = false
+        // Synchronous, so the very next DOWN is not mistaken for a press on a
+        // pure opening (which must ignore everything except BACK).
+        WyuMorphPageState.openingOnly = false
+        settleMorphState()
+        return true
+    }
+
+    val openTool: (String, SharedCardSnapshot?, WyuMorphStyle) -> Unit =
+        { toolRoute, card, style ->
+        // No "cardMorph == null" / "openPending" guard any more: a tap that
+        // arrives while a snapshot is being recorded supersedes that job
+        // instead of being silently dropped.
+        val ghost = card?.takeIf { !it.bounds.isEmpty && !it.bitmap.isRecycled }
+        ghostSnapshot = ghost
+        if (card != null && activity != null) {
+                // Whether a live morph was on screen when this tap arrived.
+                // Read *before* cancelling anything, so the new window knows
+                // it must not sink and shrink the page a second time.
+                val interrupted = cardMorph != null ||
+                    returnMorph?.retiring == false || openJob?.isActive == true
+                val gen = ++openGen[0]
+                openJob?.cancel()
+                openPending.value = false
+                val preempted = preemptForInput()
+                // preemptForInput cleared the ghost of the open it superseded;
+                // this tap owns the screen now, so put its own ghost back.
+                ghostSnapshot = ghost
+                openPending.value = true
+                openJob = scope.launch {
+                    // Only layout frames when a window was handed over,
+                    // never animation frames. The retiring close keeps
+                    // playing in parallel while these are captured.
+                    if (preempted) {
+                        withFrameNanos { }
+                        withFrameNanos { }
+                    }
+                    if (openGen[0] != gen) return@launch
+                    // Blank the source card for the capture frame only: the
+                    // home layers become the morph's backdrop for the whole
+                    // flight, and a card baked into them would sit frozen under
+                    // the window — and, with the close's landing rebound,
+                    // visibly doubled beside the copy that is still moving.
+                    // recordHomeLayers restores it the moment the page layer
+                    // has been read, so the live card never blinks out.
+                    val layers = recordHomeLayers(hideRoute = toolRoute)
+                    if (openGen[0] != gen) return@launch
+                    openPending.value = false
+                    cardSnapshots[toolRoute] = card
+                    morphStyles[toolRoute] = style
+                    if (layers != null) {
+                        homeLayers[toolRoute] = layers
+                        openCancel.value = false
+                        cardMorph = CardMorph(
+                            toolRoute,
+                            card,
+                            layers,
+                            style = style,
+                            // A morph born from an interrupt starts on a
+                            // page that is already at rest; sinking it a
+                            // second time is the "drops and shrinks" bug.
+                            suppressPageSettle = interrupted,
+                        )
+                        // From here until BACK, this opening accepts no other
+                        // operation. Set synchronously so the first frame is
+                        // already guarded, not one LaunchedEffect later.
+                        WyuMorphPageState.openingOnly = true
+                        // one LaunchedEffect later. The destination is live from
+                        // the very first morph frame, so its content is readable
+                        // while the window is still growing instead of only
+                        // appearing once the animation has finished.
+                        val top = backStack.lastOrNull()
+                        if (top != toolRoute) {
+                            if (top == "home") {
+                                navPush(toolRoute)
+                            } else {
+                                navPushFromHome(toolRoute)
+                            }
+                        }
+                        // Tool data must load at once. Previously this stayed
+                        // false until onFinished, so the whole secondary page
+                        // looked empty for the entire animation.
+                        WyuMorphPageState.morphSettled = true
+                        // Take the page's pixels now, while the destination is
+                        // composing, so a BACK in the middle of this opening has
+                        // them in hand. Nothing waits on it: the open plays
+                        // exactly as before, and the interrupt simply finds the
+                        // page already there instead of capturing it first.
+                        //
+                        // The wait before the request is what keeps home out of
+                        // this snapshot: `navigate()` has already updated the
+                        // back stack, but the NavHost only swaps its content on
+                        // a later composition, so a request raised on the next
+                        // frame can still be answered with the destination *it
+                        // came from*. Those few frames are the ones this waits
+                        // out — they cost nothing, the open does not wait on
+                        // this job at all.
+                        pagePrimeJob?.cancel()
+                        pagePrimeJob = scope.launch {
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            val page = recordNavHostPage(expectedRoute = toolRoute)
+                            // A shot without a mask was taken on a frame the
+                            // window did not own the page yet — that is the
+                            // level above, not the destination. Drop it rather
+                            // than paint home inside the reverse window.
+                            if (page == null || page.mask == null) return@launch
+                            val current = cardMorph ?: return@launch
+                            if (current.snapshot === card && current.page == null) {
+                                cardMorph = current.copy(page = page.bitmap, pageMask = page.mask)
+                            }
+                        }
+                        // The morph window now covers the ghost; release it
+                        // once the overlay has drawn.
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        if (ghostSnapshot === ghost) ghostSnapshot = null
+                    } else {
+                        // No capture, no morph: hand the slot back at once.
+                        WyuMorphPageState.flyingRoute = null
+                        WyuMorphPageState.morphSettled = true
+                        if (ghostSnapshot === ghost) ghostSnapshot = null
+                        navPush(toolRoute)
+                    }
+                }
+        } else {
+            navPush(toolRoute)
+        }
+    }
+
+    fun handleBack() {
+        val liveReturn = returnMorph?.takeUnless { it.retiring }
+        if (openPending.value || cardMorph != null || liveReturn != null) {
+            interruptOpening()
+            return
+        }
+        val top = backStack.lastOrNull()
+        if (top != null && top in morphRoutes) {
+            closeTool(top)
+        } else if (!navPop()) {
+            onExit()
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            // User input has the highest priority: the first DOWN stops a
+            // running return at its current frame.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    WyuMorphPageState.interruptMorph()
+                }
+            },
+    ) {
+        MorphBackdropDriver()
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    if (wallpaperCaptureRequested && !wallpaperCaptureDone[0]) {
+                        wallpaperLayer.record { this@drawWithContent.drawContent() }
+                        wallpaperCaptureDone[0] = true
+                    }
+                    drawContent()
+                },
+        ) {
+            WyuWindowBackdrop()
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    if (pageCaptureRequested && !pageCaptureDone[0]) {
+                        val wanted = pageCaptureRoute
+                        val showing = backStack.lastOrNull()
+                        if (wanted == null || wanted == showing) {
+                            WyuMorphPageState.pageMaskAtCapture =
+                                activePageMask(size.width, size.height)
+                            pageLayer.record { this@drawWithContent.drawContent() }
+                            pageCaptureDone[0] = true
+                        }
+                    }
+                    drawContent()
+                },
+        ) {
+            GlasmioNavDisplay(
+                backStack = backStack,
+                motion = motion,
+                modifier = Modifier.fillMaxSize(),
+                onBack = { handleBack() },
+                transitionSpec = {
+                    if (cardMorph != null || openPending.value) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        iosTransitionSpec<String>(layoutDirection, densityValue).invoke(this)
+                    }
+                },
+                popTransitionSpec = {
+                    if (returnRunning.value) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        iosPopTransitionSpec<String>(layoutDirection, densityValue).invoke(this)
+                    }
+                },
+                predictivePopTransitionSpec = { progress ->
+                    if (returnRunning.value) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        iosPredictivePopTransitionSpec<String>(layoutDirection, densityValue)(
+                            this,
+                            progress,
+                        )
+                    }
+                },
+            ) { route ->
+                NavEntry(key = route, contentKey = route) {
+                    CompositionLocalProvider(LocalWyuMorphRoute provides route) {
                 when (route) {
                     "home" -> {
                 // Stay sharp while a morph is on screen: the return overlay
@@ -192,12 +968,12 @@ fun WyuApp(
                     HomeScreen(
                         authVm = authVm,
                         scheduleVm = app.scheduleViewModel,
-                        onOpenCard = { tool -> openTool(tool.route) },
-                        onOpenIcon = { tool -> openTool(tool.route) },
+                        onOpenCard = { tool, card -> openTool(tool.route, card, WyuMorphStyle.Card) },
+                        onOpenIcon = { tool, card -> openTool(tool.route, card, WyuMorphStyle.Tile) },
                         onLogin = { openSubpage("me/login") },
                         onOpenJxgl = { openSubpage("me/jxgl") },
-                        onOpenSettings = { openTool(ROUTE_SETTINGS) },
-                        onOpenCommon = { openTool(ROUTE_COMMON) },
+                        onOpenSettings = { openTool(ROUTE_SETTINGS, null, WyuMorphStyle.Tile) },
+                        onOpenCommon = { openTool(ROUTE_COMMON, null, WyuMorphStyle.Tile) },
                     )
                 }
             }
@@ -470,10 +1246,298 @@ fun WyuApp(
             }
                     else -> Unit
                 }
+                    }
+                }
+            }
+        }
+        // A retiring close is only a parallel visual layer; for navigation and
+        // input purposes the screen belongs to the new morph or the live page.
+        val liveReturn = returnMorph?.takeUnless { it.retiring }
+        BackHandler(
+            enabled = currentRoute in morphRoutes &&
+                cardMorph == null &&
+                // A return that has not painted a window yet (its page snapshot
+                // is still being recorded) must not swallow BACK: that window
+                // is invisible, so there is nothing to interrupt.
+                (liveReturn == null || liveReturn.page == null),
+        ) {
+            closeTool(currentRoute)
+        }
+        BackHandler(
+            enabled = openPending.value || cardMorph != null || liveReturn != null,
+        ) {
+            // Back is the *only* operation accepted while a window is opening,
+            // and it reverses the morph — putting the live home back in the
+            // NavHost from the first frames of the interrupt, so its cards are
+            // tappable while the reverse plays. The page's own 返回 button
+            // reaches the same path (see [interruptOpening]).
+            interruptOpening()
+        }
+        ghostSnapshot?.let { ghost ->
+            val density = LocalDensity.current
+            Box(
+                Modifier
+                    .zIndex(MorphOpenZ - 1f)
+                    .offset { IntOffset(ghost.bounds.left, ghost.bounds.top) }
+                    .size(
+                        with(density) { ghost.bounds.width().toFloat().toDp() },
+                        with(density) { ghost.bounds.height().toFloat().toDp() },
+                    )
+                    .clip(
+                        RoundedCornerShape(with(density) { ghost.radiusPx.toDp() })
+                    ),
+            ) {
+                Image(
+                    bitmap = ghost.bitmap.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        cardMorph?.let { morph ->
+            CardMorphOverlay(
+                snapshot = morph.snapshot,
+                home = morph.home,
+                page = morph.page,
+                pageMask = morph.pageMask,
+                cancelRequested = openCancel.value,
+                style = morph.style,
+                route = morph.route,
+                modifier = Modifier.zIndex(MorphOpenZ),
+                suppressPageSettle = morph.suppressPageSettle,
+                onCovered = {
+                    // Fallback only: openTool already navigates in the same
+                    // frame the window is created, so the destination page is
+                    // live before this overlay draws its first frame.
+                    val top = backStack.lastOrNull()
+                    if (top != morph.route) {
+                        if (top == "home") {
+                            navPush(morph.route)
+                        } else {
+                            // A returning page is still on the stack; end the
+                            // stack at home -> new route.
+                            navPushFromHome(morph.route)
+                        }
+                    }
+                    WyuMorphPageState.morphSettled = true
+                },
+                onFinished = {
+                    openCancel.value = false
+                    cardMorph = null
+                    WyuMorphPageState.openingOnly = false
+                    WyuMorphPageState.morphSettled = true
+                    settleMorphState()
+                },
+                onCancelled = {
+                    // BACK already popped when the interrupt began; this is a
+                    // fallback for the rare case its snapshot capture failed.
+                    val popped = if (backStack.lastOrNull() == morph.route) {
+                        returnRunning.value = true
+                        navPop()
+                    } else {
+                        false
+                    }
+                    // Keep the overlay up until the page has actually left the
+                    // NavHost. Dropping it on a fixed frame count lifts it a
+                    // frame before home is composed, so the tool page shows up
+                    // once after the cancel animation has finished.
+                    scope.launch {
+                        if (popped) {
+                            val settled = withTimeoutOrNull(400) {
+                                snapshotFlow { backStack.toList() }.first { routes ->
+                                    routes.none { it == morph.route }
+                                }
+                            }
+                            if (settled == null) Log.w("WyuMorph", "cancel settle timed out")
+                        }
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        // This coroutine outlives the overlay. Compare the
+                        // snapshot (stable across copy(page = ...)) instead of
+                        // the input epoch: an incidental press during the
+                        // interrupt must not strand the overlay forever, while
+                        // a newer morph must never be cleared by this one.
+                        if (cardMorph?.snapshot !== morph.snapshot ||
+                            openPending.value
+                        ) return@launch
+                        cardMorph = null
+                        openCancel.value = false
+                        WyuMorphPageState.openingOnly = false
+                        WyuMorphPageState.morphSettled = true
+                        settleMorphState()
+                        homeLayers.remove(morph.route)
+                    }
+                },
+                onHandedOff = {
+                    // The reverse has landed back on the source slot and the
+                    // overlay is dissolving: let the live element show through
+                    // underneath, with the shadow it draws itself.
+                    if (cardMorph?.snapshot === morph.snapshot) {
+                        WyuMorphPageState.flyingRoute = null
+                    }
+                },
+            )
+        }
+        returnMorph?.let { morph ->
+            CardReturnOverlay(
+                snapshot = morph.snapshot,
+                page = morph.page,
+                pageMask = morph.pageMask,
+                home = morph.home,
+                reopenRequested = returnReopen.value,
+                style = morph.style,
+                // A leftover window keeps playing its exit, but it is
+                // background: it sits *under* the new container's blurred
+                // backdrop instead of floating sharp on top of it. It owns no
+                // input at that layer (see CardReturnOverlay); only its moving
+                // window is painted, and only where the new window is not.
+                modifier = Modifier.zIndex(MorphReturnZ),
+                retiring = morph.retiring,
+                // While the next window is being captured there is no other
+                // layer painting the backdrop. Let this retiring close keep
+                // doing it until the new morph exists, so the wallpaper never
+                // flashes back to its default zoom between two cards.
+                drawBackdrop = { cardMorph == null },
+                initialFraction = morph.initialFraction,
+                onTap = { returnReopen.value = true },
+                onHandedOff = {
+                    // The window has landed pixel-for-pixel on the live home and
+                    // is about to dissolve: hand the source slot back so the
+                    // card (and the shadow it draws itself) eases in under it.
+                    val live = returnMorph
+                    if (cardMorph == null && live?.retiring != true &&
+                        live?.snapshot === morph.snapshot
+                    ) {
+                        WyuMorphPageState.flyingRoute = null
+                    }
+                },
+                onSwap = {
+                    // Read the live state, not the captured `morph`: a running
+                    // LaunchedEffect keeps the lambda it started with, and the
+                    // overlay may have been marked retiring afterwards.
+                    if (returnMorph?.retiring == true) {
+                        // Parallel close finished. Detach only this overlay:
+                        // the new morph owns the navigation, the title and the
+                        // source slot, so none of them may be touched here.
+                        returnMorph = null
+                        returnReopen.value = false
+                        if (cardMorph == null) settleMorphState()
+                    } else {
+                        // Normally already popped when the return started; this is
+                        // only a fallback. Home has had the full animation to
+                        // compose, so the overlay can come off immediately.
+                        if (backStack.lastOrNull() == morph.route) {
+                            navPop()
+                        }
+                        // The return finished without being reopened; its saved
+                        // page state would otherwise pile up, so drop it.
+                        returnMorph = null
+                        returnReopen.value = false
+                        settleMorphState()
+                        cardSnapshots.remove(morph.route)
+                        homeLayers.remove(morph.route)
+                        // Keep card taps waiting for a 50ms margin after the window
+                        // lands, so the next snapshot comes from the settled home.
+                        scope.launch {
+                            delay(50)
+                            WyuMorphPageState.returnSettling = false
+                        }
+                    }
+                },
+                onReopened = {
+                    if (returnMorph?.retiring == true) {
+                        returnMorph = null
+                        returnReopen.value = false
+                    } else {
+                        // The page was popped when the return started; bring it
+                        // back with its saved state and only then lift the overlay.
+                        scope.launch {
+                            if (backStack.lastOrNull() != morph.route) {
+                                navPush(morph.route)
+                                val restored = withTimeoutOrNull(300) {
+                                    snapshotFlow { backStack.toList() }.first { routes ->
+                                        routes.any { it == morph.route }
+                                    }
+                                }
+                                if (restored == null) Log.w("WyuMorph", "reopen settle timed out")
+                            }
+                            // A second BACK may have turned this very window
+                            // around while the page was being restored: it
+                            // belongs to the close again. Dropping it here would
+                            // put the page back on screen with no animation,
+                            // which is exactly the "my back press did nothing"
+                            // the reopen interrupt is meant to avoid.
+                            if (!returnReopen.value ||
+                                returnMorph?.snapshot !== morph.snapshot
+                            ) return@launch
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            if (!returnReopen.value ||
+                                returnMorph?.snapshot !== morph.snapshot
+                            ) return@launch
+                            returnMorph = null
+                            returnReopen.value = false
+                            settleMorphState()
+                            delay(50)
+                            WyuMorphPageState.returnSettling = false
+                        }
+                    }
+                },
+            )
+        }
+        // Leftover windows from a rapid switch. They sit above the new morph so
+        // their move stays visible until it ends, but they own nothing: no
+        // navigation, no input, no shared clocks, no backdrop.
+        retiringLayers.forEach { layer ->
+            key(layer.snapshot) {
+                CardReturnOverlay(
+                    snapshot = layer.snapshot,
+                    page = layer.page,
+                    pageMask = layer.pageMask,
+                    home = layer.home,
+                    reopenRequested = false,
+                    style = layer.style,
+                    modifier = Modifier.zIndex(MorphReturnZ),
+                    retiring = true,
+                    initialFraction = layer.initialFraction,
+                    onTap = {},
+                    onSwap = {
+                        retiringLayers.remove(layer)
+                        Log.d("WyuMorph", "leftover closed " + layer.route)
+                    },
+                    onReopened = { retiringLayers.remove(layer) },
+                    // Painted only in the frames before the new window exists;
+                    // from then on the new morph owns every pixel of the screen.
+                    drawBackdrop = { cardMorph == null },
+                )
             }
         }
     }
 }
+
+private data class PageShot(val bitmap: Bitmap, val mask: PageMask?)
+
+private data class CardMorph(
+    val route: String,
+    val snapshot: SharedCardSnapshot,
+    val home: SharedHomeLayers,
+    val page: Bitmap? = null,
+    val pageMask: PageMask? = null,
+    val style: WyuMorphStyle = WyuMorphStyle.Tile,
+    val suppressPageSettle: Boolean = false,
+)
+
+private data class CardReturn(
+    val route: String,
+    val snapshot: SharedCardSnapshot,
+    val page: Bitmap?,
+    val home: SharedHomeLayers?,
+    val pageMask: PageMask? = null,
+    val style: WyuMorphStyle = WyuMorphStyle.Tile,
+    val retiring: Boolean = false,
+    val initialFraction: Float = 0f,
+)
 
 /**
  * 绑定宿舍 / 热水设备的一级路由壳。每一级选择是独立 destination，选中后

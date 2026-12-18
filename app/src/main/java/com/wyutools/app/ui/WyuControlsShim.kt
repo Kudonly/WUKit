@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
@@ -130,9 +132,13 @@ fun Switch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val view = LocalView.current
     GlasmioSwitch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = { next ->
+            WyuHaptics.tap(view)
+            onCheckedChange(next)
+        },
         modifier = modifier,
         enabled = enabled,
         // The library defaults to system green; follow the active Monet palette instead.

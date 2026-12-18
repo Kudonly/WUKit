@@ -252,3 +252,16 @@
 - **开关接通莫奈主色**：`WyuControlsShim.Switch` 调 `GlasmioSwitch` 时显式传 `onTintColor = WyuColorScheme.current.primary`。Glasmio 0.1.7 的默认开启轨道是固定系统绿，现在跟随当前壁纸/取色方案生成的莫奈 `primary`；演示模式、课表设置、校园网日志三个开关同时生效。
 - **清掉 Miuix 兼容层命名**：`ui/MiuixCompat.kt` 重命名为 `ui/WyuDialogs.kt`，`MiuixConfirmDialog` 重命名为 `WyuConfirmDialog`，6 处调用（Me 1、Lxt 3、Gym 2）同步更新；实现仍是 `WyuOverlayDialog + GlasmioAlertDialog`，视觉无变化。
 - **构建校验**：`compileReleaseKotlin` / `assembleRelease` 通过；APK 6.5 MB；`zipalign -c -P 16 -v 4` 三个 arm64 `.so` 全 OK。设备 adb 仍离线，未真机验证开关颜色随壁纸/取色方案变化。
+
+
+## 15. 进度快照（2026-12-18 09:48，产物 `wyu-morph-20261218-0948.apk`）
+
+- **开关触感反馈**：`WyuControlsShim.Switch` 的 `onCheckedChange` 先调 `WyuHaptics.tap(view)`（系统 `VIRTUAL_KEY` 短震，遵循系统触感设置，无需权限），再回调业务状态；演示模式、课表设置、校园网日志三处开关统一生效。
+- **恢复常用卡片 / 更多图标的一镜到底转场**（仅这两类入口，其余页面仍走 Glasmio 原生转场）：
+  - 恢复 `ui/CardMorph.kt`（卡片窗口、图标窗口、共享时钟 `MorphBackdropState`、`CardMorphOverlay` / `CardReturnOverlay`、页面遮罩 `pageMask` / `activePageMask`），适配当前 Glasmio 主题：`WyuColorScheme.current.surface` 取底色，`squirclePath` 改用 `ContinuousRoundedRectangle` 连续圆角，快照坐标统一为窗口坐标。
+  - 新增 `ui/WyuMorphState.kt`：`SharedCardSnapshot`、`SharedHomeLayers`、`LocalWyuMorphRoute` 与 `WyuMorphPageState`（flyingRoute / contentProgress / suppressPageBackground / 窗口令牌 / homePagerMoving）。
+  - `WyuPageScaffold` 接入遮罩缩放与位移、捕获帧透明背景、内容层 `contentProgress` 微缩/下沉。
+  - `ToolsScreen.ToolCard` 与 `MoreScreen` 图标格在点击帧用 `GraphicsLayer` 录制自身位图 + 窗口 bounds + 圆角半径；触点隐藏/飞回通过 `flyingRoute` 控制。
+  - `MainActivity` 把旧 `NavHost` 编排迁到 navigation3 的 `backStack`：保留开场捕获、幽灵卡片、返回页快照、打断反转、并行退场层；`GlasmioNavDisplay` 的 `transitionSpec` / `popTransitionSpec` / `predictivePopTransitionSpec` 仅在 morph 路由时回 `EnterTransition.None togetherWith ExitTransition.None`，其余继续调 `iosTransitionSpec` 等原生实现。
+  - `HomeScreen` 标签切换时上报 `homePagerMoving`，返回中的窗口会立刻让出屏幕。
+- **验证**：`compileReleaseKotlin` / `assembleRelease` 通过；APK 6.6 MB；`zipalign -c -P 16 -v 4` 三个 arm64 `.so` 全 OK。设备 adb 仍离线，未真机验证（装机后重点看：常用卡片开合、更多图标开合、快速连点/打断、返回手势）。

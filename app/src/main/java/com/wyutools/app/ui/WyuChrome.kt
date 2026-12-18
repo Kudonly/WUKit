@@ -196,6 +196,7 @@ fun WyuPageScaffold(
     topBar: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val morphRoute = LocalWyuMorphRoute.current
     val surface = WyuColorScheme.current.surface
     val wallpaper = LocalWyuWallpaper.current
     val dark = LocalWyuDarkTheme.current
@@ -232,13 +233,36 @@ fun WyuPageScaffold(
     val backgroundBackdrop = rememberLayerBackdrop()
     val bodyBackdrop = rememberLayerBackdrop()
     val pageBackdrop = rememberCombinedBackdrop(backgroundBackdrop, bodyBackdrop)
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            // Opening mask: only the page whose route is being revealed by the
+            // card/icon morph is scaled to the growing window; every other page
+            // and home keeps 1:1 geometry.
+            .graphicsLayer {
+                val mask = if (morphRoute != null && morphRoute == WyuMorphPageState.morphRoute) {
+                    activePageMask(size.width, size.height)
+                } else {
+                    null
+                }
+                if (mask != null) {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = mask.scale
+                    scaleY = mask.scale
+                    translationX = mask.x
+                    translationY = mask.y
+                }
+            },
+    ) {
         Box(
             Modifier
                 .matchParentSize()
                 .layerBackdrop(backgroundBackdrop)
                 .trackBackdropPosition(backgroundBackdrop)
                 .drawBehind {
+                    // One morph capture frame records home with its wallpaper
+                    // suppressed so the layers can be split apart.
+                    if (WyuMorphPageState.suppressPageBackground) return@drawBehind
                     when {
                         pageBrush != null -> drawRect(brush = pageBrush)
                         customWallpaper != null -> drawWyuImageCover(customWallpaper, customDim)
@@ -267,7 +291,12 @@ fun WyuPageScaffold(
                             .trackBackdropPosition(bodyBackdrop)
                             .nestedScroll(pull.connection)
                             .graphicsLayer {
-                                translationY = pull.contentOffset
+                                val morph = WyuMorphPageState.contentProgress
+                                translationY = pull.contentOffset +
+                                    (1f - morph) * WyuMorphPageState.ContentLift.toPx()
+                                val scale = 1f - WyuMorphPageState.ContentShrink * (1f - morph)
+                                scaleX = scale
+                                scaleY = scale
                             },
                     ) {
                         content(PaddingValues(top = topHeight.toDp()))

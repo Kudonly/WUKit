@@ -64,7 +64,7 @@ fun ToolsContent(
     todayTodoCount: Int,
     /** 今日的课有几节；null 表示还没有课表（未登录或未加载）。 */
     todayCourseCount: Int?,
-    onOpen: (WyuTool) -> Unit,
+    onOpen: (WyuTool, SharedCardSnapshot?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -79,22 +79,25 @@ fun ToolsContent(
         tools.forEach { tool ->
             when (tool) {
                 WyuTool.Schedule -> ScheduleToolEntry(
+                    route = tool.route,
                     focus = scheduleFocus,
                     week = scheduleWeek,
-                    onClick = { onOpen(tool) },
+                    onClick = { snap -> onOpen(tool, snap) },
                 )
 
                 WyuTool.Today -> TodayToolEntry(
+                    route = tool.route,
                     todoCount = todayTodoCount,
                     courseCount = todayCourseCount,
-                    onClick = { onOpen(tool) },
+                    onClick = { snap -> onOpen(tool, snap) },
                 )
 
                 else -> ToolEntry(
+                    route = tool.route,
                     icon = tool.icon,
                     title = tool.title,
                     summary = tool.summary,
-                    onClick = { onOpen(tool) },
+                    onClick = { snap -> onOpen(tool, snap) },
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -117,7 +120,8 @@ fun ToolsContent(
 
 @Composable
 private fun ToolCard(
-    onClick: () -> Unit,
+    onClick: (SharedCardSnapshot?) -> Unit,
+    route: String,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = WyuCardCornerRadius,
     color: Color? = null,
@@ -129,9 +133,56 @@ private fun ToolCard(
     } else {
         CardDefaults.defaultColors()
     }
+    val graphicsLayer = rememberGraphicsLayer()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val radiusPx = with(density) { cornerRadius.toPx() }
+    val cardBounds = remember { Rect() }
+    var launching by remember { mutableStateOf(false) }
+    val openCard: () -> Unit = {
+        WyuMorphPageState.interruptMorph()
+        if (cardBounds.isEmpty || launching) {
+            if (!launching) onClick(null)
+        } else {
+            launching = true
+            scope.launch {
+                val bitmap = runCatching {
+                    graphicsLayer.toImageBitmap().asAndroidBitmap()
+                }.getOrNull()
+                launching = false
+                onClick(
+                    bitmap?.let {
+                        SharedCardSnapshot(
+                            bitmap = it,
+                            bounds = Rect(cardBounds),
+                            radiusPx = radiusPx,
+                        )
+                    },
+                )
+            }
+        }
+    }
     Card(
-        onClick = onClick,
-        modifier = modifier,
+        onClick = openCard,
+        modifier = modifier
+            // The card in flight leaves its slot empty; layout stays put so the
+            // morph target never shifts.
+            .graphicsLayer {
+                alpha = if (WyuMorphPageState.flyingRoute == route) 0f else 1f
+            }
+            .onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInWindow()
+                cardBounds.set(
+                    bounds.left.roundToInt(),
+                    bounds.top.roundToInt(),
+                    bounds.right.roundToInt(),
+                    bounds.bottom.roundToInt(),
+                )
+            }
+            .drawWithContent {
+                graphicsLayer.record { this@drawWithContent.drawContent() }
+                drawLayer(graphicsLayer)
+            },
         insideMargin = PaddingValues(0.dp),
         cornerRadius = cornerRadius,
         colors = cardColors,
@@ -142,12 +193,13 @@ private fun ToolCard(
 
 @Composable
 private fun ToolEntry(
+    route: String,
     icon: ImageVector,
     title: String,
     summary: String,
-    onClick: () -> Unit,
+    onClick: (SharedCardSnapshot?) -> Unit,
 ) {
-    ToolCard(onClick = onClick) {
+    ToolCard(onClick = onClick, route = route) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -192,9 +244,10 @@ private fun ToolEntry(
  */
 @Composable
 private fun TodayToolEntry(
+    route: String,
     todoCount: Int,
     courseCount: Int?,
-    onClick: () -> Unit,
+    onClick: (SharedCardSnapshot?) -> Unit,
 ) {
     val primary = WyuColorScheme.current.primary
     val secondary = WyuColorScheme.current.onSurfaceVariantSummary
@@ -211,7 +264,7 @@ private fun TodayToolEntry(
             append(" 节课")
         }
     }
-    ToolCard(onClick = onClick) {
+    ToolCard(onClick = onClick, route = route) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -252,9 +305,10 @@ private fun TodayToolEntry(
 
 @Composable
 private fun ScheduleToolEntry(
+    route: String,
     focus: ScheduleFocus?,
     week: Int,
-    onClick: () -> Unit,
+    onClick: (SharedCardSnapshot?) -> Unit,
 ) {
     val primary = WyuColorScheme.current.primary
     val onSurface = WyuColorScheme.current.onSurface
@@ -274,7 +328,7 @@ private fun ScheduleToolEntry(
         }.filter { it.isNotBlank() }.joinToString(" · ")
     }.orEmpty().ifBlank { "好好休息吧！( ˘ω˘ )" }
 
-    ToolCard(onClick = onClick) {
+    ToolCard(onClick = onClick, route = route) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
