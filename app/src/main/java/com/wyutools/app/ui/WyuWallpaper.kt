@@ -369,13 +369,12 @@ object WyuAppearance {
 
     /**
      * 某一路由实际使用的玻璃通透度。
-     * - home（常用/更多/我 三页）：不管设置选哪档都强制 0（通透），大玻璃卡与
-     *   顶栏钮、底栏、小控件一致，不随「着色」档变浑；
-     * - 其余二级页：着色档 1（着色），通透档 0.5（库的默认通透度）。
+     * - 着色档：所有页面统一 1（着色）；
+     * - 通透档：home 强制 0（通透），其余二级页统一 0.5（库的默认通透度）。
      */
     fun effectiveGlassDiffusion(selected: Float, isHome: Boolean): Float = when {
-        isHome -> GlassDiffusionClear
         isGlassTinted(selected) -> GlassDiffusionTinted
+        isHome -> GlassDiffusionClear
         else -> DefaultGlassDiffusion
     }
 

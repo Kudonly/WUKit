@@ -44,6 +44,7 @@ import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassSamplingScaleMultiplier
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
@@ -52,6 +53,12 @@ import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioTextField
 
+/**
+ * 大卡片原生玻璃的采样倍率：在 Glasmio 自适应采样率（1/4~1/2）之上再乘 0.5，
+ * 实际 backdrop 纹理降到 1/8~1/4。只降效果纹理，圆角轮廓/文字/高光仍原生分辨率。
+ * 仅作用于 WyuGlass.Card 的实时 GlassSurface，不动底栏和顶栏小控件。
+ */
+private const val WyuLargeCardSamplingScaleMultiplier = 0.5f
 private const val CardGlassAlpha = 0.55f
 private const val CardSoftGlassAlpha = 0f
 
@@ -238,11 +245,11 @@ private const val CompactGlassBlurRadius = 30f
  * [LocalWyuTranslucentCards]. Cards there bypass the live lens entirely and
  * draw a cheap semi-transparent tint (sampled from the wallpaper average and
  * lightened) directly over the wallpaper through [WyuTranslucentGlassCard].
- * All three home tabs always use the live automatic navigation-glass recipe
- * (material=null, matching GlasmioNavigationBar) at diffusion 0 — even when the
- * global diffusion is tinted and even on preset wallpapers — so large cards
- * match the bottom bar's clear look. Other preset-wallpaper cards keep their
- * cheap solid colour, and bottom-sheet cards keep their opaque solid treatment.
+ * Home keeps the normal route-dependent glass material (clear when the
+ * transparent tier is selected, tinted when tinted is selected); preset
+ * wallpapers keep their cheaper solid colour. Other preset-wallpaper cards
+ * keep their cheap solid colour, and bottom-sheet cards keep their opaque
+ * solid treatment.
  */
 @Composable
 fun Card(
@@ -274,16 +281,11 @@ fun Card(
     val customTint = colors.color.takeIf {
         it.alpha > 0.01f && it != baseContainer && it != scheme.surfaceContainer
     }
-    // 首页（常用/更多/我）所有大卡片强制走通透档，且材质与 GlasmioNavigationBar
-    // 底栏保持同一配方：material=null（自动尺寸的原生导航玻璃，而非显式
-    // RegularMedium/Clear）。再加上 home 的有效 diffusion=0，大卡的 faceFill、
-    // roll-off、饱和度和折射与底栏通透时一致。
-    // 首页也不再因预设壁纸走静态纯色，统一实时采样。
-    val homeForceClear = LocalWyuMorphRoute.current == "home"
+    // 预设壁纸是静态渐变，实时采样玻璃不划算：改用按玻璃态算出的纯色。
+    // 自定义照片仍然逐帧采样，保留照片透出来的玻璃观感。
     val wallpaper = LocalWyuWallpaper.current
-    val solidGlass = liveBackdrop == null && (
-        forceSolidGlass || (wallpaper != WyuWallpaper.Custom && !homeForceClear)
-    )
+    val solidGlass = liveBackdrop == null &&
+        (forceSolidGlass || wallpaper != WyuWallpaper.Custom)
     // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
     // 不再读通透度 LocalGlassAppearance：调通透度不会触发每张卡片重算颜色。
     val solidColor = remember(dark, wallpaper, customTint, solidGlass) {
@@ -322,12 +324,13 @@ fun Card(
         LocalContentColor provides colors.contentColor,
         LocalGlassContentColor provides colors.contentColor,
     ) {
+        CompositionLocalProvider(
+            LocalGlassSamplingScaleMultiplier provides WyuLargeCardSamplingScaleMultiplier,
+        ) {
         GlassSurface(
             modifier = modifier,
             shape = shape,
-            // 底栏 GlasmioNavigationBar 未指定 material，走自动尺寸的原生配方；
-            // 首页大卡同样传 null 才能与底栏的 Clear 通透度一致（显式 Clear 更清）。
-            material = if (homeForceClear && liveBackdrop == null) null else NavigationGlassMaterial.RegularMedium,
+            material = NavigationGlassMaterial.RegularMedium,
             backdrop = liveBackdrop ?: LocalGlassBackdrop.current,
             navigationSurfaceColor = if (solidGlass) {
                 solidColor ?: customTint ?: baseContainer
@@ -350,6 +353,7 @@ fun Card(
             } else {
                 Column(modifier = Modifier.padding(insideMargin), content = content)
             }
+        }
         }
     }
 }

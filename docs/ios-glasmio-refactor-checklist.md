@@ -509,3 +509,26 @@
 - 用户：“微调跟底栏通透度保持一致”。查库：`WyuNavigatorBar`→`GlasmioNavigationBar` 的 `navigationGlassBackground` 没传 `material`（null），`NavigationMaterialRecipe.resolve` 走自动尺寸的原生导航玻璃；home 的有效 `glassDiffusion` 已是0，与底栏同一 LocalGlassAppearance。上轮 home 大卡传 `NavigationGlassMaterial.Clear`，Clear 比底栏自动配方更清（饱和度1.06/白1.08/rolloff0），视觉不完全一致。
 - 修正 `WyuGlass.Card`：homeForceClear && liveBackdrop==null 时 `material = null`（不再 Clear，也不 RegularMedium），其余保持 `NavigationGlassMaterial.RegularMedium`。这样大卡与底栏共用自动尺寸原生配方、glassDiffusion0、默认 alpha multiplier1.25；faceFill/roll-off/饱和度/折射一致。home 预设壁纸仍不走 solidGlass、liveBackdrop原样；其它页/半透明卡不变。注释/KDoc同步。
 - assembleRelease成功；`wyu-matchbar-20261218-1531.apk` 7,022,215B sha256 `154513ca7150f7dd41561e4ed02c55893715c0da000fafbfb94defc50cbe7ba0`；zipalign OK，install -r成功 lastUpdateTime15:31:03 pid23874 crash空。只构建安装启动，用户自验。
+
+
+## 41. 回退首页三页大卡强制通透；大卡片原生 GlassSurface 采样分辨率再减半（15:43，产物 `wyu-nativelowres-20261218-1543.apk`）
+
+用户：“回退首页三页大卡片强制通透修改；完成4. 大幅降低采样分辨率”。第4项即上节方案：原生 GlassSurface backdrop 以更低分辨率采样，轮廓/文字/高光保持原生。
+
+### 回退强制通透（恢复 3c2990f 的两档路由行为）
+- `WyuAppearance.effectiveGlassDiffusion` 恢复：selected 着色→所有页面1；selected 通透→home0、其它二级页 Default .5。不再让 home 无视着色档。
+- `WyuGlass.Card` 删除 `homeForceClear`、material=null/Clear 特判、预设 wallpaper 也 live 的特判；恢复 `solidGlass = liveBackdrop==null && (forceSolidGlass || wallpaper != Custom)`、`material=NavigationGlassMaterial.RegularMedium`。首页Custom在通透档仍 diffusion0，着色档会随 selected 变1；预设仍solidColor；其它二级实时卡行为也恢复。
+- Settings 副标题去掉“首页始终保持通透”；着色状态说明恢复“当前：全部页面使用着色玻璃”。MainActivity/WyuGlass KDoc/WyuWallpaper 注释同步。**半透明性能卡、透明度滑条、平均色提亮、紧凑间距、转场静态位图、底栏/小控件均未动。**
+
+### 原生 GlassSurface 低分辨率采样（需要本地补丁 Glasmio）
+- 查库现状：`GlassSurface` 的合法采样区间原为 `0.25f..1f`（SamplingPolicy.kt），`navigationGlassCaptureScale(minDimDp)` 对合格形状返回 `(50/minDim).coerceIn(.25,.5)`，所以原来大卡实际已是1/4~1/2；只改 app 的渲染参数无法更低。且原 `GlassSurface`/`navigationGlassBackgroundResolved` 没有对外采样倍率。
+- 在 `/home/kud/glasmio-src`（独立仓库，分支 main，补丁提交 `10ccfac`，未推送上游）：
+  - 新 `glasmio-glass/.../glass/GlassSamplingQuality.kt`：`val LocalGlassSamplingScaleMultiplier = compositionLocalOf { 1f }`，0.25..1合法乘数，默认1保留原行为。
+  - `GlassSurface.kt`：读取/清洗乘数（有限、coerce 0.25..1）；thread 到内部 `navigationGlassBackgroundResolved(samplingScaleMultiplier=1f)` 并加入 remember keys；samplingScale lambda 改为 `navigationGlassCaptureScale(minDim/density)*samplingScaleMultiplier`（eligible 才乘）。这是仅玻璃的局部 CompositionLocal，不改现有 public 方法签名；GlassBottomBar/Button 等未提供该 local 继续乘1。
+  - `render/SamplingPolicy.kt`：`resolveBackdropSamplingScale` 下界 `0.25f→0.125f`，允许最终效果纹理采到1/8（注释同步）。其它调用仍请求原比例，不受影响。
+- **本地发布**：机器只有JDK17，glasmio-src原要求JDK21且缺NDK/CMake；临时把编译 options 改17、复用官方0.1.7 AAR里未改动的原 `.so`（C++源码未改）放在默认 jniLibs 构建，补全 `licenses/Apache-2.0.txt` 后运行 `:glasmio-glass:publishToMavenLocal` 成功（之后已还原临时 build.gradle/build.gradle.kts/license/jniLibs，glasmio-src只保留 runtime源码3文件提交）。本地 `~/.m2/repository/io/github/neoruaa/glasmio/glasmio-glass/0.1.7/glasmio-glass-0.1.7.aar` 2,082,413B sha256 `4640a4a0f5e53ad08101faf7706eb6cb10a9f5ceb7c95982de50833b0ebd2690`，含新 GlassSamplingQualityKt.class 与原四ABI `.so`；Gradle/app未见冲突。
+- Wyutools `settings.gradle.kts` dependencyResolutionManagement.repositories 最前加 `mavenLocal()`，让同坐标0.1.7优先取本机补丁版本（其它 Glasmio 模块仍用官方缓存）。**注意：这依赖本机 mavenLocal 补丁 AAR；换机器/清 ~/.m2 后要重打/发布该补丁，或后续把改动合入Glasmio上游发布新版本。** 本机 app compileReleaseKotlin 成功解析新 `LocalGlassSamplingScaleMultiplier`，确认用的不是官方旧 AAR。
+- App `WyuGlass.kt`：新常量 `WyuLargeCardSamplingScaleMultiplier=0.5f`；在 `WyuGlass.Card` 的 `GlassSurface` 外 `CompositionLocalProvider(LocalGlassSamplingScaleMultiplier provides .5f)`（同卡内容也在作用域内）。这样原自适应1/4~1/2 → 最终1/8~1/4；GPU侧效果纹理面积约降到原来的1/4。仅 WyuGlass.Card 的实时玻璃路径（大/中卡片），不改底栏、顶栏按钮等小控件；`solidGlass` 不采样的卡片自然无影响。圆角/轮廓/文字/高光仍按库的原生分辨率输出，不改布局/颜色/交互；性能收益未做Perfetto量化，用户自验观感与流畅度。
+
+### 验证
+- `:app:assembleRelease`成功；zipalign -P16 OK；install -r成功；am force-stop/start后pid628存活，crash buffer空。最终 `wyu-nativelowres-20261218-1543.apk` 7,038,831B sha256 `f29d4d6a6ed98e4425cc6c2d8abaed48d034ca24f4529edbc2f7c459677e79cb`；lastUpdateTime15:43:48。仅构建/安装/启动，用户自验视觉与性能。

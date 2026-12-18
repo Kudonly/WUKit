@@ -16,6 +16,9 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // WYU local patch: Glasmio glass 0.1.7 adds the scoped native backdrop
+        // sampling multiplier used by large cards (published from /home/kud/glasmio-src).
+        mavenLocal()
         if (System.getenv("CI") != "true") {
             maven { url = uri("https://maven.aliyun.com/repository/google") }
             maven { url = uri("https://maven.aliyun.com/repository/public") }

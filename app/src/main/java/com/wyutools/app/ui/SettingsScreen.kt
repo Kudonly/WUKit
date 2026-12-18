@@ -285,7 +285,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = "两档调节：通透更清透，着色更接近磨砂玻璃；首页始终保持通透",
+                        text = "两档调节：通透更清透，着色更接近磨砂玻璃",
                         style = WyuType.footnote1,
                         color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
@@ -305,7 +305,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = if (WyuAppearance.isGlassTinted(glassDiffusion)) {
-                            "当前：首页保持通透，其余二级页面使用着色玻璃"
+                            "当前：全部页面使用着色玻璃"
                         } else {
                             "当前：首页强制通透，其余二级页面统一使用默认通透度"
                         },
