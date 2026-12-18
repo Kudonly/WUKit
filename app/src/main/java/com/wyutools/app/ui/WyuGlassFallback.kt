@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -281,7 +280,7 @@ private fun boxBlurVertical(src: IntArray, dst: IntArray, width: Int, height: In
 /**
  * 非首页 · 自定义壁纸的卡片回退：不再让每张卡跑实时玻璃采样，而是直接从一次性
  * 生成的 1/8 高斯模糊壁纸里，按卡片在根窗口的位置裁出对应区域，再叠主题玻璃色、
- * 顶部柔光与细描边。返回按钮/点击语义、圆角、内边距、文字颜色与原 Card 一致。
+ * 顶部柔光（不再画边缘描边高光）。返回按钮/点击语义、圆角、内边距、文字颜色与原 Card 一致。
  */
 @Composable
 internal fun WyuBlurGlassCard(
@@ -314,7 +313,6 @@ internal fun WyuBlurGlassCard(
         dark -> 0.46f
         else -> 0.54f
     }
-    val rimColor = if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.62f)
     val sheen = Brush.verticalGradient(
         colors = listOf(
             Color.White.copy(alpha = if (dark) 0.075f else 0.20f),
@@ -327,8 +325,6 @@ internal fun WyuBlurGlassCard(
             .then(tapModifier)
             .onGloballyPositioned { rootOrigin = it.positionInRoot() }
             .drawWithCache {
-                val outline = shape.wyuOutlinePath(size, layoutDirection, this)
-                val rimWidth = 0.9.dp.toPx()
                 val destW = max(1, size.width.roundToInt())
                 val destH = max(1, size.height.roundToInt())
                 onDrawBehind {
@@ -348,7 +344,6 @@ internal fun WyuBlurGlassCard(
                     )
                     drawRect(tintColor.copy(alpha = tintAlpha))
                     drawRect(brush = sheen)
-                    drawPath(outline, color = rimColor, style = Stroke(width = rimWidth))
                 }
             },
         contentAlignment = Alignment.TopStart,

@@ -452,3 +452,10 @@
   - `active` 首次 true：`rememberGraphicsLayer` 正常 `drawContent()` 录进整页 layer（这一帧就是冻结前一刻的原实时玻璃），`recorded=true` 后 `drawLayer(layer)` 重放；同时 `LaunchedEffect(active)` 等第一帧录完后 `layer.toImageBitmap()` → `snapshot: MutableState<ImageBitmap?>`，以后只 `drawImage(snapshot)`。子级 GlassSurface/NavigationBar 的 backdrop 采样、折射、mip/缓存更新完全不再绘制；画面就是原始玻璃的像素，不换材质、不改色、不退纯色。位图就绪前短暂重放同一 DisplayList（内容已是静态录制），最多重试12帧，失败则继续用 layer 重放仍能保持视觉。
   - `active=false` 时 effect 清空 snapshot、recorded；转场落定回实时绘制。`rememberGraphicsLayer`/`ImageBitmap` 随 composition 释放，取消转场自动清理。新增 import `androidx.compose.ui.graphics.ImageBitmap`、`androidx.compose.ui.graphics.layer.drawLayer`（活动已有 rememberGraphicsLayer/drawWithContent/toImageBitmap）。
 - **验证/安装**：仅 assembleRelease / zipalign -P16 / install -r / am start / pid/crash；用户自验，没有自行截图/滑动。`wyu-freeze-static-20261218-1511.apk` 7,038,599字节 sha256 `edb9ba470f9c0a85d62bb6cd90cf79ffded95712793fa680591042c7b3d6ad38`；lastUpdateTime15:11:25，pid32319，crash buffer空。上一版 `wyu-freeze-lowres-20261218-1503.apk` 的首页纯色冻结已作废，着色低采样仍在。
+
+
+## 37. 性能模式卡片高斯模糊去除边缘高光（15:13，产物 `wyu-norim-20261218-1513.apk`）
+
+- 用户："性能模式的卡片高斯模糊去除边缘高光"。
+- 只改 `WyuGlassFallback.WyuBlurGlassCard`：删除 `rimColor`、`outline = shape.wyuOutlinePath(...)`、`rimWidth`、`drawPath(outline, color=rimColor, style=Stroke(0.9dp))`，移除不再用的 `Stroke` import；KDoc 更新为无边缘描边高光。保留预模糊底图、`tintColor`淡玻璃底、顶部白色柔光渐变、圆角、点击/内边距。只在性能模式自定义壁纸非首页卡片生效；预设纯色卡、首页实时卡、其它 live 玻璃不变。
+- assembleRelease 成功；zipalign -P16 OK；最终 `wyu-norim-20261218-1513.apk` 7,038,599B sha256 `142b3a22c8842063136a3dec7039e9ed8aa5f01b623b22af148fd2f88f8a10f7`；install -r 成功 lastUpdateTime15:13:23 pid4327 crash空。用户自验，只构建安装启动。
