@@ -240,6 +240,15 @@ fun WyuPageScaffold(
     val brightnessLight by WyuAppearance.customBrightnessLight.collectAsState()
     val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
     val customDim = wyuCustomWallpaperDim(if (dark) brightnessDark else brightnessLight)
+    // 除 home 外的二级页：自定义壁纸只生成一次 1/8 预模糊位图，卡片读它而不是实时采样。
+    val blurCardRoute = LocalWyuMorphRoute.current
+    val blurCardBackdrop = rememberWyuBlurCardBackdrop(
+        enabled = customWallpaper != null &&
+            blurCardRoute != null && blurCardRoute != "home",
+        source = customWallpaper,
+        dark = dark,
+        dim = customDim,
+    )
     val currentProgress = rememberUpdatedState(progress)
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
@@ -335,6 +344,7 @@ fun WyuPageScaffold(
             LocalOverscrollFactory provides WyuNoOpOverscrollFactory,
             LocalWyuCollapseBoost provides { pull.collapseBoost },
             LocalWyuPopupMenuBackdrop provides popupMenuBackdrop,
+            LocalWyuBlurCardBackdrop provides blurCardBackdrop,
         ) {
             SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
                 val topPlaceables = subcompose("wyu-top-bar") {

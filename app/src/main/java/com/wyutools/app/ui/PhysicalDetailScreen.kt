@@ -48,8 +48,6 @@ import io.github.neoruaa.glasmio.ui.rememberGlasmioSheetState
  * （形态 / 肺活量 / 速度 / 耐力 / 柔韧 / 爆发力 / 力量 / 加分 / 视力）各一张卡，
  * 每行是「项目名 —— 成绩 + 得分 + 等级」。
  */
-private val PhysicalSheetCardBlur = 20.dp
-
 @Composable
 internal fun PhysicalDetailSheet(
     test: PhysicalTest?,
@@ -160,7 +158,8 @@ private fun PhysicalSummaryCard(test: PhysicalTest) {
     // 卡片贴在 sheet 表面之上：背景取 sheet 自己的实时导出层，经高斯模糊的
     // 低分辨率缓存再交给玻璃材质，随 sheet 底色/透明度/拖动实时变化。
     val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
-    val cardBackdrop = rememberSheetBackdropRenderer(sheetBackdrop, PhysicalSheetCardBlur)
+    val cardBlur = rememberWyuDiffusionBlurDp()
+    val cardBackdrop = rememberSheetBackdropRenderer(sheetBackdrop, cardBlur)
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
@@ -211,7 +210,8 @@ private fun PhysicalSummaryCard(test: PhysicalTest) {
 @Composable
 private fun PhysicalGroupCard(group: PhysicalGroup) {
     val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
-    val cardBackdrop = rememberSheetBackdropRenderer(sheetBackdrop, PhysicalSheetCardBlur)
+    val cardBlur = rememberWyuDiffusionBlurDp()
+    val cardBackdrop = rememberSheetBackdropRenderer(sheetBackdrop, cardBlur)
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,

@@ -230,6 +230,13 @@ private const val CompactGlassBlurRadius = 30f
  * supplies the sampled source explicitly. A bottom sheet uses it for cards
  * that should sit as Gaussian-blurred glass over the sheet surface instead of
  * being flat colour fills. Leaving it null preserves every existing card path.
+ *
+ * On custom wallpaper, non-home pages provide [LocalWyuBlurCardBackdrop] (a
+ * one-off 1/8 Gaussian-blurred copy of the wallpaper). Cards there bypass the
+ * live lens entirely and draw a cheap crop of that cache through
+ * [WyuBlurGlassCard]; home keeps the real-time glass, preset wallpapers keep
+ * their even cheaper solid colour, and bottom-sheet cards keep their own
+ * high-quality sheet blur.
  */
 @Composable
 fun Card(
@@ -265,6 +272,23 @@ fun Card(
     }
     val tap: (() -> Unit)? = if (onClick != null) hapticClick(action = onClick) else null
     val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
+    val blurFallback = LocalWyuBlurCardBackdrop.current
+    if (blurFallback != null && liveBackdrop == null && !glassChildren &&
+        onLongPress == null && !LocalWyuSolidButtons.current
+    ) {
+        WyuBlurGlassCard(
+            modifier = modifier,
+            shape = shape,
+            backdrop = blurFallback,
+            dark = dark,
+            tint = customTint,
+            contentColor = colors.contentColor,
+            insideMargin = insideMargin,
+            onClick = tap,
+            content = content,
+        )
+        return
+    }
     // 卡片内的玻璃控件（按钮/胶囊等）采样卡片自己的表面，而不是直接采壁纸。
     // exportedBackdrop 录的是卡片表面本身（onDrawBehind + backdrop + surface/front），
     // 不含 content，所以按钮采它不会自引用。GlassSurface 内部还会把它作为
