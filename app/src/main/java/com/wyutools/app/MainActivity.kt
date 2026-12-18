@@ -115,6 +115,7 @@ import com.wyutools.app.ui.TodayScreen
 import com.wyutools.app.ui.WyuLaunchSplash
 import com.wyutools.app.ui.WyuMotion
 import com.wyutools.app.ui.WyuNavEnterMillis
+import io.github.neoruaa.glasmio.core.swipeBackExcluded
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavDisplay
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavHeaderMotion
 
@@ -1555,13 +1556,30 @@ private fun LxtBindDestination(
 }
 
 /**
+ * 走 morph 转场打开的一级页面（全部工具首页 + 设置 + 常用卡片）。这些页
+ * 不响应 GlasmioNavDisplay 的边缘右滑返回，只从各自返回按钮关闭。
+ */
+private val wyuSwipeBackBlockedRoutes: Set<String> =
+    WyuTool.entries.map { it.route }.toSet() + ROUTE_COMMON + ROUTE_SETTINGS
+
+/**
  * Destination wrapper kept as the single place pages are composed into the
  * nav display. Transitions are owned by GlasmioNavDisplay; pages are live at
  * full size the moment they enter the stack.
  */
 @Composable
 private fun WyuRoutePage(content: @Composable () -> Unit) {
-    content()
+    // 工具一级页屏蔽 GlasmioNavDisplay 的边缘右滑返回：页内横向手势
+    // （课表翻周、横向 chips、体育馆 tab）不该顺带触发返回。二级子页
+    // （登录、绑定、体测详情）不在集合里，右滑返回保留。
+    val route = LocalWyuMorphRoute.current
+    Box(
+        Modifier
+            .fillMaxSize()
+            .swipeBackExcluded(route != null && route in wyuSwipeBackBlockedRoutes),
+    ) {
+        content()
+    }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
