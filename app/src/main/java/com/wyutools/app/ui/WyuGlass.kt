@@ -25,6 +25,9 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -347,6 +350,32 @@ fun Card(
     // 通透档遵循旧液态玻璃通透档：保持 RegularMedium 的底色/折射，
     // 不切到完全透明的 NavigationGlassMaterial.Clear。
     val cardMaterial = NavigationGlassMaterial.RegularMedium
+    // ---------------------------------------------------------------------
+    // 动画期间的玻璃采样预载 / 静止显示。
+    //
+    // 一镜到底（以及它的捕获/退场）在进行时，动态玻璃卡不再逐帧向正在
+    // 缩放/变形的页面/壁纸 backdrop 重新采样。本卡在动画开始后的第一次绘制
+    // 把“预定位置上的实际玻璃效果”录进自己的持久 GraphicsLayer，此后动画
+    // 全程只回放这一帧；外层页面/共享元素的变换照常作用于该冻结层，所以它
+    // 像转场时的底栏一样是预先算好的静态玻璃纹理，不会闪烁或跟着窗口变形
+    // 重新滤波。动画结束(morphActive=false)立即丢回放、重新走真实 GlassSurface
+    // 动态采样与高光。读 state 放在 draw lambda 中，动画起止只触发重绘，不重组
+    // 卡片树。
+    // ---------------------------------------------------------------------
+    val frozenGlassLayer = rememberGraphicsLayer()
+    val frozenGlassValid = remember { booleanArrayOf(false) }
+    val morphFrozenModifier = Modifier.drawWithContent {
+        if (WyuMorphPageState.morphActive) {
+            if (!frozenGlassValid[0]) {
+                frozenGlassLayer.record { this@drawWithContent.drawContent() }
+                frozenGlassValid[0] = true
+            }
+            drawLayer(frozenGlassLayer)
+        } else {
+            frozenGlassValid[0] = false
+            this@drawWithContent.drawContent()
+        }
+    }
     CompositionLocalProvider(
         LocalContentColor provides colors.contentColor,
         LocalGlassContentColor provides colors.contentColor,
@@ -355,7 +384,7 @@ fun Card(
             LocalGlassSamplingScaleMultiplier provides WyuLargeCardSamplingScaleMultiplier,
         ) {
         GlassSurface(
-            modifier = modifier,
+            modifier = modifier.then(morphFrozenModifier),
             shape = shape,
             material = cardMaterial,
             backdrop = liveBackdrop ?: LocalGlassBackdrop.current,

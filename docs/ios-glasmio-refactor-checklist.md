@@ -792,3 +792,16 @@
   - 真正的卡片表面/图标glyph始终是 `drawLiveSurface(live.layer)`；foot/色列仅是纹理，不再作为结束时卡面，所以live shared element避免跳变的目标保留。
 - 其它保留：pool生命周期（pending/cached/retiring release）、源卡录制但flying时仅隐藏本地上屏、去ghost/per-session/yield/普通入口/i18n等所有前序。`drawFoot/drawCardSurface/cornerFilled/filledCardFor/footRow` 从dead code重新变为实际路径。
 - 验证：assembleRelease成功，git diff --check通过；zipalign-P16 OK；install-r成功 lastUpdate20:42:38 pid11549 crash空 speed0.9。`wyu-livefill-20261218-2042.apk` 7,038,831B sha256 `6e44037be623479f522bfb12d934b64122208e4fc26ee411cc1695219f20eee7`。只编译安装启动/代码审查，未自行手势；用户自验返回时live卡面不再跳、底边拉伸和图标表面列观感与旧版一致。基线dd5d44c。
+
+
+## 60. 动画过程中玻璃卡片改为预载静止玻璃效果，结束后恢复动态（20:47，产物 `wyu-frozen-glass-20261218-2047.apk`）
+
+用户：“在动画过程中，所有玻璃卡片的背景采样改成静止显示预定壁纸位置的玻璃效果，也就是预载好预定位置的背景，可以参考底栏在转场动画过程中的效果，动画结束后恢复动态”。
+
+- 修改 `WyuGlass.Card` 的动态 GlassSurface 路径（晨雾纯色/默认 demo 纯色/WyuBlurGlassCard静态回退不走此动态采样路径，本就不逐帧采）。给 GlassSurface modifier追加 `morphFrozenModifier = Modifier.drawWithContent { ... }`：
+  - 读取 `WyuMorphPageState.morphActive`（一镜到底打开/捕获/取消/返回整个阶段；状态在draw scope读取，只触发重绘不重组）。
+  - morphActive=true 且本卡尚未录制：立刻 `frozenGlassLayer.record { this@drawWithContent.drawContent() }`，把该卡此刻在它预定位置（layout位置、原页面/壁纸背景上）的**真实动态玻璃结果**录进 `rememberGraphicsLayer`（Activity/卡片生命周期的持久GraphicsLayer，不导出bitmap、不额外预采样）。`frozenGlassValid[0]=true`。
+  - 动画全过程只 `drawLayer(frozenGlassLayer)` 回放这一帧预载玻璃；即使外层一镜到底缩放/移动、页面在mask中变形，也不再让内部 GlassSurface 每帧向变化backdrop重新采样/重算高光。与底栏转场时“静止的预渲染玻璃效果”同一思路；外层共享元素/页面仍可正常做transform，冻结纹理随轮廓静态显示。
+  - morphActive=false 时置valid false并 `drawContent()`，立即恢复真正的实时 GlassSurface 动态采样/高光。无需改WyuGlass.Card普通状态，下一次进入动画会重新录制当前位置的新玻璃帧。
+- 与上轮live shared element关系：ToolCard的真实节点仍record到persistent pool layer；现在它内部的动态玻璃也先由本wrapper预载为静态RenderNode，所以pool/overlay回放的是静止玻璃效果。返回时源卡照常record但不本地绘制；handoff后同一层显示。动画结束恢复动态。底行foot/表面列填充、pool生命周期、去ghost/per-session/普通入口yield等完全不动。
+- 只改WyuGlass.kt（新增imports drawWithContent/rememberGraphicsLayer/drawLayer 和 frozen modifier）。assembleRelease成功，git diff --check通过；zipalign -P16 OK；install-r成功 lastUpdate20:47:54 pid18363 crash空 speed0.9。`wyu-frozen-glass-20261218-2047.apk` 7,038,831B sha256 `331486282d77549cf2b11eae29c6d3846dc0ee6d4f7babb128c720ce5e807e06`。仅编译安装启动/代码审查，未自行触摸UI；用户自验动画期间玻璃停下不动/无闪烁、结束瞬间恢复动态是否无跳色，及多个卡/切页/返回取消时的效果。基线46fb088。
