@@ -394,6 +394,9 @@ private fun MoreToolCell(
     val liftPx = with(density) { 3.dp.toPx() }
     val graphicsLayer = rememberGraphicsLayer()
     val surfacePool = LocalWyuMorphSurfacePool.current
+    // 只有这个共享图标在pool layer中录一帧静止玻璃/渐变帧，容器页不冻结。
+    val liveFrameSealed = remember { booleanArrayOf(false) }
+    val liveHiddenSeen = remember { booleanArrayOf(false) }
     val radiusPx = with(density) { MoreIconRadius.toPx() }
     val bounds = remember { Rect() }
     var launching by remember { mutableStateOf(false) }
@@ -560,12 +563,22 @@ private fun MoreToolCell(
                 .drawWithContent {
                     val live = surfacePool?.surfaceFor(tool.route)
                     if (live != null) {
-                        live.layer.record { this@drawWithContent.drawContent() }
-                        live.markRecorded()
-                        // Keep recording for the shared element while hiding
-                        // only the local copy during the return handoff.
-                        if (WyuMorphPageState.flyingRoute != tool.route) drawLayer(live.layer)
+                        val hiddenNow = WyuMorphPageState.flyingRoute == tool.route
+                        if (hiddenNow != liveHiddenSeen[0]) {
+                            liveHiddenSeen[0] = hiddenNow
+                            liveFrameSealed[0] = false
+                        }
+                        if (!liveFrameSealed[0]) {
+                            // Source-only static preload: the actual icon node is
+                            // recorded once, then replayed without live resampling.
+                            live.layer.record { this@drawWithContent.drawContent() }
+                            live.markRecorded()
+                            liveFrameSealed[0] = true
+                        }
+                        if (!hiddenNow) drawLayer(live.layer)
                     } else {
+                        liveFrameSealed[0] = false
+                        liveHiddenSeen[0] = false
                         graphicsLayer.record { this@drawWithContent.drawContent() }
                         drawLayer(graphicsLayer)
                     }

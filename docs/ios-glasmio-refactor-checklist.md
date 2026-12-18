@@ -805,3 +805,18 @@
   - morphActive=false 时置valid false并 `drawContent()`，立即恢复真正的实时 GlassSurface 动态采样/高光。无需改WyuGlass.Card普通状态，下一次进入动画会重新录制当前位置的新玻璃帧。
 - 与上轮live shared element关系：ToolCard的真实节点仍record到persistent pool layer；现在它内部的动态玻璃也先由本wrapper预载为静态RenderNode，所以pool/overlay回放的是静止玻璃效果。返回时源卡照常record但不本地绘制；handoff后同一层显示。动画结束恢复动态。底行foot/表面列填充、pool生命周期、去ghost/per-session/普通入口yield等完全不动。
 - 只改WyuGlass.kt（新增imports drawWithContent/rememberGraphicsLayer/drawLayer 和 frozen modifier）。assembleRelease成功，git diff --check通过；zipalign -P16 OK；install-r成功 lastUpdate20:47:54 pid18363 crash空 speed0.9。`wyu-frozen-glass-20261218-2047.apk` 7,038,831B sha256 `331486282d77549cf2b11eae29c6d3846dc0ee6d4f7babb128c720ce5e807e06`。仅编译安装启动/代码审查，未自行触摸UI；用户自验动画期间玻璃停下不动/无闪烁、结束瞬间恢复动态是否无跳色，及多个卡/切页/返回取消时的效果。基线46fb088。
+
+
+## 61. 纠正上一节过度范围：不再冻结容器页玻璃，只有共享元素自身静止预载（20:51，产物 `wyu-sharedpreload-20261218-2051.apk`）
+
+用户：“live shared element不要影响到容器页面，现在容器页面有问题，卡片玻璃背景会跳变，更多图标打开后还会出现容器页面模糊突然变清晰的问题”。
+
+- 根因是第60节把冻结 wrapper 加到了全局 `WyuGlass.Card`：动画期间所有容器页的动态玻璃卡也在 morphActive 首帧录成静态层。容器页的目标玻璃卡首次录制可能还在mask缩放/组合中，纹理偏软；动画结束统一解冻回动态，出现卡片背景跳变、更多图标目标页从模糊突然变清楚。这属于全局冻结对容器页的副作用。
+- **撤销全局冻结**：`WyuGlass.kt` 通过 git 恢复到46fb088（仅撤销d806396的frozenGlassLayer/morphFrozenModifier及3个仅它为加的imports）。现在普通 `WyuGlass.Card` 在动画中/结束都按库原来的动态采样路径，不受morphActive开关影响；容器页不再被冻结/解冻，卡片玻璃背景不跳、不会因录像软而突然变清楚。第60节整体方案作废（仅保留其“共享元素本身静态”的意图，改成下一条的source-only实现）。
+- **仅源共享元素静止预载**（ToolsScreen.ToolCard / MoreToolScreen.MoreToolCell）：各增加 `liveFrameSealed/liveHiddenSeen` remember布尔数组。drawWithContent仅当 `surfacePool.surfaceFor(route)` 返回本卡共享surface时：
+  - 当进入共享阶段（live surface active）尚未sealed，调用 `live.layer.record { 真卡drawContent() }` + markRecorded **一次**，sealed=true；以后这张卡的pool RenderNode动画全程直接drawLayer，不再重采或重录（真正的预载静态玻璃/图标）；容器页的其它WyuGlass.Card完全无关。
+  - `hiddenNow = flyingRoute == route` 变化时（open→return、return→handoff）重置sealed，让真正回到home的同一节点录一帧新的实际玻璃状态再冻结，保持live shared element终点一致。
+  - 无pool surface（普通状态/池释放后）恢复原局部graphicsLayer录制；sealed/hiddenSeen false。flying时仍不本地drawLayer，overlay画同一layer；handoff后本地显示同一静态帧。
+  - ToolCard/More的真实surface内容不再每次draw重录，只共享源自己的RenderNode静止回放；目标容器页其它卡照常动态。
+- 保留46fb088所有功能：live shared element pool、原cornerFilled/footRow/drawFoot/drawCardSurface底行&表面列算法、去ghost、per-session、全局0.9、yield普通入口等。
+- 验证：assembleRelease成功，git diff --check通过；zipalign -P16 OK；install-r成功 lastUpdate20:51:08 pid22426 crash空 speed0.9。`wyu-sharedpreload-20261218-2051.apk` 7,038,831B sha256 `dbd7e7f7564cb2aa562034adf62ff4c7f97efe1ea4c15e8ea938d4fe6ca86e45`。只编译安装启动/代码审查，未自行手势；用户自验容器页卡片玻璃不跳、More打开页清晰度不突变、共享卡自身仍保持静止玻璃。基线d806396。

@@ -134,6 +134,10 @@ private fun ToolCard(
     }
     val graphicsLayer = rememberGraphicsLayer()
     val surfacePool = LocalWyuMorphSurfacePool.current
+    // 仅这张共享元素卡：pool中的live layer只在进入共享角色时录制一帧，
+    // 动画期间像预载玻璃图一样静态回放；其它容器页玻璃卡完全不受影响。
+    val liveFrameSealed = remember { booleanArrayOf(false) }
+    val liveHiddenSeen = remember { booleanArrayOf(false) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val radiusPx = with(density) { cornerRadius.toPx() }
@@ -194,14 +198,26 @@ private fun ToolCard(
             .drawWithContent {
                 val live = surfacePool?.surfaceFor(route)
                 if (live != null) {
-                    // Record the actual composable into the persistent shared
-                    // layer. Same node on the returning home also refreshes it.
-                    live.layer.record { this@drawWithContent.drawContent() }
-                    live.markRecorded()
-                    // On return the overlay is the only visible copy; still
-                    // record the real node so its persistent layer is current.
-                    if (WyuMorphPageState.flyingRoute != route) drawLayer(live.layer)
+                    val hiddenNow = WyuMorphPageState.flyingRoute == route
+                    if (hiddenNow != liveHiddenSeen[0]) {
+                        // Opening→return handoff or handed back to live home:
+                        // allow exactly one fresh preload frame from the real node.
+                        liveHiddenSeen[0] = hiddenNow
+                        liveFrameSealed[0] = false
+                    }
+                    if (!liveFrameSealed[0]) {
+                        // Only this source shared card is preloaded/frozen. Once
+                        // sealed, the persistent layer is replayed as static glass.
+                        live.layer.record { this@drawWithContent.drawContent() }
+                        live.markRecorded()
+                        liveFrameSealed[0] = true
+                    }
+                    // On return the overlay is the only visible copy; the real
+                    // node still records its one fresh frame first.
+                    if (!hiddenNow) drawLayer(live.layer)
                 } else {
+                    liveFrameSealed[0] = false
+                    liveHiddenSeen[0] = false
                     graphicsLayer.record { this@drawWithContent.drawContent() }
                     drawLayer(graphicsLayer)
                 }
