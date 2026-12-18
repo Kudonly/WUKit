@@ -21,6 +21,7 @@ import com.wyutools.app.ui.LocalWyuCustomWallpaper
 import com.wyutools.app.ui.LocalWyuDarkTheme
 import com.wyutools.app.ui.LocalWyuColorScheme
 import com.wyutools.app.ui.LocalWyuWallpaper
+import com.wyutools.app.ui.LocalWyuWindowLayerBackdrop
 import com.wyutools.app.ui.WyuAppearance
 import com.wyutools.app.ui.WyuColorScheme
 import com.wyutools.app.ui.WyuPaletteScheme
@@ -35,6 +36,8 @@ import io.github.neoruaa.glasmio.core.glasmioTypography
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.core.glasmioColorScheme
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
 
 @Composable
 fun WyuTheme(
@@ -65,11 +68,13 @@ fun WyuTheme(
     LaunchedEffect(hasCustomWallpaper) {
         if (hasCustomWallpaper) WyuAppearance.loadCustomWallpaper(appContext)
     }
-    val seed = remember(wallpaper, darkTheme, monetSeed) {
+    val seed = remember(wallpaper, darkTheme, monetSeed, glassDiffusion) {
         if (wallpaper == WyuWallpaper.Custom) {
             monetSeed
         } else {
-            wallpaper.seedColor(darkTheme)?.toArgb()
+            // 取色跟卡片当前颜色走：预设壁纸下卡片是拟合玻璃态的纯色，
+            // 主题色也从同一颜色提取，切换壁纸时整套配色才不会打架。
+            wallpaper.seedColor(darkTheme, glassDiffusion)?.toArgb()
         }
     }
     val scheme = remember(seed, darkTheme, paletteScheme) {
@@ -104,7 +109,16 @@ fun WyuTheme(
                 GlasmioBackdropHost(
                     modifier = Modifier.fillMaxSize(),
                     sampledContent = { WyuWindowBackdrop() },
-                    overlayContent = { content() },
+                    overlayContent = {
+                        // 这里还没被 WyuPageScaffold 改写成 combined backdrop，
+                        // 拿到的就是根宿主登记的 LayerBackdrop（跨窗口菜单/sheet 可用）。
+                        val rootLayer = LocalGlassBackdrop.current as? LayerBackdrop
+                        CompositionLocalProvider(
+                            LocalWyuWindowLayerBackdrop provides rootLayer,
+                        ) {
+                            content()
+                        }
+                    },
                 )
             }
         }

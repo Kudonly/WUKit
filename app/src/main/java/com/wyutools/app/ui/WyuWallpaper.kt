@@ -89,12 +89,88 @@ enum class WyuWallpaper(val label: String) {
     }
 
     /**
-     * One representative colour for Monet key-colour extraction. Gradient
-     * wallpapers use their middle stop (the most saturated one); a custom photo
-     * has no stops and is seeded from [WyuAppearance.monetSeed] instead.
+     * 预设壁纸下卡片不再逐帧采样壁纸，纯色和 Monet 取色都改用这个「玻璃态代表色」。
+     * 它按 Glasmio RegularMedium 的 face 变换算出来，尽量贴近原先实时玻璃的最终观感；
+     * 自定义照片没有固定色标，仍由 [WyuAppearance.monetSeed] 决定。
      */
-    fun seedColor(dark: Boolean): Color? =
-        backgroundStops(dark, Color.Black)?.getOrNull(1)?.second
+    fun glassStateColor(
+        dark: Boolean,
+        glassDiffusion: Float = DefaultGlassDiffusion,
+        tint: Color? = null,
+    ): Color? = backgroundStops(dark, Color.Black)
+        ?.getOrNull(1)
+        ?.second
+        ?.wyuGlassFaceColor(dark, glassDiffusion, tint)
+
+    /**
+     * One representative colour for Monet key-colour extraction. Use the same
+     * glass-state colour the cards show, so solid cards and the palette agree.
+     */
+    fun seedColor(
+        dark: Boolean,
+        glassDiffusion: Float = DefaultGlassDiffusion,
+    ): Color? = glassStateColor(dark, glassDiffusion)
+}
+
+/**
+ * 复刻 Glasmio RegularMedium 的 face 颜色响应：亮度 roll-off、饱和度与黑白端点，
+ * 再叠 glass diffusion 的 faceFill 和可选 tint。只用于算静态代表色，不参与绘制。
+ */
+private fun Color.wyuGlassFaceColor(
+    dark: Boolean,
+    glassDiffusion: Float,
+    tint: Color?,
+): Color {
+    val d = normalizeGlassDiffusion(glassDiffusion)
+    var r = red
+    var g = green
+    var b = blue
+    var luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b
+    // RegularMedium is the "wide" material: its dark roll-off is 0.65.
+    val rollOff = if (!dark) 0f else {
+        val base = 0.65f
+        if (d >= 0.5f) base else {
+            val clear = 0.55f
+            clear + (base - clear) * (2f * d).coerceIn(0f, 1f)
+        }
+    }
+    if (rollOff > 0f) {
+        val gain = (1f - luminance * rollOff).coerceIn(0f, 1f)
+        val mix = 1f + 0.3f * (1f - gain)
+        val lumGain = luminance * gain
+        r = lumGain + (r * gain - lumGain) * mix
+        g = lumGain + (g * gain - lumGain) * mix
+        b = lumGain + (b * gain - lumGain) * mix
+        luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b
+    }
+    val saturation = if (dark) 1.3f else 1.2f
+    val black = if (dark) 0.125f else 0.4f
+    val white = if (dark) 1.125f else 1.03f
+    val base = luminance * (white - black) + black
+    r = (base + (r - luminance) * saturation).coerceIn(0f, 1f)
+    g = (base + (g - luminance) * saturation).coerceIn(0f, 1f)
+    b = (base + (b - luminance) * saturation).coerceIn(0f, 1f)
+    val faceFill = if (dark) {
+        if (d <= 0.5f) Color.Transparent else {
+            Color(0.125f, 0.125f, 0.125f, 0.5f * ((d - 0.5f) * 2f).coerceIn(0f, 1f))
+        }
+    } else if (d < 0.5f) {
+        Color.White.copy(alpha = 0.2f * (2f * d).coerceIn(0f, 1f))
+    } else {
+        Color.White.copy(alpha = (0.2f + 0.3f * ((d - 0.5f) * 2f).coerceIn(0f, 1f)))
+    }
+    if (faceFill.alpha > 0f) {
+        r += (faceFill.red - r) * faceFill.alpha
+        g += (faceFill.green - g) * faceFill.alpha
+        b += (faceFill.blue - b) * faceFill.alpha
+    }
+    if (tint != null && tint.alpha > 0f) {
+        val overlay = (tint.alpha * 1.25f).coerceIn(0f, 1f)
+        r += (tint.red - r) * overlay
+        g += (tint.green - g) * overlay
+        b += (tint.blue - b) * overlay
+    }
+    return Color(r, g, b, 1f)
 }
 
 enum class WyuThemeMode(val label: String) {
@@ -205,6 +281,7 @@ object WyuAppearance {
     private const val KeyCustomBrightnessDark = "custom_brightness_dark"
     private const val BrightnessDarkDefault = 0.6f
     private const val KeyGlassDiffusion = "glass_diffusion"
+    private const val KeyHdrEffects = "hdr_effects"
     private const val KeyMonetSeed = "monet_seed"
     private const val KeyPaletteScheme = "monet_palette_scheme"
     private const val CustomFileName = "custom_wallpaper.jpg"
@@ -234,6 +311,9 @@ object WyuAppearance {
 
     private val _glassDiffusion = MutableStateFlow(DefaultGlassDiffusion)
     val glassDiffusion: StateFlow<Float> = _glassDiffusion.asStateFlow()
+
+    private val _hdrEffects = MutableStateFlow(false)
+    val hdrEffects: StateFlow<Boolean> = _hdrEffects.asStateFlow()
 
     private val _monetSeed = MutableStateFlow<Int?>(null)
     val monetSeed: StateFlow<Int?> = _monetSeed.asStateFlow()
@@ -266,6 +346,7 @@ object WyuAppearance {
         _glassDiffusion.value = normalizeGlassDiffusion(
             loaded.getFloat(KeyGlassDiffusion, DefaultGlassDiffusion),
         )
+        _hdrEffects.value = loaded.getBoolean(KeyHdrEffects, false)
         _monetSeed.value = loaded.getInt(KeyMonetSeed, 0).takeIf { it != 0 }
         _paletteScheme.value = WyuPaletteScheme.fromStored(loaded.getString(KeyPaletteScheme, null))
         val saved = WyuWallpaper.entries
@@ -335,6 +416,14 @@ object WyuAppearance {
         if (_glassDiffusion.value == clamped) return
         _glassDiffusion.value = clamped
         prefs?.edit()?.putFloat(KeyGlassDiffusion, clamped)?.apply()
+    }
+
+    /** HDR 输出开关；同步落盘，重建 Activity 后 onCreate 才能立刻读到正确值。 */
+    fun setHdrEffects(context: Context, enabled: Boolean) {
+        ensureLoaded(context)
+        if (_hdrEffects.value == enabled) return
+        _hdrEffects.value = enabled
+        prefs?.edit()?.putBoolean(KeyHdrEffects, enabled)?.commit()
     }
 
     /** 取色方案；独立于卡片表面主题，切换主题后仍然保留。 */

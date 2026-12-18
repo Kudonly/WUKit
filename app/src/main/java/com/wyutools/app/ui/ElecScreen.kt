@@ -28,12 +28,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
+import io.github.neoruaa.glasmio.ui.GlasmioPopUpButton
+import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
+import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
 import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -154,12 +161,9 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
     // 两个框都填了也不会中途消失，必须手动点查询且成功落地才收起。
     val hasDorm = ui.dormConfirmed
     var dormEditorOpen by remember { mutableStateOf(false) }
-    // 充值记录的范围菜单是页面内容之上的弹出层，展开状态留在这里，
-    // 方便页面在需要时对菜单做出反应。
-    var periodMenuOpen by remember { mutableStateOf(false) }
     // 顶栏原本是「修改宿舍」「刷新」并排两颗玻璃钮，收成一颗「更多」，点开是玻璃菜单。
     var showActions by remember { mutableStateOf(false) }
-    val actionsAnchor = rememberGlassPopupAnchor()
+    val actionsAnchor = rememberWyuTopBarMenuAnchor()
     val refreshEnabled = !ui.loading
     val actionsEntries = remember(hasDorm, ui.result, refreshEnabled) {
         buildList {
@@ -208,7 +212,7 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
                 actions = {
                     if (actionsEntries.isNotEmpty()) {
                         WyuTopBarMoreButton(
-                            popupAnchor = actionsAnchor,
+                            menuAnchor = actionsAnchor,
                             onClick = { showActions = true },
                         )
                     }
@@ -219,7 +223,7 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
             WyuTopBarMoreMenu(
                 show = showActions,
                 onDismiss = { showActions = false },
-                anchor = actionsAnchor,
+                menuAnchor = actionsAnchor,
                 entries = actionsEntries,
             )
         },
@@ -271,8 +275,6 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
             // 充值记录是可翻页的明细，页尾收口，不挡在前面的余额与趋势之间。
             RechargeCard(
                 ui = ui,
-                menuOpen = periodMenuOpen,
-                onMenuOpenChange = { periodMenuOpen = it },
                 onSelectPeriod = vm::setPeriod,
                 onRetry = vm::retryRecharge,
             )
@@ -309,25 +311,24 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
         },
     )
 
-    if (ui.rechargeOpen) {
-        RechargeDialog(
-            ui = ui,
-            vm = vm,
-            onDismiss = vm::dismissRecharge,
-            onSaveQr = { bitmap, onResult ->
-                scope.launch {
-                    val outcome = withContext(Dispatchers.IO) {
-                        runCatching { QrCodes.saveToGallery(context, bitmap) }
-                            .fold(
-                                onSuccess = { true to it },
-                                onFailure = { false to "保存失败：${it.message ?: "请重试"}" },
-                            )
-                    }
-                    onResult(outcome.first, outcome.second)
+    RechargeDialog(
+        visible = ui.rechargeOpen,
+        ui = ui,
+        vm = vm,
+        onDismiss = vm::dismissRecharge,
+        onSaveQr = { bitmap, onResult ->
+            scope.launch {
+                val outcome = withContext(Dispatchers.IO) {
+                    runCatching { QrCodes.saveToGallery(context, bitmap) }
+                        .fold(
+                            onSuccess = { true to it },
+                            onFailure = { false to "保存失败：${it.message ?: "请重试"}" },
+                        )
                 }
-            },
-        )
-    }
+                onResult(outcome.first, outcome.second)
+            }
+        },
+    )
 }
 
 @Composable
@@ -690,49 +691,28 @@ private fun DormEditorDialog(
 }
 
 /**
- * 范围切换。只显示当前范围，候选收进贴着胶囊弹出的菜单里（外观见 [WyuDropdownMenu]），
- * 不再把几个范围横排铺开。
+ * 范围切换。只显示当前范围，候选收进卡片行尾的 pop-up button 菜单里
+ * （与 demo 的 GlasmioPopUpButton 一致）。
  */
 @Composable
 private fun RechargePeriodMenu(
     current: ElecPeriod,
     enabled: Boolean,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
     onSelect: (ElecPeriod) -> Unit,
 ) {
-    var anchorRect by remember { mutableStateOf(Rect.Zero) }
-    val periods = ElecPeriod.entries
-    Box(modifier = Modifier.onGloballyPositioned { anchorRect = it.boundsInWindow() }) {
-        // 触发器在设置页也复用同一套外观（文字 + 上下双箭头、胶囊高光）。
-        WyuDropdownTrigger(
-            label = current.label,
-            enabled = enabled,
-            onClick = { onExpandedChange(true) },
-        )
-        WyuDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) },
-            anchor = anchorRect,
-            items = periods.map { period ->
-                WyuMenuItem(
-                    text = period.label,
-                    selected = current == period,
-                    onClick = {
-                        onExpandedChange(false)
-                        onSelect(period)
-                    },
-                )
-            },
-        )
-    }
+    GlasmioPopUpButton(
+        selected = current,
+        items = ElecPeriod.entries,
+        onSelected = onSelect,
+        label = { it.label },
+        enabled = enabled,
+        backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+    )
 }
 
 @Composable
 private fun RechargeCard(
     ui: ElecUiState,
-    menuOpen: Boolean,
-    onMenuOpenChange: (Boolean) -> Unit,
     onSelectPeriod: (ElecPeriod) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -749,8 +729,6 @@ private fun RechargeCard(
             RechargePeriodMenu(
                 current = ui.period,
                 enabled = ui.result != null && !ui.rechargeLoading,
-                expanded = menuOpen,
-                onExpandedChange = onMenuOpenChange,
                 onSelect = onSelectPeriod,
             )
         }
@@ -854,52 +832,84 @@ private fun RechargeCard(
 
 @Composable
 private fun RechargeDialog(
+    visible: Boolean,
     ui: ElecUiState,
     vm: ElecViewModel,
     onDismiss: () -> Unit,
     onSaveQr: (Bitmap, (Boolean, String) -> Unit) -> Unit,
 ) {
-    val order = ui.order
-    val qrBitmap = ui.qrBitmap
-    var visible by remember { mutableStateOf(true) }
-    val requestClose = { visible = false }
-    val dialogTitle = when {
-        ui.payStatus == ElecPayStatus.SUCCESS && order != null -> "充值成功"
-        order != null && qrBitmap != null -> "${ui.rechargeChannel.label}充值"
+    // 关闭时 vm 会立刻清空订单；保留最后一次可见状态，退场动画里不会先闪回金额输入页。
+    var lastVisibleUi by remember { mutableStateOf(ui) }
+    if (visible) lastVisibleUi = ui
+    val shown = if (visible) ui else lastVisibleUi
+    val order = shown.order
+    val qrBitmap = shown.qrBitmap
+    val sheetTitle = when {
+        shown.payStatus == ElecPayStatus.SUCCESS && order != null -> "充值成功"
+        order != null && qrBitmap != null -> "${shown.rechargeChannel.label}充值"
         else -> "充值电费"
     }
-    WyuOverlayDialog(
-        show = visible,
-        title = dialogTitle,
-        summary = dormLabel(ui),
-        dismissOnOutsideTap = false,
-        onDismissRequest = requestClose,
-        onDismissFinished = onDismiss,
+    val scroll = rememberScrollState()
+    val edgeProgress = remember(scroll) {
+        derivedStateOf { (scroll.value / 80f).coerceIn(0f, 1f) }
+    }
+    GlasmioBottomSheet(
+        visible = visible,
+        onDismissRequest = onDismiss,
+        backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+        topBarBlurProgress = edgeProgress.value,
+        topBar = {
+            GlasmioSheetTopToolbar(
+                title = sheetTitle,
+                actions = {
+                    GlasmioSheetToolbarButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "关闭",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+            )
+        },
     ) {
+        val sheetPadding = LocalGlasmioSheetContentPadding.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 680.dp)
-                .verticalScroll(rememberScrollState()),
+                .weight(1f)
+                .verticalScroll(scroll)
+                .padding(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = sheetPadding.calculateTopPadding() + 8.dp,
+                    bottom = sheetPadding.calculateBottomPadding() + 24.dp,
+                ),
         ) {
+            Text(
+                text = dormLabel(shown),
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
+            )
+            Spacer(Modifier.height(12.dp))
             when {
-                ui.payStatus == ElecPayStatus.SUCCESS && order != null -> {
-                    RechargeSuccessContent(ui = ui, order = order, onDismiss = requestClose)
+                shown.payStatus == ElecPayStatus.SUCCESS && order != null -> {
+                    RechargeSuccessContent(ui = shown, order = order, onDismiss = onDismiss)
                 }
 
                 order != null && qrBitmap != null -> {
                     QrRechargeContent(
-                        ui = ui,
+                        ui = shown,
                         order = order,
                         bitmap = qrBitmap,
                         vm = vm,
-                        onDismiss = requestClose,
+                        onDismiss = onDismiss,
                         onSaveQr = onSaveQr,
                     )
                 }
 
                 else -> {
-                    RechargeAmountContent(ui = ui, vm = vm, onDismiss = requestClose)
+                    RechargeAmountContent(ui = shown, vm = vm, onDismiss = onDismiss)
                 }
             }
         }

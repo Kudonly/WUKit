@@ -67,7 +67,7 @@ fun LxtScreen(
     var showValveDialog by remember { mutableStateOf(false) }
     // 顶栏原本是「刷新」「退出」并排两颗玻璃钮，收成一颗「更多」，点开是玻璃菜单。
     var showActions by remember { mutableStateOf(false) }
-    val actionsAnchor = rememberGlassPopupAnchor()
+    val actionsAnchor = rememberWyuTopBarMenuAnchor()
     val actionsEnabled = !ui.balanceBusy && !ui.valveChecking && !ui.valveBusy
     val actionsEntries = remember(ui.token, actionsEnabled) {
         if (ui.token == null) {
@@ -109,7 +109,7 @@ fun LxtScreen(
                 actions = {
                     if (ui.token != null) {
                         WyuTopBarMoreButton(
-                            popupAnchor = actionsAnchor,
+                            menuAnchor = actionsAnchor,
                             onClick = { showActions = true },
                         )
                     }
@@ -120,7 +120,7 @@ fun LxtScreen(
             WyuTopBarMoreMenu(
                 show = showActions,
                 onDismiss = { showActions = false },
-                anchor = actionsAnchor,
+                menuAnchor = actionsAnchor,
                 entries = actionsEntries,
             )
         },

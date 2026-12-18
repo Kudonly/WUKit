@@ -69,8 +69,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import io.github.neoruaa.glasmio.glass.GlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
+import io.github.neoruaa.glasmio.glass.glasmioMenuAnchor
+import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
@@ -180,6 +183,15 @@ internal val WyuLargeTitleLineHeight = 44.sp
 internal val WyuEmphasisWeight = FontWeight.Black
 
 internal val LocalWyuCollapseBoost = staticCompositionLocalOf<() -> Float> { { 0f } }
+
+/**
+ * 根窗口录制的壁纸层（LayerBackdrop，已登记跨窗口坐标）。
+ *
+ * 弹出菜单与 bottom sheet 都在独立窗口里渲染，玻璃采样必须给这段已登记的
+ * LayerBackdrop，Glasmio 才能把它包成 CrossWindowBackdrop 正确取样；页面里的
+ * combined backdrop 不是 LayerBackdrop，跨窗口会采样不到（玻璃直接消失）。
+ */
+val LocalWyuWindowLayerBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 @Composable
 fun WyuPageScaffold(
@@ -657,25 +669,34 @@ private fun WyuTopBarGlassButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    popupAnchor: GlassPopupAnchor? = null,
+    menuAnchor: GlasmioMenuAnchorState? = null,
     iconSize: Dp = 24.dp,
 ) {
     val onSurface = WyuColorScheme.current.onSurface
     val view = LocalView.current
+    val trigger = {
+        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        onClick()
+    }
     Box(
         modifier = modifier
             .size(48.dp),
         contentAlignment = Alignment.Center,
     ) {
         GlasmioIconButton(
-            onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                onClick()
-            },
-            modifier = Modifier.semantics(mergeDescendants = true) {
-                this.contentDescription = contentDescription
-                role = Role.Button
-            },
+            onClick = trigger,
+            modifier = Modifier
+                .then(
+                    if (menuAnchor != null) {
+                        Modifier.glasmioMenuAnchor(menuAnchor, onOpenMenu = trigger)
+                    } else {
+                        Modifier
+                    },
+                )
+                .semantics(mergeDescendants = true) {
+                    this.contentDescription = contentDescription
+                    role = Role.Button
+                },
             enabled = enabled,
             size = 44.dp,
             content = {
@@ -776,7 +797,7 @@ fun WyuTopBarIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    popupAnchor: GlassPopupAnchor? = null,
+    menuAnchor: GlasmioMenuAnchorState? = null,
 ) {
     WyuTopBarGlassButton(
         icon = icon,
@@ -784,7 +805,7 @@ fun WyuTopBarIconButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        popupAnchor = popupAnchor,
+        menuAnchor = menuAnchor,
     )
 }
 

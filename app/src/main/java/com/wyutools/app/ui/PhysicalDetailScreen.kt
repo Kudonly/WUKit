@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,91 +25,82 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.wyutools.app.academics.AcademicsViewModel
 import com.wyutools.app.academics.PhysicalGroup
 import com.wyutools.app.academics.PhysicalItem
 import com.wyutools.app.academics.PhysicalTest
-import androidx.compose.material3.Text
+import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
+import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
+import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
+import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
 
 /**
- * 体测二级页面：某一学年的总分、等级与各项成绩。
+ * 体测子项 sheet：某一学年的总分、等级与各项成绩，以底部面板展示。
  *
  * 布局参照 iOS 版：顶部一张「总分 / 等级」双栏卡，下面按体测表的分组
  * （形态 / 肺活量 / 速度 / 耐力 / 柔韧 / 爆发力 / 力量 / 加分 / 视力）各一张卡，
  * 每行是「项目名 —— 成绩 + 得分 + 等级」。
  */
 @Composable
-fun PhysicalDetailScreen(
-    vm: AcademicsViewModel,
-    onBack: () -> Unit,
+internal fun PhysicalDetailSheet(
+    test: PhysicalTest?,
+    visible: Boolean,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val ui by vm.physical.collectAsState()
-    val term by vm.physicalDetailTerm.collectAsState()
-    // 进程被回收后回到这个路由时 ViewModel 里的学期名已经没了，退到最近一次体测，
-    // 总比停在一个走不出去的空白页好。
-    val termName = term ?: ui.data?.latest?.termName
-    val test = ui.data?.tests?.firstOrNull { it.termName == termName }
-
-    if (test == null) {
-        AcademicStatePage("体测", onBack) {
-            AcademicUnavailable(
-                title = "没有找到这一学年的体测",
-                message = "返回列表后重新打开一次，或下拉刷新体测成绩。",
-                modifier = Modifier.fillMaxWidth(),
-                action = "刷新" to { vm.refreshPhysical() },
-            )
-        }
-        return
-    }
-
     val listState = rememberLazyListState()
-    val fraction = rememberWyuCollapseFraction(listState)
-
-    WyuPageScaffold(
-        progress = { fraction.value },
-        maskCollapseHeight = WyuLargeTitleHeight,
+    val edgeProgress = rememberGlasmioHeaderScrollEdge(listState)
+    GlasmioBottomSheet(
+        visible = visible,
+        skipPartiallyExpanded = true,
+        onDismissRequest = onDismiss,
+        backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+        topBarBlurProgress = edgeProgress,
         topBar = {
-            WyuActionBar(
+            GlasmioSheetTopToolbar(
                 title = "体测",
-                collapsedFraction = { fraction.value },
-                navigationIcon = {
-                    WyuTopBarIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
-                        onClick = onBack,
-                    )
-                },
                 actions = {
-                    WyuTopBarIconButton(
-                        icon = Icons.Filled.Refresh,
-                        contentDescription = "刷新",
-                        onClick = { vm.refreshPhysical() },
-                        enabled = !ui.refreshing,
-                    )
+                    GlasmioSheetToolbarButton(
+                        onClick = onRefresh,
+                        enabled = !refreshing,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "刷新",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    GlasmioSheetToolbarButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "关闭",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 },
             )
         },
-    ) { padding ->
+    ) {
+        if (test == null) return@GlasmioBottomSheet
+        val sheetPadding = LocalGlasmioSheetContentPadding.current
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 28.dp,
+                top = sheetPadding.calculateTopPadding() + 8.dp,
+                bottom = sheetPadding.calculateBottomPadding() + 28.dp,
             ),
         ) {
-            // 学年文字和总分卡放在同一个 item 里：若单独成项，这一行只有二十多 dp，
-            // 不到顶栏 64dp 的折叠行程就滚出屏幕，firstVisibleItemIndex 提前变成 1，
-            // 标题缩放比例会从半途直接跳到 1，产生突变。
             item(key = "summary") {
                 Text(
                     text = test.termName,
                     style = WyuType.footnote1,
                     fontWeight = FontWeight.Medium,
                     color = WyuColorScheme.current.onSurfaceVariantSummary,
-                    // 列表 16dp 页边距 + 12dp，与顶栏大标题对齐。
                     modifier = Modifier.padding(start = 12.dp, bottom = 10.dp),
                 )
                 PhysicalSummaryCard(test)

@@ -20,6 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +38,7 @@ import com.wyutools.app.auth.AuthViewModel
 import androidx.compose.material3.Text
 
 /**
- * 体测：每学年一张总分卡片，点开进入二级页面看各项成绩。
+ * 体测：每学年一张总分卡片，点开以底部 sheet 展示各项成绩。
  *
  * 子项按体测表的结构分组（形态 / 肺活量 / 速度 / 耐力 / 柔韧 / 爆发力 / 力量 /
  * 加分 / 视力），加分项与左右眼视力、屈光不正、串镜都在里面。
@@ -45,11 +48,12 @@ fun PhysicalScreen(
     vm: AcademicsViewModel,
     authVm: AuthViewModel,
     onLogin: () -> Unit,
-    onOpenDetail: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     val ui by vm.physical.collectAsState()
     val authUi by authVm.ui.collectAsState()
+    var selectedTest by remember { mutableStateOf<PhysicalTest?>(null) }
+    var detailVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.onPhysicalEnter() }
     LaunchedEffect(authUi.loggedIn, authUi.restoring) {
@@ -63,7 +67,10 @@ fun PhysicalScreen(
             data = data,
             onRefresh = { vm.refreshPhysical() },
             onBack = onBack,
-            onOpen = { onOpenDetail(it.termName) },
+            onOpen = { test ->
+                selectedTest = test
+                detailVisible = true
+            },
         )
 
         authUi.restoring || authUi.autoLoggingIn -> AcademicLoadingPage("体测", onBack)
@@ -88,6 +95,14 @@ fun PhysicalScreen(
             onRefresh = { vm.refreshPhysical() },
         )
     }
+
+    PhysicalDetailSheet(
+        test = selectedTest,
+        visible = detailVisible,
+        refreshing = ui.refreshing,
+        onRefresh = { vm.refreshPhysical() },
+        onDismiss = { detailVisible = false },
+    )
 }
 
 @Composable

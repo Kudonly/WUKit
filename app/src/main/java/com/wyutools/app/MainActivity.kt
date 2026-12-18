@@ -51,7 +51,9 @@ import com.wyutools.app.ui.SharedHomeLayers
 import com.wyutools.app.ui.WyuMorphPageState
 import com.wyutools.app.ui.WyuMorphStyle
 import com.wyutools.app.ui.WyuTool
+import com.wyutools.app.ui.WyuAppearance
 import com.wyutools.app.ui.WyuWindowBackdrop
+import io.github.neoruaa.glasmio.glass.render.configureGlassDynamicRange
 import io.github.neoruaa.glasmio.scaffold.navigation.iosPopTransitionSpec
 import io.github.neoruaa.glasmio.scaffold.navigation.iosPredictivePopTransitionSpec
 import io.github.neoruaa.glasmio.scaffold.navigation.iosTransitionSpec
@@ -90,7 +92,6 @@ import com.wyutools.app.ui.JxglWebScreen
 import com.wyutools.app.ui.LocalWyuDarkTheme
 import com.wyutools.app.ui.LxtBindScreen
 import com.wyutools.app.ui.LxtScreen
-import com.wyutools.app.ui.PhysicalDetailScreen
 import com.wyutools.app.ui.PhysicalScreen
 import com.wyutools.app.ui.ROUTE_CAMPUS
 import com.wyutools.app.ui.ROUTE_CAMPUS_ACCOUNTS
@@ -107,7 +108,6 @@ import com.wyutools.app.ui.ROUTE_EXAM
 import com.wyutools.app.ui.ROUTE_GPA
 import com.wyutools.app.ui.ROUTE_GRADES
 import com.wyutools.app.ui.ROUTE_PHYSICAL
-import com.wyutools.app.ui.ROUTE_PHYSICAL_DETAIL
 import com.wyutools.app.ui.ROUTE_TODAY
 import com.wyutools.app.ui.ScheduleScreen
 import com.wyutools.app.ui.SettingsScreen
@@ -154,6 +154,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 与 Glasmio demo 一致：先按偏好配置窗口 HDR 输出，再进入 Compose 画面。
+        WyuAppearance.ensureLoaded(this)
+        configureGlassDynamicRange(window, WyuAppearance.hdrEffects.value)
         enableEdgeToEdge()
         observeMotionSpeed()
         val initialRoute = featureRouteOrNull(intent.getStringExtra(EXTRA_START_ROUTE)) ?: "home"
@@ -1073,20 +1076,7 @@ fun WyuApp(
                         vm = app.academicsViewModel,
                         authVm = authVm,
                         onLogin = { openSubpage("me/login") },
-                        onOpenDetail = { term ->
-                            openSubpage(ROUTE_PHYSICAL_DETAIL) {
-                                app.academicsViewModel.openPhysicalDetail(term)
-                            }
-                        },
                         onBack = { closeTool(ROUTE_PHYSICAL) },
-                    )
-                }
-            }
-                    ROUTE_PHYSICAL_DETAIL -> {
-                WyuRoutePage {
-                    PhysicalDetailScreen(
-                        vm = app.academicsViewModel,
-                        onBack = goBack,
                     )
                 }
             }

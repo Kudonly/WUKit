@@ -79,7 +79,7 @@ fun CampusScreen(
     val collapseFraction = rememberWyuCollapseFraction(scrollState)
     // 顶栏原本是「账号管理」「设置」并排两颗玻璃钮，收成一颗「更多」，点开是玻璃菜单。
     var showActions by remember { mutableStateOf(false) }
-    val actionsAnchor = rememberGlassPopupAnchor()
+    val actionsAnchor = rememberWyuTopBarMenuAnchor()
     val actionsEntries = remember {
         listOf(
             wyuMenuGroup(
@@ -110,7 +110,7 @@ fun CampusScreen(
                 },
                 actions = {
                     WyuTopBarMoreButton(
-                        popupAnchor = actionsAnchor,
+                        menuAnchor = actionsAnchor,
                         onClick = { showActions = true },
                     )
                 },
@@ -120,7 +120,7 @@ fun CampusScreen(
             WyuTopBarMoreMenu(
                 show = showActions,
                 onDismiss = { showActions = false },
-                anchor = actionsAnchor,
+                menuAnchor = actionsAnchor,
                 entries = actionsEntries,
             )
         },

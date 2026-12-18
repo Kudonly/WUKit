@@ -285,3 +285,19 @@
 - **卡片内玻璃控件改采卡片表面**：`WyuGlass.Card` 现在给 `GlassSurface` 传 `exportedBackdrop = rememberLayerBackdrop()`（`cardLensBackdrop`），并在 content 外层 `CompositionLocalProvider(LocalGlassBackdrop / LocalBlurBackdrop provides cardLensBackdrop)`。这样卡片里的按钮/胶囊等不再直接模糊壁纸，而是模糊卡片自己的玻璃表面，视觉上真正叠在卡片上。
 - **无自引用**：`exportedBackdrop` 录制的是卡片表面（onDrawBehind + backdrop + surface/front），不含 content；按钮采它不会采到自己。GlassSurface 内部还会把它作为 `LocalControlLensBackdrop` 提供给 content，透镜采样同样落在卡片表面。
 - **验证**：`compileReleaseKotlin` / `assembleRelease` 通过；真机 `adb install -r` 成功并启动。待视觉确认：卡片内主按钮/取消/选项玻璃在深浅色与不同壁纸下是否贴合卡片、无重影。
+
+## 19. 进度快照（2026-12-18 10:47，产物 `wyu-mopsheet-20261218-1047.apk`）
+
+- **弹出菜单玻璃恢复 + 顶栏「更多」连贯 morph**：`GlasmioMenu` 的 backdrop 不再继承被 `WyuPageScaffold` 改写过的复合层，统一从根窗口 `LocalWyuWindowLayerBackdrop`（`Theme.kt` 保存的 `LayerBackdrop`）显式传入；跨窗口 popup 因此能拿到真正的壁纸/页面层，玻璃恢复。`WyuTopBarMoreButton` 改接 `rememberGlasmioMenuAnchorState()` + `Modifier.glasmioMenuAnchor(state, onOpenMenu)`，`WyuTopBarIconButton/WyuTopBarGlassButton` 增加 `menuAnchor` 形参；`WyuTopBarMoreMenu` 把 `GlasmioMenu(menuAnchorState = state, expandFromAnchor = Alignment.End)` 接上，demo 里「玻璃圆钮连贯变成菜单再回落」的动画落地。Campus/Elec/Lxt/Schedule/Gym 五个页面的 `rememberGlassPopupAnchor()` 同步换成 `rememberWyuTopBarMenuAnchor()`。
+- **卡片内弹出菜单改 `GlasmioPopUpButton`**：删掉 `WyuDropdownTrigger` / `WyuDropdownMenu` / `WyuMenuItem` / `GlassPopupAnchor` 兼容层（137 行）；电费充值周期 `RechargePeriodMenu` 与设置页 `SettingDropdown` 直接用 `GlasmioPopUpButton(selected, items, onSelected, label)`，外观与 demo 一致。
+- **电费充值弹窗改 bottom sheet**：`RechargeDialog` 从 `WyuOverlayDialog` 改 `GlasmioBottomSheet`（`skipPartiallyExpanded = true`、`fitContent = true`、`GlasmioSheetTopToolbar` + `GlasmioSheetToolbarButton`、内容滚动走 `GlasmioSheetCardList`）。调用点改成**常驻挂载**、用 `visible = ui.rechargeOpen` 控制，保留退出动画；三个内容分支（金额 / 二维码 / 成功）原样迁入。
+- **体测子项改 sheet**：`PhysicalScreen` 点学年卡片不再 `openSubpage(ROUTE_PHYSICAL_DETAIL)`，改为在本页常驻 `PhysicalDetailSheet(visible = selected != null)` 里展示 `PhysicalDetailScreen` 的摘要卡与分组卡；`MainActivity` 删掉 `ROUTE_PHYSICAL_DETAIL` 路由分支与 `openPhysicalDetail` 调用，保留 VM 状态源。
+- **设置页 HDR 开关**：`WyuAppearance` 新增 `hdr_effects` 偏好与 `hdrEffects` 状态；设置页按 demo 规则加开关（着色器不支持或降低透明度时禁用），`MainActivity.onCreate` 调 `configureGlassDynamicRange(window, enabled)`；切换时 `recreate()`，按 `isHdr` 与 `desiredHdrHeadroom` 走 demo 同款逻辑。
+- **验证**：`compileReleaseKotlin` / `assembleRelease` 通过；真机 `adb install -r` 成功并启动，无 crash 日志。用户已确认这一批效果可用。
+
+## 20. 进度快照（2026-12-18 10:55，产物 `wyu-solidglass-20261218-1055.apk`）
+
+- **预设壁纸下卡片改纯色玻璃**：`WyuWallpaper.glassStateColor(dark, diffusion, tint)` 按 Glasmio `RegularMedium` 的 face 响应（亮度 roll-off → 饱和/黑白端点 → faceFill → tint overlay）算出玻璃态代表色。`WyuGlass.Card` 读 `LocalWyuWallpaper`：非 `Custom` 时 `sampleBackdrop = false`，`navigationSurfaceColor` 用该代表色，卡片不再逐帧采样壁纸；自定义照片仍走原来的实时玻璃。
+- **取色拟合玻璃态**：`WyuWallpaper.seedColor` 与 `Theme.kt` 的 Monet seed 改用同一代表色（并把 `glassDiffusion` 加入 `remember` key），主题色与卡片纯色同源，不会因为预设壁纸切换打架。
+- **卡片内控件采样链保留**：`exportedBackdrop = cardLensBackdrop` 仍在，纯色卡片表面作为 `LocalGlassBackdrop/LocalBlurBackdrop` 提供给内部按钮，按钮不会退回采壁纸。
+- **验证**：`assembleRelease` 通过（修过一次 Compose `Color.lerp` 只能用于 Color 的编译错误，float 插值改成显式算式）；真机 `adb install -r` 成功并启动，crash buffer 为空，首页/体测 sheet 的卡片呈稳定纯色。

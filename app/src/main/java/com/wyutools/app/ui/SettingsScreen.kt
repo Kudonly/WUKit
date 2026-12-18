@@ -1,5 +1,6 @@
 package com.wyutools.app.ui
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
@@ -67,6 +68,9 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import io.github.neoruaa.glasmio.core.DefaultGlassDiffusion
 import io.github.neoruaa.glasmio.core.normalizeGlassDiffusion
+import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported
+import io.github.neoruaa.glasmio.ui.GlasmioPopUpButton
 import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import io.github.neoruaa.glasmio.ui.GlasmioSliderTrackConfiguration
 import kotlin.math.abs
@@ -105,6 +109,8 @@ fun SettingsScreen(
     val paletteScheme by WyuAppearance.paletteScheme.collectAsState()
     val monetSeed by WyuAppearance.monetSeed.collectAsState()
     val glassDiffusion by WyuAppearance.glassDiffusion.collectAsState()
+    val hdrEffects by WyuAppearance.hdrEffects.collectAsState()
+    val shaderEffectsSupported = remember { isRuntimeShaderSupported() }
     var palettePickerOpen by remember { mutableStateOf(false) }
     // Exactly the seed the theme derives from, so the picker previews the
     // palettes that will actually be applied.
@@ -329,6 +335,46 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            // HDR 效果与 demo 同一套策略：只在运行时着色器可用时允许开启；
+            // 写入偏好后重建 Activity，让窗口在 onCreate 里切到 HDR 输出模式。
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "HDR 效果",
+                            style = WyuType.headline2,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = if (shaderEffectsSupported) {
+                                "在支持 HDR 的屏幕上让玻璃高光与反射拥有更高亮度层次"
+                            } else {
+                                "当前设备不支持运行时着色器，无法开启 HDR 效果"
+                            },
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Switch(
+                        checked = shaderEffectsSupported && hdrEffects,
+                        onCheckedChange = { enabled ->
+                            WyuAppearance.setHdrEffects(context, enabled)
+                            (context as? Activity)?.recreate()
+                        },
+                        enabled = shaderEffectsSupported,
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -888,9 +934,8 @@ private fun CustomBrightnessCard(
 }
 
 /**
- * 设置里的「当前值 + 弹出菜单」：触发器显示当前选项，点开是 [WyuDropdownMenu]。
- *
- * 深浅色、主题共用这一套，外观与电费页的范围切换完全一致。
+ * 设置里的「当前值 + 弹出菜单」：直接用 demo 同款 [GlasmioPopUpButton]，
+ * 强调色文字 + 上下双箭头，点开从按钮形变出玻璃菜单。
  */
 @Composable
 private fun <T> SettingDropdown(
@@ -898,32 +943,14 @@ private fun <T> SettingDropdown(
     options: List<T>,
     optionLabel: (T) -> String,
     onSelect: (T) -> Unit,
-    optionEnabled: (T) -> Boolean = { true },
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var anchorRect by remember { mutableStateOf(Rect.Zero) }
-    Box(modifier = Modifier.onGloballyPositioned { anchorRect = it.boundsInWindow() }) {
-        WyuDropdownTrigger(
-            label = optionLabel(current),
-            onClick = { expanded = true },
-        )
-        WyuDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            anchor = anchorRect,
-            items = options.map { option ->
-                WyuMenuItem(
-                    text = optionLabel(option),
-                    selected = current == option,
-                    enabled = optionEnabled(option),
-                    onClick = {
-                        expanded = false
-                        onSelect(option)
-                    },
-                )
-            },
-        )
-    }
+    GlasmioPopUpButton(
+        selected = current,
+        items = options,
+        onSelected = onSelect,
+        label = { optionLabel(it) },
+        backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+    )
 }
 
 /** 「跟随系统」的小胶囊：只在选中时染色，未选中时是浅底。 */

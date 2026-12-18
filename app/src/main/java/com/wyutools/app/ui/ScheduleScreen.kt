@@ -356,7 +356,7 @@ private fun ScheduleContent(
     // 顶栏「更多」的菜单挂在这层的 Box 上：玻璃菜单在父布局内绘制并铺满，
     // 只有放到铺满整页的 Box 里才不会被 48dp 的按钮槽裁掉。
     var showActions by remember { mutableStateOf(false) }
-    val actionsAnchor = rememberGlassPopupAnchor()
+    val actionsAnchor = rememberWyuTopBarMenuAnchor()
     val actionsEntries = remember(ui.refreshing, authLoggedIn) {
         listOf(
             wyuMenuGroup(
@@ -428,7 +428,7 @@ private fun ScheduleContent(
             WyuTopBarMoreMenu(
                 show = showActions,
                 onDismiss = { showActions = false },
-                anchor = actionsAnchor,
+                menuAnchor = actionsAnchor,
                 entries = actionsEntries,
             )
         },
@@ -446,7 +446,7 @@ private fun ScheduleContent(
                 },
                 actions = {
                     WyuTopBarMoreButton(
-                        popupAnchor = actionsAnchor,
+                        menuAnchor = actionsAnchor,
                         onClick = { showActions = true },
                     )
                 },

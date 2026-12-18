@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.core.LocalGlassContentColor
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurface
@@ -228,6 +229,15 @@ fun Card(
     val customTint = colors.color.takeIf {
         it.alpha > 0.01f && it != baseContainer && it != scheme.surfaceContainer
     }
+    // 预设壁纸是静态渐变，实时采样玻璃不划算：改用按玻璃态算出的纯色。
+    // 自定义照片仍然逐帧采样，保留照片透出来的玻璃观感。
+    val wallpaper = LocalWyuWallpaper.current
+    val solidGlass = wallpaper != WyuWallpaper.Custom
+    val solidColor = if (solidGlass) {
+        wallpaper.glassStateColor(dark, LocalGlassAppearance.current.resolvedGlassDiffusion, customTint)
+    } else {
+        null
+    }
     val tap: (() -> Unit)? = if (onClick != null) hapticClick(action = onClick) else null
     val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
     // 卡片内的玻璃控件（按钮/胶囊等）采样卡片自己的表面，而不是直接采壁纸。
@@ -243,7 +253,8 @@ fun Card(
             modifier = modifier,
             shape = shape,
             material = NavigationGlassMaterial.RegularMedium,
-            navigationSurfaceColor = customTint,
+            navigationSurfaceColor = if (solidGlass) solidColor ?: baseContainer else customTint,
+            sampleBackdrop = !solidGlass,
             onClick = tap,
             onLongClick = onLongPress,
             contentAlignment = Alignment.TopStart,
