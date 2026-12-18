@@ -1762,11 +1762,13 @@ internal fun CardReturnOverlay(
                 launch {
                     // Underdamped: the window carries its momentum a little
                     // past the card and the spring pulls it back through it.
-                    // Return no longer pulls the real home content down to 0
-                    // behind the capture. Keeping it at rest lets us reveal the
-                    // real background for the rebound ring without a second
-                    // scale/offset jump when the overlay finally detaches.
-                    raw.animateExit(1f) { applyContent(1f) }
+                    // 真实 Home 也必须继续由 exit 弹簧驱动，不能像上一版那样
+                    // 固定在 rest(1)：raw 从0→1 时 contentProgress 1→0（背景
+                    // 元素收拢），raw 被欠阻尼弹过1再回落到1时 0→1 回弹。
+                    // raw>=MorphLiveHomeRevealFrom 后洞外露出的是这层活的
+                    // Home，所以既没有较浅的捕获遮罩圈，原背景回弹也保留。
+                    // 最终协程结束仍 applyContent(1f) 精确落在 rest。
+                    raw.animateExit(1f) { applyContent((1f - it).coerceIn(0f, 1f)) }
                 }
                 // Hold the window until the backdrop is home, so the swap
                 // happens under pixels that look unchanged.
