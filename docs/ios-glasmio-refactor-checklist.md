@@ -235,3 +235,14 @@
 - **教务状态页统一**：`AcademicUi` 新增 `AcademicUnavailable`（包 `GlasmioContentUnavailableView` + `GlasmioContentUnavailableAction`），`AcademicErrorPage`、未登录引导、绩点加载失败、体测缺失学年四处改用；删除 `AcademicGlyph` / `AcademicTitle` 死代码。
 - **菜单兼容层收敛**：删除 `WyuMenuStyle`、`WyuAnchoredMenuPopup` 的 `style` / `backdrop` 死参数及调用点。
 - **构建校验**：release 通过，APK 89.6MB，`zipalign -c -P 16 -v 4` 三个 arm64 `.so` 全部 `(OK)`；设备无线调试仍离线，未装机回归（真机需确认输入框视觉、光标/输入法、过滤行为与密码圆点）。
+
+## 13. 进度快照（2026-12-18 09:24，产物 `wyu-lean-20261218-0924.apk`）
+
+- **移除随包字体**：删掉 `res/font/` 下 7 个 SF Pro 字重文件，`Theme.kt` 改回 `glasmioTypography(FontFamily.Default)`，完全用系统字体（Latin 走 Roboto/系统 UI，CJK 正常回退）。
+- **Glasmio 字形资源裁剪**：新增 `tools/trim_glasmio_assets.py`，在 `mergeDebugAssets` / `mergeReleaseAssets` 之后自动重打包 `glasmio/sfcompose`：
+  - 只保留应用代码引用的 41 个 SF Symbol + Glasmio 0.1.7 内部默认值 115 个（别名经 `names.sfc` 解析）。
+  - 目录/字形目录、resource-selection、fill-images 保留；未被引用的 variant 全部丢弃。
+  - 复用原始 gzip 分片字节，重写 `index.sfc` 偏移，缩成单个 `0.sfc`；脚本内置 141 个条目逐个 inflate + JSON 解析自检。
+- **结果**：`assets/glasmio/sfcompose` 从 71.2 MiB → 1.0 MiB；APK 从 89.6 MB → **6.5 MB**。字体资源清零。
+- **验证**：`assembleRelease` 通过；`zipalign -c -P 16 -v 4` 三个 arm64 `.so` 全 OK；重开 APK 检查 catalog 136 项、index 141 项，关键符号（含 `clock.arrow.circlepath` 别名、`progress.indicator`、`magnifyingglass`）均可解析。
+- **注意**：裁剪名单是静态的。后续若新增 `WyuGlyph` / `SfIcon` / `SfSymbol` 字面量，必须同步把名字加进 `tools/trim_glasmio_assets.py` 的 `APP_NAMES`，否则图标会缺。设备 adb 仍离线，未做真机回归。

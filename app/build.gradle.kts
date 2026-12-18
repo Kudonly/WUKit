@@ -88,3 +88,21 @@ dependencies {
     implementation("androidx.dynamicanimation:dynamicanimation:1.1.0")
     implementation(files("libs/core-3.5.3.jar"))
 }
+
+// Trim SFCompose assets after each merge so every build ships only the glyphs we use.
+tasks.matching { it.name == "mergeDebugAssets" || it.name == "mergeReleaseAssets" }.configureEach {
+    val variant = if (name == "mergeReleaseAssets") "release" else "debug"
+    val suffix = variant.replaceFirstChar { it.uppercase() }
+    doLast {
+        val script = rootProject.file("tools/trim_glasmio_assets.py")
+        val assets = layout.buildDirectory
+            .dir("intermediates/assets/${variant}/merge${suffix}Assets")
+            .get().asFile
+        val process = ProcessBuilder("python3", script.absolutePath, assets.absolutePath)
+            .inheritIO()
+            .start()
+        if (process.waitFor() != 0) {
+            throw org.gradle.api.GradleException("SFCompose asset trim failed")
+        }
+    }
+}
