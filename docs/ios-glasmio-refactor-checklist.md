@@ -624,3 +624,20 @@
 - 修改 `WyuGlass.Card` 的纯色 demo 分支条件：`wallpaper != Custom` → **仅 `wallpaper == WyuWallpaper.Default`**。默认壁纸普通卡仍是无 GlassSurface 的 demo 白/#1C1C1E 纯色卡；晨雾则继续走原 `solidGlass` 路径：有效主题仍强制 Default（忽略存的主题、不显示主题设置），`solidColor=wallpaper.glassStateColor(dark,customTint)` 取原晨雾玻璃代表色，`GlassSurface(RegularMedium, sampleBackdrop=false, navigationSurfaceColor=solidColor…)` 呈现原纯色玻璃（无背景采样）。`forceSolidGlass` 的 sheet卡仍走原不透明纯色玻璃。
 - 晨雾壁纸渐变、强制默认主题、路由/Theme根通透档（home0/其它.5）和其它控件通透档均不变；自定义照片及 Clear/SoftGlass 的实时玻璃逻辑未动。
 - assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime19:36:20 pid25339 crash空。`wyu-mistglass-20261218-1936.apk` 7,038,831B sha256 `c533903e62eab0207fe8b359a0a37e13c478a9c1eb671296fe9ab0962f61e1ab`。仅构建安装启动，用户自验。基线 db2edae 后只改 WyuGlass.kt。
+
+
+## 50. 加快一镜到底弹簧收尾，缩短源卡幽灵层存活（19:44，产物 `wyu-morphfast-20261218-1944.apk`）
+
+用户：“加快一镜到底动画的弹簧收尾，减少幽灵层时间”。
+
+### 弹簧收尾调参（CardMorph.kt）
+- 打开主弹簧 MorphOpenStiffness **250→360**；关闭主弹簧 MorphCloseStiffness **170→260**，MorphCloseDamping **.82→.84**（仍是欠阻尼小回弹但更快停）。
+- 关闭落地 tail：MorphTailStiffness **90→180**、MorphTailDamping **.68→.78**；保留 MorphCloseTailHandoff .16 和 MorphTailVelocityKeep1不变，ring仍有但更快收敛。
+- 背景/图标收尾：MorphBackdropExitStiffness **110→190**、Damping **.55→.68**；MorphWallpaperExitStiffness **70→130**（临界阻尼），MorphBackdropOpenStiffness **110→170**、MorphWallpaperOpenStiffness **70→115**。整体仍维持窗口→backdrop→wallpaper依次落定的相对层次，但收尾和返回 overlay 等待 backdrop at-rest 的时间明显缩短；所有仍经 speedUpStiffness×WyuMotion.speed 实时倍率。MorphSettleTimeoutMillis 1400为保险上限未改。顶部旧注释中250等过时数值同步清理。未在真机测毫秒数，用户自验动效手感。
+
+### 幽灵层（ghostSnapshot）时长
+- 原来 openJob 在 cardMorph 赋值并启动页面截图后还 `withFrameNanos{}` **两次**才 `ghostSnapshot=null`。现在：
+  - 在 `CardMorphOverlay.onCovered`（overlay 真正上屏后的首次回调）中若 `ghostSnapshot === morph.snapshot` 立即清空；
+  - 删除 openJob 里的两帧等待与 trailing clear；成功路径幽灵层只覆盖到 overlay 接管的首帧。
+  - 取消安全：`interruptOpening()` 对现有 cardMorph 开始反向时立即清相同 snapshot 的 ghost（即使 onCovered 还没运行）；抢占 preemptForInput 原本就清，no-capture else 原本也清，不留下更久的幽灵层/无来源卡片。
+- 构建成功、zipalign -P16 OK、install -r成功 lastUpdateTime19:44:02 pid32733 crash空。`wyu-morphfast-20261218-1944.apk` 7,038,831B sha256 `fe09c1b0ad5ea8d41456375968ff2bae913e3569f514279d31532051b1097aa0`。只构建/安装/启动，未自验动效；用户自验。基线943f15c。

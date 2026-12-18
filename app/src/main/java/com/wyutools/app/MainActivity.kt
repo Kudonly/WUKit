@@ -454,6 +454,9 @@ fun WyuApp(
             return
         }
         if (openCancel.value) return
+        // 反向接管时 overlay 已经存在；即使它在 onCovered 之前就被打断，也立刻
+        // 释放源卡幽灵层，避免取消路径多留一帧。
+        if (ghostSnapshot === current.snapshot) ghostSnapshot = null
         openCancel.value = true
         returnRunning.value = true
         // The interrupt is now the only thing that has happened, and every
@@ -867,11 +870,8 @@ fun WyuApp(
                                 cardMorph = current.copy(page = page.bitmap, pageMask = page.mask)
                             }
                         }
-                        // The morph window now covers the ghost; release it
-                        // once the overlay has drawn.
-                        withFrameNanos { }
-                        withFrameNanos { }
-                        if (ghostSnapshot === ghost) ghostSnapshot = null
+                        // 幽灵层由 CardMorphOverlay.onCovered 在 overlay 首帧释放，
+                        // 这里不再额外等两帧；取消/抢占仍走各自即时清理路径。
                     } else {
                         // No capture, no morph: hand the slot back at once.
                         WyuMorphPageState.flyingRoute = null
@@ -1321,6 +1321,9 @@ fun WyuApp(
                 modifier = Modifier.zIndex(MorphOpenZ),
                 suppressPageSettle = morph.suppressPageSettle,
                 onCovered = {
+                    // 幽灵层只撑到 morph overlay 真正上屏的第一帧；它顶替的是源卡
+                    // 位图，overlay 接管后立即释放，不再多留两帧。
+                    if (ghostSnapshot === morph.snapshot) ghostSnapshot = null
                     // Fallback only: openTool already navigates in the same
                     // frame the window is created, so the destination page is
                     // live before this overlay draws its first frame.

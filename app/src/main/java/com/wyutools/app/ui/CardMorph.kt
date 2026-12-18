@@ -331,22 +331,12 @@ private fun footRow(bitmap: Bitmap): ImageBitmap? = runCatching {
 private const val MorphTileFootPower = 1.3f
 
 /**
- * iOS home-screen feel: a critically damped spring, so the window travels fast,
- * decelerates hard into the corner and stops without a bounce. No overshoot is
- * deliberate — Apple's default zoom is overdamped, not springy.
- *
- * Opening gets its own, slightly softer rate: the window is being lifted rather
- * than thrown open, so it takes ~20% longer to settle while the close keeps its
- * original snap.
- *
- * The close was then asked to slow down as a whole, so its three clocks are
- * scaled together by the same factor (√stiffness ≈ 0.83, i.e. every one of them
- * runs ~20% longer). Scaling rather than retuning one of them is what keeps the
- * close's internal rhythm intact: the window is still fastest, the backdrop
- * still trails it, and the wallpaper is still the last thing to come to rest.
+ * 一镜到底的窗口弹簧：开启/关闭都略欠阻尼或临界阻尼，动作主线保持原节奏，
+ * 但收尾已整体加快（提高刚度、关闭回弹略增阻尼），避免最后几个百分点拖太久。
+ * WyuMotion.speed 仍是全局实时倍率，所有这些弹簧都经 speedUpStiffness 取用。
  */
-private const val MorphOpenStiffness = 250f
-private const val MorphCloseStiffness = 170f
+private const val MorphOpenStiffness = 360f
+private const val MorphCloseStiffness = 260f
 
 /**
  * 全局速率换算成弹簧刚度。弹簧的固有频率是 √stiffness，想缩短到 1/speed 的
@@ -371,7 +361,7 @@ private fun morphSpring(stiffness: Float, damping: Float = 1f) = spring<Float>(
  * it — one continuous motion, no separate bounce. Lower it for a bigger
  * rebound, raise it for a calmer landing.
  */
-private const val MorphCloseDamping = 0.82f
+private const val MorphCloseDamping = 0.84f
 
 // 三个弹簧都必须是 getter，不能是初始化时算好的常量。WyuMotion.speed 是
 // 运行时可变的（adb settings 实时生效），刚度要在**取用那一刻**换算，改速率
@@ -403,8 +393,8 @@ private val MorphCloseSpring: SpringSpec<Float>
  * land the dip at the wanted depth (amplitude ~ velocity ÷ ring frequency).
  */
 private const val MorphCloseTailHandoff = 0.16f
-private const val MorphTailStiffness = 90f
-private const val MorphTailDamping = 0.68f
+private const val MorphTailStiffness = 180f
+private const val MorphTailDamping = 0.78f
 private const val MorphTailVelocityKeep = 1.0f
 
 private val MorphCloseTailSpring: SpringSpec<Float>
@@ -428,8 +418,8 @@ private val MorphCloseTailSpring: SpringSpec<Float>
  * past its resting size and pulled back; the pop the eye reads comes from the
  * exiting window itself ([animateExit]'s tail ring), not from this layer.
  */
-private const val MorphBackdropExitStiffness = 110f
-private const val MorphBackdropExitDamping = 0.55f
+private const val MorphBackdropExitStiffness = 190f
+private const val MorphBackdropExitDamping = 0.68f
 private val MorphBackdropExitSpring = morphSpring(
     stiffness = speedUpStiffness(MorphBackdropExitStiffness),
     damping = MorphBackdropExitDamping,
@@ -450,7 +440,7 @@ private val MorphBackdropExitSpring = morphSpring(
  * seen moving. The elasticity of the close lives on the exiting window itself
  * ([animateExit]'s tail ring), not on any home layer.
  */
-private const val MorphWallpaperExitStiffness = 70f
+private const val MorphWallpaperExitStiffness = 130f
 private val MorphWallpaperExitSpring = morphSpring(speedUpStiffness(MorphWallpaperExitStiffness))
 
 /**
@@ -1036,10 +1026,10 @@ private val MorphRetargetMaxSpeed: Float get() = 3f * WyuMotionSpeed
 private const val MorphSettleTimeoutMillis = 1400L
 
 /** Opening rates of the two independent clocks. Both are softer than the
- *  window (250) so the depth still trails the card; the wallpaper is the
+ *  window (360) so the depth still trails the card; the wallpaper is the
  *  slowest, keeping the rhythm of the close. */
-private const val MorphBackdropOpenStiffness = 110f
-private const val MorphWallpaperOpenStiffness = 70f
+private const val MorphBackdropOpenStiffness = 170f
+private const val MorphWallpaperOpenStiffness = 115f
 
 /**
  * The middle layer of the morph, split the way iOS splits it: the wallpaper
