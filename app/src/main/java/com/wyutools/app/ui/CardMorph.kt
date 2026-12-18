@@ -1258,13 +1258,6 @@ private fun DrawScope.drawMorphBackdropContent(
  */
 private const val MorphInteractiveFrom = 0.985f
 
-/** During the final return approach/rebound (exit fraction >= this), hand the
- *  area outside the shrinking live window back to the actual rest home. The
- *  captured backdrop's softer wallpaper/content clocks are still settling here;
- *  showing them around the undershooting card made a slightly lighter halo
- *  than the real wallpaper. The real home is already at rest and its own glass
- *  cards are dynamic again, so the bounce happens over the actual background. */
-private const val MorphLiveHomeRevealFrom = 0.94f
 
 /**
  * Opens the card into the page: the card preview stretches with the growing
@@ -1762,12 +1755,9 @@ internal fun CardReturnOverlay(
                 launch {
                     // Underdamped: the window carries its momentum a little
                     // past the card and the spring pulls it back through it.
-                    // 真实 Home 也必须继续由 exit 弹簧驱动，不能像上一版那样
-                    // 固定在 rest(1)：raw 从0→1 时 contentProgress 1→0（背景
-                    // 元素收拢），raw 被欠阻尼弹过1再回落到1时 0→1 回弹。
-                    // raw>=MorphLiveHomeRevealFrom 后洞外露出的是这层活的
-                    // Home，所以既没有较浅的捕获遮罩圈，原背景回弹也保留。
-                    // 最终协程结束仍 applyContent(1f) 精确落在 rest。
+                    // 真实 Home 的contentProgress仍由exit弹簧驱动，但全程由
+                    // captured MorphBackdrop盖住；raw过1回落时捕获背景的travel
+                    // 弹簧继续原回弹。落地后才交回rest的真实Home。
                     raw.animateExit(1f) { applyContent((1f - it).coerceIn(0f, 1f)) }
                 }
                 // Hold the window until the backdrop is home, so the swap
@@ -1866,11 +1856,8 @@ internal fun CardReturnOverlay(
                             style = style,
                             allowOvershoot = true,
                         )
-                        val liveHomeRevealed = !retiring && raw.value >= MorphLiveHomeRevealFrom
-                        if (!liveHomeRevealed) {
-                            clipPath(squirclePath(hole.rect, hole.radius), ClipOp.Difference) {
-                                this@drawWithContent.drawContent()
-                            }
+                        clipPath(squirclePath(hole.rect, hole.radius), ClipOp.Difference) {
+                            this@drawWithContent.drawContent()
                         }
                     },
             ) {
@@ -1929,8 +1916,7 @@ internal fun CardReturnOverlay(
             // Mirrors the open: the scrim belongs to the home capture and lifts
             // only as the capture itself leaves, never before.
             val dim = MorphBackdropDim * progress
-            val liveHomeRevealed = !retiring && raw.value >= MorphLiveHomeRevealFrom
-            if (!retiring && !liveHomeRevealed && dim > 0f) {
+            if (!retiring && dim > 0f) {
                 clipPath(holePath, ClipOp.Difference) {
                     drawRect(Color.Black.copy(alpha = dim))
                 }

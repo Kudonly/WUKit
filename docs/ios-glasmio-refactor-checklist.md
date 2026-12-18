@@ -861,3 +861,19 @@
 - 根因：第62节为修回弹时较浅捕获遮罩圈，把 `CardReturnOverlay` 的 `raw.animateExit(1f){ applyContent(1f) }` 固定了真实Home的contentProgress为1。raw>=.94后又隐藏captured MorphBackdrop露出真实Home，而那层Home不再被exit弹簧收缩/回弹，所以正常return的背景元素（图标/内容收缩后的回弹）消失。打断opening的反向走 CardMorphOverlay 的 cancel 分支，使用自己的expand.animateExit+backdrop.close，未被改动，所以仍有回弹。
 - 修（仅CardMorph.kt这一行及注释）：恢复 `raw.animateExit(1f){ applyContent((1f-it).coerceIn(0f,1f)) }`。逻辑：return raw从0→1时 contentProgress从1→0，真实Home背景内容收拢；underdamped exit把raw弹过1时contentProgress贴0，随后raw回落到1以下，contentProgress0→1回弹；协程结束仍`applyContent(1f)`确保精确rest。第62节raw>=.94时跳过captured backdrop/dim、露出真实Home的策略保留——现在露出的是被真正exit弹簧驱动的live Home，所以既继续消除较浅的捕获遮罩圈，也恢复背景元素回弹。未动打断opening路径。
 - 只修改CardMorph.kt 1行逻辑+注释；assembleRelease成功，git diff --check通过；zipalign -P16 OK；install-r成功 lastUpdate21:07:56 pid15664 crash空。`wyu-reboundfix-20261218-2107.apk` 7,038,836B sha256 `832c3c795ec5f1b0844d0c5f40dc7b051cfc0ed405fe959f0e34ca35050c94f9`。注：设备当前 `wyu_motion_speed` 查询为1（会话早先设过0.9，现可能用户/外部改回；本次未改该设置）。只编译安装启动/代码审查，用户自验normal return背景回弹与打断opening一致，且前一轮较浅ring修复仍在。基线5f9bc74。
+
+
+## 64. 撤销“揭示真实 Home”实验，恢复完整捕获背景回弹与原位置（21:10，产物 `wyu-returnrestore-20261218-2110.apk`）
+
+用户：“不行，更糟糕了！完全没回弹，并且其他卡片还错位了”。
+
+- 第62/63节C的尝试有根本问题：为了消除较浅的捕获背景圈，在 raw>=.94 把 captured MorphBackdrop+dim 撤掉，改露真实 Home，并让真实 Home 的 `contentProgress` 走 1→0→1。但该全局 `contentProgress` 会缩放/下移真实页面内容，导致落地前露出时其它背景卡片位置错位；同时真正可见的欠阻尼背景回弹来自 captured MorphBackdrop 的 travel/wallpaper 独立弹簧，被阈值提前关掉后正常 return完全无回弹（cancel opening走另一overlay仍正常）。第63节只恢复contentProgress还不够，因为capture已被隐藏，而且更放大了错位。
+- 本轮 **完整撤销C实验**（CardMorph.kt）：
+  - 删除 `MorphLiveHomeRevealFrom` 常量与 `liveHomeRevealed` 条件；
+  - `CardReturnOverlay` 的洞外背景 drawWithContent 恢复始终 `clipPath(Difference){ drawContent() }`，全程显示 captured home backdrop；
+  - 洞外 black dim 恢复 `if (!retiring && dim>0f)`；
+  - `raw.animateExit(1f){ applyContent((1f-it).coerceIn(0f,1f)) }` 保留（原始逻辑），结束时applyContent(1f)。
+  - 这样正常return的可见背景/图标由原 MorphBackdrop(travel underdamped+wallpaper clocks)驱动并完整回弹；真实Home的contentProgress虽按原逻辑更新但始终被overlay捕获层遮住，落地前不再露出，所以不会出现其它卡片错位。raw<结束前不揭示真实home，原handoff序不变。
+- **保留**：5f9bc74的A（normal opening不再用缩放page截图叠live destination；真实alpha live layer；原foot/column）、B（opening source seal，return每draw从真实Home record）、morph期间page-local glass源/homeCapturePending、全局去冻结、live surface/pool、原底部填充算法、去ghost/per-session/yield等。只撤C所涉代码，其它没有回退。
+- 说明：撤C后，当时用户报告的“回弹时四周略浅于壁纸的captured halo”可能仍存在（这正是C想修但失败的副作用）；这次优先恢复你指出的更严重回归：完整回弹和卡片不错位。若halo仍在，后续需在不改变真实Home contentProgress、不撤掉原捕获回弹的前提下单独调背景匹配，不能再提前露真实缩放中的Home。
+- 验证：assembleRelease成功，git diff --check通过；zipalign-P16 OK；install-r成功 lastUpdate21:10:32 pid19534 crash空。`wyu-returnrestore-20261218-2110.apk` 7,038,831B sha256 `828e61041b364593ceaee84aa14bfd3db3170343c710606b224e1b67049036bb`。设备speed当前1（用户侧设置，未改）。只编译安装启动/代码审查，用户自验正常退场回弹恢复且其它卡片位置正常。基线bd7d078。
