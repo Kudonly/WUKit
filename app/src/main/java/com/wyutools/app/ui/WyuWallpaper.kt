@@ -125,9 +125,8 @@ enum class WyuWallpaper(val label: String) {
 }
 
 /**
- * 浅色下卡片玻璃的代表色。实时玻璃会把浅色壁纸往白里推（黑白端点 0.4/1.03 +
- * 0.2~0.5 白色 faceFill），静态纯色不该照搬那一套——否则四套壁纸都变成近白、
- * 色相全丢。这里只做轻度提亮和扩散对应的白雾，保留壁纸原本的色相与饱和度。
+ * 浅色下卡片玻璃的代表色：以壁纸首段色为底，大幅向白提亮成淡色玻璃，只留一点
+ * 色相。不做实时玻璃那套黑白端点拉伸——那会把四套壁纸冲成没有区别的近白。
  */
 private fun Color.wyuLightGlassFaceColor(
     glassDiffusion: Float,
@@ -138,14 +137,14 @@ private fun Color.wyuLightGlassFaceColor(
     var g = green
     var b = blue
 
-    // 轻度向白提亮，让卡片比壁纸亮一档但仍看得出原色；不做端点拉伸。
-    val lift = 0.16f
+    // 向白提亮到淡玻璃档，壁纸色相只留一丝；不做端点拉伸。
+    val lift = 0.45f
     r += (1f - r) * lift
     g += (1f - g) * lift
     b += (1f - b) * lift
 
-    // 通透度越高白雾越重，但上限压得比实时玻璃低，避免冲淡色相。
-    val faceFillAlpha = 0.06f + 0.14f * d
+    // 通透度越高白雾越重，进一步压淡色相。
+    val faceFillAlpha = 0.16f + 0.20f * d
     r += (1f - r) * faceFillAlpha
     g += (1f - g) * faceFillAlpha
     b += (1f - b) * faceFillAlpha
