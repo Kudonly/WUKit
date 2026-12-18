@@ -309,6 +309,8 @@ fun WyuPageScaffold(
     // still sample wallpaper + scrolling content, otherwise it samples an
     // empty layer and renders black for the whole animation.
     val windowBackdrop = LocalGlassBackdrop.current
+    val windowBlurBackdrop = LocalBlurBackdrop.current
+    val pageSliding = LocalWyuPageSliding.current
     val pageBackdrop = rememberCombinedBackdrop(backgroundBackdrop, bodyBackdrop)
     val captureBackdrop = rememberCombinedBackdrop(windowBackdrop, bodyBackdrop)
     val chromeBackdrop = if (WyuMorphPageState.suppressPageBackground) {
@@ -362,6 +364,12 @@ fun WyuPageScaffold(
             LocalWyuPopupMenuBackdrop provides popupMenuBackdrop,
             LocalWyuPopupCapture provides popupCapture,
             LocalWyuBlurCardBackdrop provides defaultCardBackdrop,
+            // 普通横滑转场：实际壁纸随本页一起左右移动，页内内容玻璃改采本页的壁纸层
+            // backgroundBackdrop（和玻璃同一父变换，相对位置恒定）。不再采屏幕固定的
+            // 根窗口壁纸，否则玻璃纹理会相对壁纸错位，且每移动一帧都要重录滤波源。
+            // 顶栏/底栏/overlay 仍由各自的 PageGlassBackdrop(chromeBackdrop) 覆盖。
+            LocalGlassBackdrop provides if (pageSliding) backgroundBackdrop else windowBackdrop,
+            LocalBlurBackdrop provides if (pageSliding) backgroundBackdrop else windowBlurBackdrop,
         ) {
             SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
                 val topPlaceables = subcompose("wyu-top-bar") {

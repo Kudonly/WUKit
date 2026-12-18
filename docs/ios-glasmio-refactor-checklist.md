@@ -641,3 +641,17 @@
   - 删除 openJob 里的两帧等待与 trailing clear；成功路径幽灵层只覆盖到 overlay 接管的首帧。
   - 取消安全：`interruptOpening()` 对现有 cardMorph 开始反向时立即清相同 snapshot 的 ghost（即使 onCovered 还没运行）；抢占 preemptForInput 原本就清，no-capture else 原本也清，不留下更久的幽灵层/无来源卡片。
 - 构建成功、zipalign -P16 OK、install -r成功 lastUpdateTime19:44:02 pid32733 crash空。`wyu-morphfast-20261218-1944.apk` 7,038,831B sha256 `fe09c1b0ad5ea8d41456375968ff2bae913e3569f514279d31532051b1097aa0`。只构建/安装/启动，未自验动效；用户自验。基线943f15c。
+
+
+## 51. 普通左右转场时内容玻璃改采随页移动的页内壁纸层（19:55，产物 `wyu-slidebackdrop-20261218-1955.apk`）
+
+用户：“玻璃左右运动时，背景壁纸采样应该固定，跟实际壁纸运动逻辑对齐，并节约性能”。
+
+- 定位：普通横向转场（设置/常用卡片/其他二级页的push/pop/predictive slide）里每个 WyuPageScaffold 的**实际壁纸**画在页内 `backgroundBackdrop`，随页面一起左右移动；但内容区（WyuGlass.Card/Button等）在 provider 外层一直继承根窗口 `LocalGlassBackdrop`（`WyuWindowBackdrop` 屏幕固定不移动）。所以玻璃向左/右移动时还在采样固定根壁纸：纹理相对页内实际壁纸错位；且玻璃与源存在相对位移，LayerBackdrop的source-to-consumer matrix每帧变化，库无法命中“源和消费方共同移动 recording签名相同”的复用，重复录/滤波。顶栏/底栏/overlay已用 PageGlassBackdrop(chromeBackdrop)采页内层，问题集中在内容玻璃。
+- `WyuMorphState.kt` 新 `LocalWyuPageSliding = staticCompositionLocalOf { false }`；`MainActivity.WyuRoutePage` 已有 lifecycleState，提炼 `pageSliding = lifecycle != RESUMED && !WyuMorphPageState.morphActive`（与home冻结同一判定），通过 CompositionLocalProvider 与LocalGlassAppearance一起下发；`homeGlassFrozen=isHome&&pageSliding`保持原逻辑。普通转场的离场/入场scene各自 true；一镜到底/morphActive排除；驻留页面 false。
+- `WyuChrome.WyuPageScaffold` 先保存 `windowBackdrop=LocalGlassBackdrop.current` 和 `windowBlurBackdrop=LocalBlurBackdrop.current`；外层现有 provider追加：
+  - `LocalGlassBackdrop provides if(pageSliding) backgroundBackdrop else windowBackdrop`
+  - `LocalBlurBackdrop provides if(pageSliding) backgroundBackdrop else windowBlurBackdrop`
+  backgroundBackdrop 是本页 `layerBackdrop(backgroundBackdrop,reuseContent=true)` 的壁纸层，仅壁纸不含内容，所以卡片采它不会自引用。玻璃与该层同属一个移动页面父变换，相对位置固定，源纹理和玻璃一起左右移动；库对共同移动且签名一致的LayerBackdrop可保留上次recording/滤镜结果（依据 glasmio docs/backdrop:167），同时显示内容就是页内实际移动的壁纸。驻留后自动回根窗口backdrop，与静止时像素一致。
+- 顶栏/顶栏渐进模糊/底栏/overlay/popups/snackbar仍在各自 `PageGlassBackdrop(chromeBackdrop)` 内，继续采页内 background+body；这轮只改内容区继承的默认backdrop。home 的 WyuFrozenHomeHost快照仍保留（pageSliding时其录制也使用移动背景层，仅捕获首帧完再冻结）；morph期间suppressPageBackground逻辑不冲突。
+- 验证：assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime19:55:35 pid21353 crash空。`wyu-slidebackdrop-20261218-1955.apk` 7,038,831B sha256 `74e7da2a2c047f183ece1e53c09fe3575aeaa60aea92f0c12223742f50b5c769`。只构建安装启动，用户自验左右手势的观感/流畅度；无Perfetto量化。基线a791ccb。

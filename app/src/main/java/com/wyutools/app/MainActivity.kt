@@ -50,6 +50,7 @@ import com.wyutools.app.ui.CardMorphOverlay
 import com.wyutools.app.ui.activePageMask
 import com.wyutools.app.ui.CardReturnOverlay
 import com.wyutools.app.ui.LocalWyuMorphRoute
+import com.wyutools.app.ui.LocalWyuPageSliding
 import com.wyutools.app.ui.MorphBackdropDriver
 import com.wyutools.app.ui.PageMask
 import com.wyutools.app.ui.SharedCardSnapshot
@@ -1618,9 +1619,9 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
     // 转场期间不改变 appearance/不通明化：WyuFrozenHomeHost 把首页当前实时玻璃原样录成静态
     // 位图并只重放该位图，既保留完整玻璃观感，又停止玻璃的逐帧采样/折射。落定后恢复 live。
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val homeGlassFrozen = isHome &&
-        lifecycleState != Lifecycle.State.RESUMED &&
+    val pageSliding = lifecycleState != Lifecycle.State.RESUMED &&
         !WyuMorphPageState.morphActive
+    val homeGlassFrozen = isHome && pageSliding
     val baseGlassAppearance = LocalGlassAppearance.current
     val pageGlassAppearance = remember(baseGlassAppearance, pageGlassDiffusion) {
         GlassAppearance(
@@ -1630,7 +1631,10 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
             glassDiffusion = pageGlassDiffusion,
         )
     }
-    CompositionLocalProvider(LocalGlassAppearance provides pageGlassAppearance) {
+    CompositionLocalProvider(
+        LocalGlassAppearance provides pageGlassAppearance,
+        LocalWyuPageSliding provides pageSliding,
+    ) {
         val pageContent: @Composable () -> Unit = {
             Box(
                 Modifier

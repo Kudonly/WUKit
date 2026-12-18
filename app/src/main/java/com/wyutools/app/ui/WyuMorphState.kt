@@ -27,6 +27,13 @@ data class SharedHomeLayers(
 /** Route of the page currently composed inside the navigation host. */
 internal val LocalWyuMorphRoute = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
+/**
+ * True while this route is one of the two live scenes in an ordinary navigation
+ * transition (push/pop/predictive slide). Content glass must then sample the
+ * page-local wallpaper layer moving with it, not the screen-fixed window layer.
+ */
+internal val LocalWyuPageSliding = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 
 internal object WyuMorphPageState {
     /** False while the open morph runs; tool data refreshes wait until it lands. */
