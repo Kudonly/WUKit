@@ -698,3 +698,14 @@
 ### 验证
 - assembleRelease 多轮成功，最终 `git diff --check`通过；zipalign -P16 OK；install -r成功 lastUpdateTime20:11:17 pid4318 crash空；设备settings值0.9。`wyu-session2-20261218-2011.apk` 7,038,831B sha256 `0cc91c65b675ade088f8a88a947a505c6f53b27781b37b3ec37faaebc53bc2e1`。
 - 仅做编译/安装/启动和代码审查，未自行手势验收（按用户此前要求UI由用户自验）。高价值自验场景：开一半Back立刻点另一卡、返回一半再点卡、连续3次以上打断/同卡快速重开、retiring与new同时期间是否无双backdrop/双卡、所有收尾是否自然以及0.9速率手感。基线68df50a。
+
+
+## 54. 首页右上入口（常用/更多卡片选择器、设置）纳入 per-session 一镜到底（20:14，产物 `wyu-entrymorph-20261218-2014.apk`）
+
+用户：“首页到更多卡片和设置的转场动画也要考虑到并行之中，现在会丢动画”。
+
+- 根因：`HomeScreen` 的 `onOpenCommon`（常用卡片显示/选择更多卡片，路由 `settings/common`）与 `onOpenSettings`（设置，`settings`）回调原本无参，MainActivity 两处硬编码 `openTool(ROUTE_SETTINGS/ROUTE_COMMON, null, WyuMorphStyle.Tile)`。`openTool` 仅 `card != null && activity != null` 才创建 CardMorph session，否则 `else navPush(toolRoute)` 直接普通导航；因此这两个入口永远没有一镜到底，也完全不进第二阶段的 session/退场/打断协调。`WyuTools.kt` 注释本就写常用卡片 picker 应同工具一样 morph，实现漏了。更多tab的图标/常用tab的卡片原本已有 ToolCard/MoreToolCell 快照走 onOpen(card)，本次不改它们。
+- `WyuChrome.kt` 新 `WyuMorphTopBarIconButton(icon, contentDescription, onOpen:(SharedCardSnapshot?)->Unit, modifier, enabled)`：包一层 Box(size48dp)，onGloballyPositioned记录 boundsInWindow → android.graphics.Rect，drawWithContent 用 rememberGraphicsLayer `layer.record{drawContent()}`+`drawLayer(layer)` 重放（同 MoreToolCell/ToolCard 模式）；内层复用原 `WyuTopBarGlassButton` 保留原玻璃圆钮外观、点击/可选择语义/水波纹/触感。点击时先 `WyuMorphPageState.interruptMorph()`（输入优先，同工具卡），再用自己的 rememberCoroutineScope 异步 `layer.toImageBitmap().asAndroidBitmap()`，有 bounds 时回调 SharedCardSnapshot(bitmap,bounds,radiusPx=24.dp的px)。有 launching 防同一按钮重复触发；capture失败仍回退null普通navPush（沿原容错）。捕获层只读当前按钮画面，不改按钮状态，也不触碰旧session时钟。
+- `HomeScreen.kt`：`onOpenSettings`、`onOpenCommon` 签名改 `(SharedCardSnapshot?) -> Unit`；page0顶部常用卡片按钮和page2 SettingsEntry 改用 `WyuMorphTopBarIconButton(onOpen=...)`。MainActivity HomeScreen调用将收到的snap传 `openTool(route,snap,WyuMorphStyle.Tile)`，不再传null。普通卡片/更多tab图标原有onOpenCard/onOpenIcon路径不变。
+- 新入口现在走完整的 `openTool`: source snapshot+cutout、newMorphSession(新id、从latest屏幕值seed私有时钟)、recordHomeLayers、navPush、prime page、CardMorphOverlay Tile；若此时有旧opening/return session在跑，先 `preemptForInput`把旧窗口按其session变retiring继续，new session独立打开；back/返回/快速点击由per-session id和flying引用保护，不再因入口传null直接navPush丢动画。Settings/Common后续返回仍用原 closeTool/CardReturnOverlay/Tile session路径。
+- 验证：assembleRelease成功；`git diff --check`通过；zipalign -P16 OK；install -r成功 lastUpdateTime20:14:46 pid10488 crash空；设备speed0.9。`wyu-entrymorph-20261218-2014.apk` 7,038,831B sha256 `3bafe0160d7b26b4c9d4e1a7124a153d305130513f2d8d17a6bcf4453c3aab88`。只编译安装启动/代码审查，用户自验设置、常用卡片两入口的Tile morph及返回中途点另一入口/卡片的并行衔接。基线b6ef76c。

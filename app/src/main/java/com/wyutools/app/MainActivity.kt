@@ -1036,8 +1036,12 @@ fun WyuApp(
                         onOpenIcon = { tool, card -> openTool(tool.route, card, WyuMorphStyle.Tile) },
                         onLogin = { openSubpage("me/login") },
                         onOpenJxgl = { openSubpage("me/jxgl") },
-                        onOpenSettings = { openTool(ROUTE_SETTINGS, null, WyuMorphStyle.Tile) },
-                        onOpenCommon = { openTool(ROUTE_COMMON, null, WyuMorphStyle.Tile) },
+                        onOpenSettings = { snap ->
+                            openTool(ROUTE_SETTINGS, snap, WyuMorphStyle.Tile)
+                        },
+                        onOpenCommon = { snap ->
+                            openTool(ROUTE_COMMON, snap, WyuMorphStyle.Tile)
+                        },
                     )
                 }
             }

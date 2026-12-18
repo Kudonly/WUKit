@@ -55,8 +55,8 @@ fun HomeScreen(
     onOpenIcon: (WyuTool, SharedCardSnapshot?) -> Unit,
     onLogin: () -> Unit,
     onOpenJxgl: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenCommon: () -> Unit,
+    onOpenSettings: (SharedCardSnapshot?) -> Unit,
+    onOpenCommon: (SharedCardSnapshot?) -> Unit,
 ) {
     // Tabs switch by tap only: the home page no longer scrolls horizontally.
     // The transition matches the Glasmio demo root-tab crossfade.
@@ -144,10 +144,10 @@ fun HomeScreen(
                     floatingAction = {
                         when (page) {
                             0 -> TopBarActionDefocus(alpha = 1f) {
-                                WyuTopBarIconButton(
+                                WyuMorphTopBarIconButton(
                                     icon = Icons.Outlined.DashboardCustomize,
                                     contentDescription = "常用卡片显示",
-                                    onClick = onOpenCommon,
+                                    onOpen = onOpenCommon,
                                 )
                             }
 
@@ -216,11 +216,11 @@ fun HomeScreen(
 }
 
 @Composable
-private fun SettingsEntry(onOpen: () -> Unit) {
-    WyuTopBarIconButton(
+private fun SettingsEntry(onOpen: (SharedCardSnapshot?) -> Unit) {
+    WyuMorphTopBarIconButton(
         icon = Icons.Outlined.Settings,
         contentDescription = "设置",
-        onClick = onOpen,
+        onOpen = onOpen,
     )
 }
 
