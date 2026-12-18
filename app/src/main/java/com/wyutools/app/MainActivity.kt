@@ -11,6 +11,11 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterTransition
@@ -279,12 +284,6 @@ fun WyuApp(
     // the content on top of it. Captured once per open and reused by the return.
     val homeLayers = remember { mutableMapOf<String, SharedHomeLayers>() }
     var cardMorph by remember { mutableStateOf<CardMorph?>(null) }
-    // Activity-level ghost: the tapped card's own pixels, drawn OUTSIDE the
-    // wyu-content capture layer. It covers the source slot from the tap
-    // frame on, so hiding the live card for the capture can never leave a
-    // visible hole: every frame until the morph window lands has card
-    // pixels exactly where the user tapped.
-    var ghostSnapshot by remember { mutableStateOf<SharedCardSnapshot?>(null) }
     var returnMorph by remember { mutableStateOf<CardReturn?>(null) }
     // Windows left behind by a rapid switch while the parallel slot was already
     // taken. Each keeps its own Animatable and plays its close to the end; none
@@ -447,7 +446,6 @@ fun WyuApp(
                 openJob = null
                 openPending.value = false
                 WyuMorphPageState.flyingRoute = null
-                ghostSnapshot = null
                 WyuMorphPageState.openingOnly = false
                 WyuMorphPageState.morphSettled = true
                 settleMorphState()
@@ -455,9 +453,6 @@ fun WyuApp(
             return
         }
         if (openCancel.value) return
-        // 反向接管时 overlay 已经存在；即使它在 onCovered 之前就被打断，也立刻
-        // 释放源卡幽灵层，避免取消路径多留一帧。
-        if (ghostSnapshot === current.snapshot) ghostSnapshot = null
         openCancel.value = true
         returnRunning.value = true
         // The interrupt is now the only thing that has happened, and every
@@ -530,15 +525,14 @@ fun WyuApp(
      * transparent background. The backdrop keeps painting that same wallpaper
      * underneath the suppressed page, so the frame looks unchanged on screen.
      *
-     * [hideRoute] blanks one card only for the frame that is actually recorded.
-     * Keeping it hidden for the whole await used to make the tapped card vanish
-     * for a few frames before the morph window appeared — the "flash" on open.
+     * 源卡片在捕获时保持可见（不再用 flyingRoute 隐藏，也不再用单独的 ghost
+     * 图层）；捕获完成后 [cutOutMorphSource] 只从 content 位图擦掉源卡区域。
      */
-    suspend fun recordHomeLayers(hideRoute: String? = null): SharedHomeLayers? {
+    suspend fun recordHomeLayers(cutout: SharedCardSnapshot? = null): SharedHomeLayers? {
         withFrameNanos { }
-        val previousFlying = WyuMorphPageState.flyingRoute
-        var hiding = hideRoute != null
-        if (hideRoute != null) WyuMorphPageState.flyingRoute = hideRoute
+        // 不再在录制时隐藏 live 源卡片，也不再用 Activity 级 ghost 位图遮盖。
+        // 页面层会把源卡片一起录进去；录制结束后只在 content 位图里把该矩形
+        // 擦成透明（wallpaper 层保留），返回/反转时仍得到原来的无卡背景。
         WyuMorphPageState.suppressPageBackground = true
         pageCaptureRequested = true
         wallpaperCaptureRequested = true
@@ -549,19 +543,13 @@ fun WyuApp(
         try {
             var frames = 0
             while ((!pageCaptureDone[0] || !wallpaperCaptureDone[0]) && frames < 100) {
-                // The page layer owns the card pixels. As soon as it has been
-                // recorded the live card can come back; the wallpaper layer
-                // does not contain it and can keep recording without it.
-                if (hiding && pageCaptureDone[0]) {
-                    WyuMorphPageState.flyingRoute = previousFlying
-                    hiding = false
-                }
                 withFrameNanos { }
                 frames++
             }
             if (pageCaptureDone[0]) {
                 content = runCatching {
-                    pageLayer.toImageBitmap().asAndroidBitmap()
+                    val raw = pageLayer.toImageBitmap().asAndroidBitmap()
+                    if (cutout != null) cutOutMorphSource(raw, cutout) else raw
                 }.getOrNull()
             }
             if (wallpaperCaptureDone[0]) {
@@ -573,7 +561,6 @@ fun WyuApp(
             // A second tap may cancel this capture mid-frame. Leaving the
             // request flags set would freeze the next capture or strip the
             // wallpaper off the live home page for good.
-            if (hiding) WyuMorphPageState.flyingRoute = previousFlying
             WyuMorphPageState.suppressPageBackground = false
             pageCaptureRequested = false
             wallpaperCaptureRequested = false
@@ -694,7 +681,6 @@ fun WyuApp(
         pageCaptureDone[0] = false
         wallpaperCaptureDone[0] = false
         WyuMorphPageState.suppressPageBackground = false
-        ghostSnapshot = null
         val opening = cardMorph
         val returning = returnMorph
         if (opening == null && returning == null) return false
@@ -771,8 +757,6 @@ fun WyuApp(
         // No "cardMorph == null" / "openPending" guard any more: a tap that
         // arrives while a snapshot is being recorded supersedes that job
         // instead of being silently dropped.
-        val ghost = card?.takeIf { !it.bounds.isEmpty && !it.bitmap.isRecycled }
-        ghostSnapshot = ghost
         if (card != null && activity != null) {
                 // Whether a live morph was on screen when this tap arrived.
                 // Read *before* cancelling anything, so the new window knows
@@ -783,9 +767,6 @@ fun WyuApp(
                 openJob?.cancel()
                 openPending.value = false
                 val preempted = preemptForInput()
-                // preemptForInput cleared the ghost of the open it superseded;
-                // this tap owns the screen now, so put its own ghost back.
-                ghostSnapshot = ghost
                 openPending.value = true
                 openJob = scope.launch {
                     // Only layout frames when a window was handed over,
@@ -796,14 +777,10 @@ fun WyuApp(
                         withFrameNanos { }
                     }
                     if (openGen[0] != gen) return@launch
-                    // Blank the source card for the capture frame only: the
-                    // home layers become the morph's backdrop for the whole
-                    // flight, and a card baked into them would sit frozen under
-                    // the window — and, with the close's landing rebound,
-                    // visibly doubled beside the copy that is still moving.
-                    // recordHomeLayers restores it the moment the page layer
-                    // has been read, so the live card never blinks out.
-                    val layers = recordHomeLayers(hideRoute = toolRoute)
+                    // 源卡片在捕获期间保持 live 可见；捕获完成后从 content
+                    // 图层擦除它的矩形，壁纸层仍完整。这样无幽灵层也不会出现
+                    // 空洞，返回落地回弹时背景层也不会留下重复的源卡片。
+                    val layers = recordHomeLayers(cutout = card)
                     if (openGen[0] != gen) return@launch
                     openPending.value = false
                     cardSnapshots[toolRoute] = card
@@ -871,13 +848,10 @@ fun WyuApp(
                                 cardMorph = current.copy(page = page.bitmap, pageMask = page.mask)
                             }
                         }
-                        // 幽灵层由 CardMorphOverlay.onCovered 在 overlay 首帧释放，
-                        // 这里不再额外等两帧；取消/抢占仍走各自即时清理路径。
                     } else {
                         // No capture, no morph: hand the slot back at once.
                         WyuMorphPageState.flyingRoute = null
                         WyuMorphPageState.morphSettled = true
-                        if (ghostSnapshot === ghost) ghostSnapshot = null
                         navPush(toolRoute)
                     }
                 }
@@ -1288,28 +1262,6 @@ fun WyuApp(
             // reaches the same path (see [interruptOpening]).
             interruptOpening()
         }
-        ghostSnapshot?.let { ghost ->
-            val density = LocalDensity.current
-            Box(
-                Modifier
-                    .zIndex(MorphOpenZ - 1f)
-                    .offset { IntOffset(ghost.bounds.left, ghost.bounds.top) }
-                    .size(
-                        with(density) { ghost.bounds.width().toFloat().toDp() },
-                        with(density) { ghost.bounds.height().toFloat().toDp() },
-                    )
-                    .clip(
-                        RoundedCornerShape(with(density) { ghost.radiusPx.toDp() })
-                    ),
-            ) {
-                Image(
-                    bitmap = ghost.bitmap.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
         cardMorph?.let { morph ->
             CardMorphOverlay(
                 snapshot = morph.snapshot,
@@ -1322,9 +1274,6 @@ fun WyuApp(
                 modifier = Modifier.zIndex(MorphOpenZ),
                 suppressPageSettle = morph.suppressPageSettle,
                 onCovered = {
-                    // 幽灵层只撑到 morph overlay 真正上屏的第一帧；它顶替的是源卡
-                    // 位图，overlay 接管后立即释放，不再多留两帧。
-                    if (ghostSnapshot === morph.snapshot) ghostSnapshot = null
                     // Fallback only: openTool already navigates in the same
                     // frame the window is created, so the destination page is
                     // live before this overlay draws its first frame.
@@ -1580,6 +1529,38 @@ private fun LxtBindDestination(
             onDone = onDone,
         )
     }
+}
+
+/**
+ * 第一阶段去幽灵层：捕获的首页 content 位图里仍带着源卡片。把它在根窗口
+ * 坐标下的矩形擦成透明（壁纸层另行保留，稍后画在 content 下面），返回/反转
+ * 时就能复用与原“捕获时隐藏源卡”相同的无卡背景。矩形外扩 3px 覆盖抗锯齿边；
+ * 普通卡片间的 12dp 间距足够，不会伤到相邻内容。
+ */
+private fun cutOutMorphSource(capture: Bitmap, snapshot: SharedCardSnapshot): Bitmap? {
+    val bounds = snapshot.bounds
+    if (bounds.isEmpty || snapshot.bitmap.isRecycled) return capture
+    val editable = try {
+        if (capture.isMutable) capture else capture.copy(Bitmap.Config.ARGB_8888, true)
+    } catch (t: Throwable) {
+        Log.w("WyuMorph", "cannot copy page capture for cutout", t)
+        null
+    } ?: return null
+    val pad = 3f
+    val paint = Paint().apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+        isAntiAlias = false
+    }
+    Canvas(editable).drawRect(
+        RectF(
+            bounds.left - pad,
+            bounds.top - pad,
+            bounds.right + pad,
+            bounds.bottom + pad,
+        ),
+        paint,
+    )
+    return editable
 }
 
 /** 所有工具一级首页：进入/退出/预测返回都不做横向转场，也不响应右滑退出。 */

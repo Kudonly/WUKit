@@ -655,3 +655,14 @@
   backgroundBackdrop 是本页 `layerBackdrop(backgroundBackdrop,reuseContent=true)` 的壁纸层，仅壁纸不含内容，所以卡片采它不会自引用。玻璃与该层同属一个移动页面父变换，相对位置固定，源纹理和玻璃一起左右移动；库对共同移动且签名一致的LayerBackdrop可保留上次recording/滤镜结果（依据 glasmio docs/backdrop:167），同时显示内容就是页内实际移动的壁纸。驻留后自动回根窗口backdrop，与静止时像素一致。
 - 顶栏/顶栏渐进模糊/底栏/overlay/popups/snackbar仍在各自 `PageGlassBackdrop(chromeBackdrop)` 内，继续采页内 background+body；这轮只改内容区继承的默认backdrop。home 的 WyuFrozenHomeHost快照仍保留（pageSliding时其录制也使用移动背景层，仅捕获首帧完再冻结）；morph期间suppressPageBackground逻辑不冲突。
 - 验证：assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime19:55:35 pid21353 crash空。`wyu-slidebackdrop-20261218-1955.apk` 7,038,831B sha256 `74e7da2a2c047f183ece1e53c09fe3575aeaa60aea92f0c12223742f50b5c769`。只构建安装启动，用户自验左右手势的观感/流畅度；无Perfetto量化。基线a791ccb。
+
+
+## 52. 方案第一阶段：完全移除 ghostSnapshot 幽灵层，改为捕获后擦除源卡区域（20:01，产物 `wyu-noghost-20261218-2001.apk`）
+
+用户先要方案，随后“先做第一阶段”。本轮只实现去幽灵层，不进行第二阶段的 per-session 并行动画重构（现有 cardMorph/returnMorph/retiringLayers 调度保持原样）。
+
+- **删除 Activity 级幽灵层**：MainActivity 删除 `var ghostSnapshot by remember...`、`ghostSnapshot?.let { Box(Image(snapshot.bitmap)) }` 整个绘制分支，以及 openTool 中 ghost 变量/赋值、interruptOpening 的 ghost 清理、preemptForInput 的 `ghostSnapshot=null`、no-capture else 清理、onCovered 清理。grep 全工程无 ghostSnapshot。源卡片从点击到捕获结束一直由 live 页面正常绘制，不再需要位图覆盖假层；因此无幽灵层显示时长。
+- **recordHomeLayers(cutout: SharedCardSnapshot?=null)**：不再接收 hideRoute，不再设置/恢复 `WyuMorphPageState.flyingRoute` 隐藏 live源卡，不再有 hiding/previousFlying；仍只临时 `suppressPageBackground=true` 并录 pageLayer+wallpaperLayer（root壁纸从背后可见，画面不变）。录制完成后调用 `cutOutMorphSource(raw, cutout)` 处理 content 位图。openTool 调 `recordHomeLayers(cutout=card)`；捕获期间preempt/cancel仍取消 job、finally恢复suppress/request flags。
+- 新 `cutOutMorphSource(capture, snapshot)`：用源卡片 `bounds`（根窗口坐标）外扩3px，在 content 的 ARGB_8888 可变拷贝上用 Android Canvas + PorterDuff CLEAR 将矩形擦透明；若是immutable则先 copy，copy失败返回null使捕获回退为无morph普通navPush。wallpaper层不擦。删除的那一小块原本只在卡片下面，返回/反转时 MorphBackdrop先画wallpaper再画content，透明处露出同一壁纸；等价于原“录制时隐藏源卡”的无卡背景。普通页面 content 保留。因现有布局卡间距足够，3px不会伤及邻近控件。矩形而非圆角：圆角外原本在卡片轮廓之外只有壁纸/阴影，擦掉后由同一壁纸层补齐，能同时清掉抗锯齿边缘；保留卡片阴影外溢的微小风险，用户自验边缘无残影。
+- **开合交接**：点击后首页仍画 live 卡；pageLayer捕获含源卡的当帧再局部清除。openJob准备好后同一状态写入 `cardMorph`+导航，下一帧 overlay 的MorphBackdrop不透明盖住live home，窗口起始图在源卡原位盖住live卡；不再需要额外ghost抢首帧。返回仍用原有 flyingRoute 在落地前隐藏live源卡，homeLayers.content已由上述擦除保证无重复原件，overshoot落地不双卡。取消/抢占路径删掉ghost清理但flyingRoute/suppress等仍原有清理。
+- **验证**：中途误替换掉 goBack/closeTool/preemptForInput 一段，编译报 unresolved 后从 HEAD 原样恢复（仅移除其中的ghostSnapshot=null），最终 assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime20:01:44 pid27276 crash空。`wyu-noghost-20261218-2001.apk` 7,038,831B sha256 `df88780d6628bb113ec42cb200419a45e3835e72f6f2a84ec2c838423c85ae56`。只构建安装启动，用户自验打开/返回/打断视觉，特别是源卡边缘/阴影是否干净。基线2250f8d。
