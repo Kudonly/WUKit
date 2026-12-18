@@ -2,14 +2,9 @@ package com.wyutools.app.ui
 
 import android.widget.Toast
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,9 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -47,7 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -199,6 +191,8 @@ private fun GymContent(
     var slotPickerTarget by remember { mutableStateOf<GymVenue?>(null) }
     var bookingTarget by remember { mutableStateOf<Pair<GymVenue, GymSlot>?>(null) }
     var cancelTarget by remember { mutableStateOf<GymRecord?>(null) }
+    var projectSheetTitle by remember { mutableStateOf<String?>(null) }
+    var projectSheetVisible by remember { mutableStateOf(false) }
     var showLogout by remember { mutableStateOf(false) }
     // 顶栏原本是「刷新」「退出」并排两颗玻璃钮，收成一颗「更多」，点开是玻璃菜单。
     var showActions by remember { mutableStateOf(false) }
@@ -214,6 +208,10 @@ private fun GymContent(
         )
     }
     val context = LocalContext.current
+    val sportGroups = remember(ui.venues) { groupGymVenuesBySport(ui.venues) }
+    val sheetProject = remember(sportGroups, projectSheetTitle) {
+        sportGroups.firstOrNull { it.title == projectSheetTitle }
+    }
     val pagerState = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
     val venueListState = rememberLazyListState()
@@ -309,10 +307,13 @@ private fun GymContent(
                         ui = ui,
                         listState = venueListState,
                         topInset = listTopInset,
+                        projects = sportGroups,
                         onSelectDate = vm::selectDate,
-                        onSelectSportFilter = vm::selectSportFilter,
                         onRefresh = vm::refreshAll,
-                        onSelectSlots = { slotPickerTarget = it },
+                        onOpenProject = { project ->
+                            projectSheetTitle = project.title
+                            projectSheetVisible = true
+                        },
                     )
                 } else {
                     RecordsTab(
@@ -325,6 +326,18 @@ private fun GymContent(
             }
         }
     }
+
+    GymVenueSheet(
+        project = sheetProject,
+        date = ui.selectedDate,
+        booking = ui.booking,
+        visible = projectSheetVisible,
+        onDismiss = { projectSheetVisible = false },
+        onSelectSlots = { venue ->
+            // 选时段弹窗叠在 sheet 上方，保持场馆 sheet 打开；取消选择会回到原处。
+            slotPickerTarget = venue
+        },
+    )
 
     slotPickerTarget?.let { venue ->
         SlotPickerDialog(
@@ -388,45 +401,9 @@ private val GymTabsAreaHeight = 50.dp
 private val GymContentTopSpacer = WyuLargeTitleHeight + GymTabsAreaHeight - 6.dp
 private val GymTabTitles = listOf("场地预约", "我的预约")
 
-private const val VenueChipRevealMillis = 160
-private const val VenueChipStaggerMillis = 16L
-private const val VenueChipInitialScale = 0.9f
 private const val VenueCardEnterMillis = 300
 private const val VenueCardExitMillis = 160
 private const val VenueCardEnterScale = 0.92f
-
-// Semester deck: the container unfolds at a calm pace and each card gets its
-// own beat, so a long semester reads as a stack being dealt instead of one
-// block appearing. Folding back is the opposite: the old cards fade out while
-// the container gives its height back straight away, so the semesters below
-// climb the moment the title is tapped.
-private const val SemesterExpandMillis = 300
-private const val SemesterCollapseMillis = 200
-private const val SemesterCardMillis = 300
-private const val SemesterCardFoldMillis = 120
-private const val SemesterCardStaggerMillis = 55
-private const val SemesterCardInitialScale = 0.94f
-private val SemesterCardGap = 3.dp
-private val SemesterDeckEasing = CubicBezierEasing(0.24f, 0f, 0.18f, 1f)
-
-// What the semesters under a closing deck do. They are not given a placement
-// animation on purpose: a placement spec is retargeted on every frame of the
-// collapse, so its overshoot phase never gets to play — by the time the layout
-// stops moving there is no distance left to overshoot. Instead every block
-// below rides the collapse frame for frame (they all shift by the same amount,
-// so the pace is identical no matter how far down the list a block sits), and
-// the rebound is added on top by hand: a short hop past the landing spot while
-// the deck is still folding, then a soft settle back down. The lift is smaller
-// than the 12dp gap between blocks, so a bouncing block never overlaps its
-// neighbour above.
-private const val SemesterReboundLeadMillis = 130
-private const val SemesterReboundRiseMillis = 110
-private const val SemesterReboundFallMillis = 300
-private const val SemesterReboundMillis =
-    SemesterReboundLeadMillis + SemesterReboundRiseMillis + SemesterReboundFallMillis
-private val SemesterReboundLift = 9.dp
-private val SemesterReboundFallEasing = CubicBezierEasing(0.25f, 0.55f, 0.3f, 1f)
-private const val SemesterChevronMillis = 220
 
 /** Slim glass tabs floating over the pager; they ride up with the collapsing bar. */
 @Composable
@@ -466,40 +443,24 @@ private fun VenueTab(
     ui: GymUiState,
     listState: LazyListState,
     topInset: Dp,
+    projects: List<GymSportGroup>,
     onSelectDate: (LocalDate) -> Unit,
-    onSelectSportFilter: (String) -> Unit,
     onRefresh: () -> Unit,
-    onSelectSlots: (GymVenue) -> Unit,
+    onOpenProject: (GymSportGroup) -> Unit,
 ) {
     val today = LocalDate.now()
     val dates = remember(today) { (0L..4L).map { today.plusDays(it) } }
-    val bookable = remember(ui.venues) { ui.venues.filter { it.slots.isNotEmpty() } }
-    val sportOptions = remember(ui.venues) {
-        ui.venues.mapNotNull { it.sportName?.trim()?.takeIf { name -> name.isNotEmpty() } }
-            .distinct()
-            .sorted()
-    }
-    val sportFilter = ui.sportFilter
 
-    LaunchedEffect(sportOptions, sportFilter) {
-        if (sportOptions.isNotEmpty() && sportFilter.isNotEmpty() && sportFilter !in sportOptions) {
-            onSelectSportFilter("")
-        }
-    }
-
-    val venues = bookable.filter { venue ->
-        sportFilter.isEmpty() || venue.sportName == sportFilter
-    }
-
-    // One shared reveal value drives every card layer, so first paint and
-    // date/filter switches use the same tween without recomposing the list.
-    val venuesSignature = remember(venues, ui.selectedDate, sportFilter) {
+    // One shared reveal value drives every project card; date switches replay it.
+    val projectsSignature = remember(projects, ui.selectedDate) {
         buildString {
-            append(ui.selectedDate.toEpochDay()).append('|').append(sportFilter)
-            venues.forEach { append('|').append(it.wid).append(it.name).append(it.slots.size) }
+            append(ui.selectedDate.toEpochDay())
+            projects.forEach {
+                append('|').append(it.title).append(it.venues.size).append(it.slotCount)
+            }
         }
     }
-    val cardProgress = remember(venuesSignature) { Animatable(0f) }
+    val cardProgress = remember(projectsSignature) { Animatable(0f) }
     LaunchedEffect(cardProgress) {
         cardProgress.animateTo(
             targetValue = 1f,
@@ -534,35 +495,16 @@ private fun VenueTab(
                 }
             }
         }
-        if (sportOptions.size > 1) {
+        if (ui.venuesLoaded && !ui.loadingVenues && projects.isEmpty()) {
             item {
-                VenueFilterRow(
-                    title = "体育项目",
-                    options = sportOptions,
-                    selected = sportFilter,
-                    onSelect = onSelectSportFilter,
-                )
-            }
-        }
-        if (ui.venuesLoaded && !ui.loadingVenues && venues.isEmpty()) {
-            item {
-                val filtered = sportFilter.isNotEmpty()
                 EmptyHint(
-                    message = if (filtered) {
-                        "没有符合筛选条件的场地。"
-                    } else {
-                        "当天暂无可约场地，试试其他日期。"
-                    },
-                    onRetry = if (filtered) {
-                        { onSelectSportFilter("") }
-                    } else {
-                        onRefresh
-                    },
-                    retryLabel = if (filtered) "清除筛选" else "刷新",
+                    message = "当天暂无可预约的体育项目，试试其他日期。",
+                    onRetry = onRefresh,
+                    retryLabel = "刷新",
                 )
             }
         }
-        items(venues, key = { "${it.wid}|${it.name}" }) { venue ->
+        items(projects, key = { it.title }) { project ->
             Box(
                 modifier = Modifier
                     .animateItem(
@@ -579,11 +521,7 @@ private fun VenueTab(
                         scaleY = scale
                     },
             ) {
-                VenueCard(
-                    venue = venue,
-                    enabled = !ui.booking,
-                    onSelectSlots = { onSelectSlots(venue) },
-                )
+                GymSportProjectCard(project = project, onClick = { onOpenProject(project) })
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
@@ -627,87 +565,15 @@ private fun DateChip(
 }
 
 @Composable
-private fun VenueFilterRow(
-    title: String,
-    options: List<String>,
-    selected: String,
-    onSelect: (String) -> Unit,
-) {
-    Column {
-        Text(
-            text = title,
-            style = WyuType.footnote2,
-            color = WyuColorScheme.current.onSurfaceVariantSummary,
-            // 列表 16dp 页边距 + 12dp，与顶栏大标题对齐。
-            modifier = Modifier.padding(start = 12.dp),
-        )
-        Spacer(Modifier.height(4.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = "all") {
-                VenueChipReveal(index = 0) {
-                    ActionChip(
-                        text = "全部",
-                        onClick = { onSelect("") },
-                        primary = selected.isEmpty(),
-                        consumeDrag = false,
-                    )
-                }
-            }
-            itemsIndexed(options, key = { _, option -> "option|$option" }) { index, option ->
-                VenueChipReveal(index = index + 1) {
-                    ActionChip(
-                        text = option,
-                        onClick = { onSelect(option) },
-                        primary = selected == option,
-                        consumeDrag = false,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Fades each chip in from transparent while it grows to full size. */
-@Composable
-private fun VenueChipReveal(
-    index: Int,
-    content: @Composable () -> Unit,
-) {
-    var revealed by rememberSaveable { mutableStateOf(false) }
-    val progress = animateFloatAsState(
-        targetValue = if (revealed) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = VenueChipRevealMillis,
-            easing = FastOutSlowInEasing,
-        ),
-        label = "venueChipReveal",
-    )
-    LaunchedEffect(Unit) {
-        if (index > 0) delay(index * VenueChipStaggerMillis)
-        revealed = true
-    }
-    Box(
-        modifier = Modifier.graphicsLayer {
-            val value = progress.value
-            alpha = value
-            val scale = VenueChipInitialScale + (1f - VenueChipInitialScale) * value
-            scaleX = scale
-            scaleY = scale
-        },
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun VenueCard(
+internal fun VenueCard(
     venue: GymVenue,
     enabled: Boolean,
     onSelectSlots: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(16.dp),
+        forceSolidGlass = true,
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -828,30 +694,11 @@ private fun RecordsTab(
     onCancel: (GymRecord) -> Unit,
 ) {
     val groups = remember(ui.records) { groupRecordsBySemester(ui.records) }
-    // Any number of semesters can stay unfolded: each title toggles only its
-    // own deck, so records from two terms can be compared side by side. The
-    // open labels survive rotation.
-    var openSemesters by rememberSaveable(
-        stateSaver = listSaver(
-            save = { it.toList() },
-            restore = { it.toSet() },
-        ),
-    ) { mutableStateOf(setOf<String>()) }
-    // Which semester is folding right now, and a counter that ticks once per
-    // fold. Only the blocks *below* the folding one rebound: they are the ones
-    // the collapse drags upwards. Expanding leaves them alone — a block hopping
-    // around while a deck opens above it would only get in the way.
-    var foldingLabel by remember { mutableStateOf<String?>(null) }
-    var foldTick by remember { mutableStateOf(0) }
-    LaunchedEffect(foldingLabel) {
-        if (foldingLabel != null) {
-            // Long enough for the collapse *and* the rebound to finish, so the
-            // hop is never cut in half by this label going back to null.
-            delay(SemesterReboundMillis.toLong() + 80)
-            foldingLabel = null
-        }
+    var detailLabel by remember { mutableStateOf<String?>(null) }
+    var detailVisible by remember { mutableStateOf(false) }
+    val detailGroup = remember(groups, detailLabel) {
+        groups.firstOrNull { it.label == detailLabel }
     }
-    val foldingIndex = groups.indexOfFirst { it.label == foldingLabel }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
@@ -883,160 +730,31 @@ private fun RecordsTab(
                 EmptyHint(message = "还没有预约记录。")
             }
         }
-        groups.forEachIndexed { index, group ->
-            val open = group.label in openSemesters
-            val ridesUp = foldingIndex >= 0 && index > foldingIndex
-            item(key = "semester|${group.label}") {
-                // The hop past the landing spot. Layout handles the travel (the
-                // block simply follows the shrinking deck), this only adds the
-                // bounce on top, which is why the upward overshoot is actually
-                // visible here instead of being swallowed by a retargeted
-                // placement animation.
-                val rebound = remember { Animatable(0f) }
-                val lift = with(LocalDensity.current) { SemesterReboundLift.toPx() }
-                LaunchedEffect(foldTick) {
-                    if (foldTick == 0) return@LaunchedEffect
-                    rebound.snapTo(0f)
-                    if (!ridesUp) return@LaunchedEffect
-                    delay(SemesterReboundLeadMillis.toLong())
-                    rebound.animateTo(
-                        targetValue = -lift,
-                        animationSpec = tween(
-                            durationMillis = SemesterReboundRiseMillis,
-                            easing = FastOutSlowInEasing,
-                        ),
-                    )
-                    rebound.animateTo(
-                        targetValue = 0f,
-                        animationSpec = tween(
-                            durationMillis = SemesterReboundFallMillis,
-                            easing = SemesterReboundFallEasing,
-                        ),
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset { IntOffset(0, rebound.value.roundToInt()) },
-                ) {
-                    SemesterHeader(
-                        group = group,
-                        expanded = open,
-                        onClick = {
-                            if (open) {
-                                openSemesters = openSemesters - group.label
-                                foldingLabel = group.label
-                                foldTick++
-                            } else {
-                                openSemesters = openSemesters + group.label
-                            }
-                        },
-                    )
-                    // The deck unfolds from under the header: the container
-                    // gains height while the cards cascade in one after the
-                    // other, top to bottom.
-                    AnimatedVisibility(
-                        visible = open,
-                        enter = expandVertically(
-                            animationSpec = tween(
-                                durationMillis = SemesterExpandMillis,
-                                easing = SemesterDeckEasing,
-                            ),
-                            expandFrom = Alignment.Top,
-                        ),
-                        // No delay on the way back: a fold must free the space
-                        // immediately, so whatever sits below starts rising on
-                        // the same frame as the tap.
-                        exit = shrinkVertically(
-                            animationSpec = tween(
-                                durationMillis = SemesterCollapseMillis,
-                                easing = SemesterDeckEasing,
-                            ),
-                            shrinkTowards = Alignment.Top,
-                        ),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp),
-                            // Stacked: cards sit right under each other with a
-                            // hairline gap, so an open semester reads as a deck.
-                            verticalArrangement = Arrangement.spacedBy(SemesterCardGap),
-                        ) {
-                            group.records.forEachIndexed { index, record ->
-                                SemesterDeckCard(
-                                    index = index,
-                                    open = open,
-                                ) {
-                                    RecordCard(
-                                        record = record,
-                                        cancelling = ui.cancellingWid == record.wid,
-                                        onCancel = { onCancel(record) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        items(groups, key = { "semester|${it.label}" }) { group ->
+            SemesterHeader(
+                group = group,
+                onClick = {
+                    detailLabel = group.label
+                    detailVisible = true
+                },
+            )
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
+    GymRecordDetailsSheet(
+        group = detailGroup,
+        cancellingWid = ui.cancellingWid,
+        visible = detailVisible,
+        onDismiss = { detailVisible = false },
+        onCancel = onCancel,
+    )
 }
 
-private data class SemesterGroup(
+internal data class SemesterGroup(
     val label: String,
     val records: List<GymRecord>,
     val totalMinutes: Int,
 )
-
-/**
- * One card of a semester deck.
- *
- * Opening: waits [index] beats, then fades in while growing from
- * [SemesterCardInitialScale] to full size, so the deck lands top card first.
- * Closing: no beats and no wait — every card leaves on the same frame, so the
- * container can give its space back at once. The alpha/scale live on a graphics
- * layer, so the stagger costs no layout and the cards never jitter each other.
- */
-@Composable
-private fun SemesterDeckCard(
-    index: Int,
-    open: Boolean,
-    content: @Composable () -> Unit,
-) {
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(open) {
-        progress.animateTo(
-            targetValue = if (open) 1f else 0f,
-            animationSpec = if (open) {
-                tween(
-                    durationMillis = SemesterCardMillis,
-                    delayMillis = index * SemesterCardStaggerMillis,
-                    easing = SemesterDeckEasing,
-                )
-            } else {
-                tween(
-                    durationMillis = SemesterCardFoldMillis,
-                    easing = SemesterDeckEasing,
-                )
-            },
-        )
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                val p = progress.value
-                alpha = p
-                val scale = SemesterCardInitialScale + (1f - SemesterCardInitialScale) * p
-                scaleX = scale
-                scaleY = scale
-            },
-    ) {
-        content()
-    }
-}
 
 /**
  * Folded semester title: the tap target for the deck below it, carrying the
@@ -1045,14 +763,8 @@ private fun SemesterDeckCard(
 @Composable
 private fun SemesterHeader(
     group: SemesterGroup,
-    expanded: Boolean,
     onClick: () -> Unit,
 ) {
-    val chevron by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(durationMillis = SemesterChevronMillis),
-        label = "semesterChevron",
-    )
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -1082,12 +794,10 @@ private fun SemesterHeader(
             )
             Spacer(Modifier.width(4.dp))
             Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
-                contentDescription = if (expanded) "收起" else "展开",
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = "查看预约详情",
                 tint = WyuColorScheme.current.onSurfaceVariantSummary,
-                modifier = Modifier
-                    .size(20.dp)
-                    .graphicsLayer { rotationZ = chevron },
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -1105,7 +815,7 @@ private fun groupRecordsBySemester(records: List<GymRecord>): List<SemesterGroup
             )
         }
 
-private fun offsetKm(minutes: Int): String {
+internal fun offsetKm(minutes: Int): String {
     val km = minutes / 20.0
     return if (km % 1.0 == 0.0) {
         km.toInt().toString()
@@ -1127,14 +837,15 @@ private fun semesterLabel(record: GymRecord): String {
 }
 
 @Composable
-private fun RecordCard(
+internal fun RecordCard(
     record: GymRecord,
     cancelling: Boolean,
     onCancel: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(16.dp),
+        forceSolidGlass = true,
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetOpaqueBackground
 import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
 import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
@@ -862,11 +863,12 @@ private fun RechargeDialog(
         skipPartiallyExpanded = false,
         initialValue = GlasmioSheetValue.Medium,
     )
-    // 与体测 sheet 一致：50% 档就使用不透明纯色外壳，不做液态玻璃；工具栏按钮恢复
-    // 原始 appearance，内容中的按钮仍由 LocalWyuSolidButtons 固定为纯色玻璃。
+    // 与体测/Gym sheet 一致：外壳用专用 opaque 开关保持不透明纯色，appearance
+    // 本身不降级，所以顶部渐进模糊与玻璃工具栏按钮仍正常；内容按钮由
+    // LocalWyuSolidButtons 固定为纯色玻璃。
     val originalGlassAppearance = LocalGlassAppearance.current
     CompositionLocalProvider(
-        LocalGlassAppearance provides originalGlassAppearance.copy(reduceTransparency = true),
+        LocalGlasmioSheetOpaqueBackground provides true,
     ) {
         GlasmioBottomSheet(
             visible = visible,

@@ -33,6 +33,7 @@ import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetOpaqueBackground
 import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
 import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
@@ -61,13 +62,12 @@ internal fun PhysicalDetailSheet(
         skipPartiallyExpanded = false,
         initialValue = GlasmioSheetValue.Medium,
     )
-    // 半展开(50%)和完全展开统一：sheet 外壳不再走液态玻璃。只在 GlasmioBottomSheet
-    // 自身作用域内把 reduceTransparency 置 true，让库走 opaqueSheet 路径（不透明
-    // systemBackground，不采样 backdrop）。顶栏/内容恢复原 appearance，工具栏保持
-    // 完全展开时的玻璃钮外观；卡片统一强制纯色玻璃，跟随不透明的 sheet 背景。
+    // 半展开(50%)与完全展开都用不透明纯色 sheet 背景；用库的专用 opaque 开关，
+    // 不再把 reduceTransparency 灌给整个 appearance，否则库会同时关掉顶部渐进
+    // 模糊和玻璃工具栏按钮。外壳纯色，顶栏保留原玻璃材质，内容卡仍强制纯色。
     val originalGlassAppearance = LocalGlassAppearance.current
     CompositionLocalProvider(
-        LocalGlassAppearance provides originalGlassAppearance.copy(reduceTransparency = true),
+        LocalGlasmioSheetOpaqueBackground provides true,
     ) {
         GlasmioBottomSheet(
             visible = visible,

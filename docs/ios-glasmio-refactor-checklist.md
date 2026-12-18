@@ -566,3 +566,21 @@
   - `WyuCardTheme.Default`（默认）和 `WyuCardTheme.SoftGlass`（着色）：页面/控件 diffusion=1f（着色）。Default仅卡片额外走main静态高斯磨砂（custom wallpaper fallback），其它玻璃着色；着色主题下卡片和整页其它玻璃都着色。
 - `WyuGlass.Card` 无局部appearance覆写，material始终RegularMedium；Default自定义壁纸仍沿用LocalWyuBlurCardBackdrop；Clear/SoftGlass预设壁纸也实时（themedLiveGlass）。原生大卡采样×0.5仍生效。WyuCardTheme KDoc改为最终语义。至此旧「通透度」用户界面/偏好完全移除，不再有隐藏冲突。
 - 验证：assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime15:55:58 pid19187 crash空；`wyu-theme-final-20261218-1555.apk` 7,038,831B sha256 `8eb0bab71a18688d021b14d6941c35e37ab587686ad1f72a960f88b22c4d022b`。只构建安装启动，用户自验。
+
+
+## 45. 体育馆预约：体育项目改卡片、场馆明细/预约详情改 sheets（16:09，产物 `wyu-gym-sheets-20261218-1609.apk`）
+
+- 新 `GymSheets.kt`：`GymSportGroup(title, venues)`，`groupGymVenuesBySport` 取有可约时段的 venues 按 `sportName`（空则 venueType/name兜底）聚合，slotCount合计，按名称排序。`GymSportProjectCard` 是可点 `WyuGlass.Card`（insideMargin16dp）：篮球图标块 + 项目名 + “N 个场馆 · M 个可约时段” + 右箭头。
+- `GymScreen.VenueTab`：删除原体育项目筛选 chips（VenueFilterRow/VenueChipReveal及常量和相关动画）与逐场馆列表，改为日期行 + 每个项目一张卡；保持日期切换刷新入场动画；空态改为“当天暂无可预约的体育项目，试试其它日期”。`GymContent` remember(ui.venues) 分组，点击项目设置 projectSheetTitle/projectSheetVisible，打开 `GymVenueSheet`。
+- `GymVenueSheet`：`GlasmioBottomSheet`半展开起，topBar `GlasmioSheetTopToolbar(title=项目名)` + 关闭玻璃钮；`edgeProgress=rememberGlasmioHeaderScrollEdge`驱动topBarBlurProgress；内容LazyColumn 16dp边距，标题行日期/场馆数/可约时段总数，然后每 venue 一张 `VenueCard`（forceSolidGlass=true，insideMargin h16/v14）。点选择时段进入原 SlotPickerDialog → BookingDialog，流程不变。sheet隐藏时保留title以完成退场。滚动到新项目时列表回顶。
+- `RecordsTab`：去除原学期 inline 展开动画/deck（AnimatedVisibility、SemesterDeckCard、 rebound 逻辑及大段常量都清理）；每个 `SemesterHeader` 现在是可点卡（箭头→），点击打开 `GymRecordDetailsSheet`，内展示学期标题/总时长/抵消公里/场数，以及该学期所有 `RecordCard`（forceSolidGlass=true，insideMargin h16/v14），每张保留状态pill、时长、申请时间、违约、取消预约按钮。取消仍走原 `WyuConfirmDialog`；sheet留在确认框下方，取消成功记录刷新后自动更新/关闭。
+- 保留原 ViewModel sportFilter API未删但页面不再使用；`offsetKm`改internal供GymSheets.kt复用；`SemesterGroup`internal；修正首次编译新增文件缺height import后通过。仅构建/安装/启动验证，用户自验UI。
+
+## 46. sheets恢复顶部渐进模糊+玻璃按钮；选择时段弹窗不关场馆sheet（16:13，产物 `wyu-gym-sheets2-20261218-1613.apk`）
+
+- 原因：之前所有 opaque sheet 都在 GlasmioBottomSheet 外层把 `LocalGlassAppearance.reduceTransparency` 设true。库 `IosSheets` 的 `val appearance=LocalGlassAppearance.current` 因此 usesBackdrop=false：`GlasmioSheetSurface`虽不透明了，但 `if(appearance.usesBackdrop && topBarBlurProgress>...) progressiveBlurBackdrop`整段被跳过，顶部渐进模糊消失；玻璃钮也受降级为纯色观感。外层恢复局部appearance只能救内容，救不了库内对sheet外观的判断。
+- 本地 Glasmio 补丁（`/home/kud/glasmio-src`，独立仓库 main 提交 `abd7535`，未推上游）：新 `glasmio-ui/.../GlasmioSheetSurfaceOptions.kt` 公开 `LocalGlasmioSheetOpaqueBackground = staticCompositionLocalOf { false }`；`IosOverlays.GlasmioSheetSurface` 的 opaqueSheet 计算改为 `opaqueBackgroundRequested || !appearance.usesBackdrop || glassFraction<=.001`，opaqueRequested captured/remember key。仅sheet表面读它。这样可强制不透明systemBackground，同时不改变appearance.usesBackdrop（仍true）→ `GlasmioBottomSheet`正确创建chromeBackdrop/captureEnabled，顶部渐进模糊按edgeProgress照常工作，玻璃按钮也走原材质；sheet内卡片仍forceSolidGlass，内容LocalWyuSolidButtons只作用于内容区不污染顶栏。
+- 临时恢复JDK17/原.so构建准备 publish `:glasmio-ui:publishToMavenLocal` 成功；随后已还原glasmio-src临时 build.gradle/jniLibs，只留源码两文件提交。本机 `~/.m2/repository/io/github/neoruaa/glasmio/glasmio-ui/0.1.7/glasmio-ui-0.1.7.aar` sha256 `544ce62f232420136210e650bf6546092778b440a39899f15a36aa868df43246`（与之前本地glass补丁共同被 mavenLocal 优先解析）。换机/清m2需重打或上游合入。
+- App：PhysicalDetailScreen、ElecScreen RechargeDialog、GymSheets 的 Venue/Record 两个sheet 都把外层 `LocalGlassAppearance provides original.copy(reduceTransparency=true)` 替换为 `LocalGlasmioSheetOpaqueBackground provides true`，恢复 import；topBar/content 原appearance provider保留，body仍 LocalWyuSolidButtons true；物理/电费/体育馆三个sheet统一恢复渐进模糊+玻璃按钮，外壳仍不透明纯色。
+- 用户追加“选择预约时间弹窗不要把sheet关掉”：GymContent `GymVenueSheet.onSelectSlots` 删除 `projectSheetVisible=false`，只设 slotPickerTarget=venue；SlotPickerDialog叠加在sheet上，取消/选择后均不先关闭场馆sheet；选择slot后BookingDialog也叠在原sheet上，原流程不变。
+- 最终验证：assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime16:13:12 pid2497 crash空。`wyu-gym-sheets2-20261218-1613.apk` 7,038,831B sha256 `6b894c1537f793655e106b2cdef0e446c1c3123435c3fa27196ecb6e9cb07b9e`。只构建安装启动，用户自验。
