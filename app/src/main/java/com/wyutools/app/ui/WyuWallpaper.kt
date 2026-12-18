@@ -367,19 +367,20 @@ object WyuAppearance {
 
     /**
      * 某一路由实际使用的玻璃通透度。
-     * - 着色档：所有页面统一 1（着色）；
-     * - 通透档：home 强制 0（通透），其余二级页统一 0.5（库的默认通透度）。
+     * - home（常用/更多/我 三页）：不管设置选哪档都强制 0（通透），大玻璃卡与
+     *   顶栏钮、底栏、小控件一致，不随「着色」档变浑；
+     * - 其余二级页：着色档 1（着色），通透档 0.5（库的默认通透度）。
      */
     fun effectiveGlassDiffusion(selected: Float, isHome: Boolean): Float = when {
-        isGlassTinted(selected) -> GlassDiffusionTinted
         isHome -> GlassDiffusionClear
+        isGlassTinted(selected) -> GlassDiffusionTinted
         else -> DefaultGlassDiffusion
     }
 
     private val _hdrEffects = MutableStateFlow(false)
     val hdrEffects: StateFlow<Boolean> = _hdrEffects.asStateFlow()
 
-    // 二级页卡片的预模糊高斯回退开关；默认开启以保持当前性能优化。
+    // 二级页卡片的半透明卡回退开关；默认开启以保持当前性能优化。
     private val _performanceMode = MutableStateFlow(DefaultPerformanceMode)
     val performanceMode: StateFlow<Boolean> = _performanceMode.asStateFlow()
 
@@ -497,7 +498,7 @@ object WyuAppearance {
     }
 
     /**
-     * 性能模式：开启时非首页二级页卡片用静态预模糊壁纸 + 高斯回退；
+     * 性能模式：开启时非首页二级页卡片用直接的半透明主题底色；
      * 关闭后恢复组件原来的实时液态玻璃。只改 StateFlow，不重建 Activity。
      */
     fun setPerformanceMode(context: Context, enabled: Boolean) {

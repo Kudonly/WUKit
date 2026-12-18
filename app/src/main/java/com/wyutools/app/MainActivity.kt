@@ -1581,7 +1581,7 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
     // （课表翻周、横向 chips、体育馆 tab）不该顺带触发返回。二级子页
     // （登录、绑定、体测详情）不在集合里，右滑返回保留。
     val route = LocalWyuMorphRoute.current
-    // 通透度两档按路由生效：通透档 home 强制通透、其余页面用默认；着色档全页一致。
+    // 通透度两档按路由生效：home 三页始终强制通透；二级页通透档用默认、着色档着色。
     // 每个 NavEntry 各自覆盖 LocalGlassAppearance，推拉转场里两页不会互相串色。
     val selectedDiffusion by WyuAppearance.glassDiffusion.collectAsState()
     val isHome = route == "home"

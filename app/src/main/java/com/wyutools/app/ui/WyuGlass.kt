@@ -234,12 +234,12 @@ private const val CompactGlassBlurRadius = 30f
  * custom wallpaper; the physical-test sheet keeps it on because its sheet
  * surface is opaque at every detent.
  *
- * On custom wallpaper, non-home pages provide [LocalWyuBlurCardBackdrop] (a
- * one-off 1/8 Gaussian-blurred copy of the wallpaper). Cards there bypass the
- * live lens entirely and draw a cheap crop of that cache through
- * [WyuBlurGlassCard]; home keeps the real-time glass, preset wallpapers keep
- * their even cheaper solid colour, and bottom-sheet cards keep their own
- * high-quality sheet blur.
+ * On custom wallpaper, non-home pages with performance mode on provide
+ * [LocalWyuTranslucentCards]. Cards there bypass the live lens entirely and
+ * draw a cheap semi-transparent theme tint directly over the wallpaper through
+ * [WyuTranslucentGlassCard]; home keeps the real-time glass, preset wallpapers
+ * keep their even cheaper solid colour, and bottom-sheet cards keep their own
+ * opaque solid treatment.
  */
 @Composable
 fun Card(
@@ -283,14 +283,13 @@ fun Card(
     }
     val tap: (() -> Unit)? = if (onClick != null) hapticClick(action = onClick) else null
     val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
-    val blurFallback = LocalWyuBlurCardBackdrop.current
-    if (blurFallback != null && liveBackdrop == null && !forceSolidGlass && !glassChildren &&
+    val translucentFallback = LocalWyuTranslucentCards.current
+    if (translucentFallback && liveBackdrop == null && !forceSolidGlass && !glassChildren &&
         onLongPress == null && !LocalWyuSolidButtons.current
     ) {
-        WyuBlurGlassCard(
+        WyuTranslucentGlassCard(
             modifier = modifier,
             shape = shape,
-            backdrop = blurFallback,
             dark = dark,
             tint = customTint,
             contentColor = colors.contentColor,

@@ -459,3 +459,25 @@
 - 用户："性能模式的卡片高斯模糊去除边缘高光"。
 - 只改 `WyuGlassFallback.WyuBlurGlassCard`：删除 `rimColor`、`outline = shape.wyuOutlinePath(...)`、`rimWidth`、`drawPath(outline, color=rimColor, style=Stroke(0.9dp))`，移除不再用的 `Stroke` import；KDoc 更新为无边缘描边高光。保留预模糊底图、`tintColor`淡玻璃底、顶部白色柔光渐变、圆角、点击/内边距。只在性能模式自定义壁纸非首页卡片生效；预设纯色卡、首页实时卡、其它 live 玻璃不变。
 - assembleRelease 成功；zipalign -P16 OK；最终 `wyu-norim-20261218-1513.apk` 7,038,599B sha256 `142b3a22c8842063136a3dec7039e9ed8aa5f01b623b22af148fd2f88f8a10f7`；install -r 成功 lastUpdateTime15:13:23 pid4327 crash空。用户自验，只构建安装启动。
+
+
+## 38. 性能模式改半透明卡、Me/Settings 间距统一、首页三页大卡强制通透（15:20，产物 `wyu-clear3-20261218-1520.apk`）
+
+### 性能模式：高斯模糊卡 → 轻量半透明卡
+- `WyuGlassFallback.kt` 从 ~360 行精简重写：彻底删除 `WyuBlurCardBackdrop`、预模糊位图生成/BlurCache/1/8·1/16 采样/dp 映射/高斯盒模糊代码，以及 `LocalWyuBlurCardBackdrop`。仅保留 `wyuIsTintedDiffusion`（弹窗采样降档仍用）和新的布尔 `LocalWyuTranslucentCards`。
+- `WyuPageScaffold` 计算 `translucentCards = performanceMode && customWallpaper != null && morphRoute != null && morphRoute != "home"` 并下发 `LocalWyuTranslucentCards`；不再读取/生成任何模糊位图。
+- `WyuGlass.Card` 的条件 fallback 改调 `WyuTranslucentGlassCard`（同原 guard：liveBackdrop/forceSolid/glassChildren/onLongPress/solidButtons 排除）。新卡只 `drawBehind { drawRect(tintColor.copy(alpha)) + drawRect(sheen) }`，无 backdrop 采样/无描边：默认浅色近白 alpha0.70，默认深色 surfaceContainer alpha0.60，显式 tint 彩色卡深.62/浅.60；保留圆角、点击语义、内边距、文字色、顶部 sheen、内部按钮纯色。即直接让原始壁纸透过卡片，不再预模糊。
+- 设置「性能模式」说明改为“二级页面卡片使用半透明底色，降低实时玻璃开销；关闭后恢复原来的实时玻璃”；`WyuAppearance` setter/flow 注释同步。首页/预设纯色/性能关的实时卡路径不变。
+
+### 通透度间距 / Me 与 Settings 卡片内容留白统一
+- Settings：深浅色模式卡与通透度卡之间原来没有 Spacer，现加 `Spacer(Modifier.height(12.dp))`，与其他卡片间隔一致。
+- 把 0815 的“我的/设置纵向压缩（12/14dp）”还原为其他页面/CardDefaults 的 **20dp 内边距**：
+  - MeScreen：登录卡 h24/v18→`padding(20.dp)`；未登录 Info Column h20/v14→`padding(20.dp)`；已登录个人资料 Row 与教务 Info Column h20/v14→`padding(20.dp)`。分隔线 vertical14保留。
+  - SettingsScreen：深浅色模式 Row top/bottom12→20（保留 start20/end14 给右侧下拉）；通透度、字号、取色方案、背景亮度 Column 原 h20/v12→`padding(20.dp)`；性能模式/HDR/演示模式/检查更新/GitHub Row 原 h20/v14→`padding(20.dp)`。页外层仍 h20+Spacer12。
+- 同步「通透度」副标题：“…；首页始终保持通透”；着色时状态说明改“当前：首页保持通透，其余二级页面使用着色玻璃”。
+
+### 首页三页大卡片强制通透（覆盖着色档）
+- 用户追加：“首页的三个页面全部大卡片强制通透跟小卡片保持一致”。修改 `WyuAppearance.effectiveGlassDiffusion`：**isHome 永远返回 GlassDiffusionClear(0)**，与 selected 无关（常用/更多/我 都走 route=="home"）；其余二级页：selected 着色→1，通透→DefaultGlassDiffusion0.5。即着色档现在只影响着色二级页，Home 的实时玻璃大卡不再变浑，与顶栏钮/底栏/小控件一致。`WyuRoutePage` 的 per-route LocalGlassAppearance 机制沿用，MainActivity 注释更新。着色档弹窗低采样/静态预模糊仍只在二级页（home effective0，不会误判 tinted）；全局 GlasmioTheme 对 home 外的根仍 raw，但 home subtree 覆盖0。
+
+### 验证
+- WSL `:app:assembleRelease` 成功；zipalign -P16 OK；install -r 成功。`wyu-clear3-20261218-1520.apk` 7,022,215字节 sha256 `5a319bfe54a578568bbd073eb60593f0a760d9ece586b99437f89d89afa29394`；lastUpdateTime15:20:59 pid13867 crash buffer空。用户自验，未截图/操作设置。
