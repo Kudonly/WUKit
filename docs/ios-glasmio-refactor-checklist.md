@@ -273,3 +273,9 @@
 - **移除一镜到底背景模糊**：`CardMorph.kt` 去掉 `MorphBackdrop` 的 `RenderEffect` 逐帧渐进模糊与 `MorphBackdropState.defocus` 时钟，删除 `MorphBlurStart/End`、`MorphBackdropBlur`、`MorphDefocusStiffness`、`MorphBlurSupported`、`backdropBlurEffect` / 效果缓存；保留壁纸 zoom、内容 shrink、scrim 与全部窗口几何/时序。
 - **修复动画过程底栏/顶栏玻璃变黑**：根因是 `recordHomeLayers` 捕获 home 帧时 `suppressPageBackground = true` 让 `backgroundBackdrop` 层为空，而顶栏按钮/底栏玻璃仍采 `pageBackdrop = combined(backgroundBackdrop, bodyBackdrop)`，采到空层直接渲染成黑色，整个 morph 飞行期间显示的静态 home 捕获里都是黑玻璃。`WyuPageScaffold` 现在额外组合根窗口壁纸 backdrop 与 `bodyBackdrop`，在 `suppressPageBackground` 期间把顶栏/overlay/popup/snackbar/顶栏渐进模糊统一切到 `combined(windowBackdrop, bodyBackdrop)`，采集完成后恢复 `pageBackdrop`。
 - **验证**：`compileReleaseKotlin` / `assembleRelease` 通过；APK 6.6 MB；`zipalign -c -P 16 -v 4` 三个 arm64 `.so` 全 OK。设备 adb 仍离线，未真机验证（重点看卡片/图标开合背景是否锐利、动画期间底栏及顶栏圆钮玻璃颜色是否正常、常用卡片拖动无阴影）。
+
+## 17. 进度快照（2026-12-18 10:20，产物 `wyu-dialogglass-20261218-1020.apk`）
+
+- **弹窗内按钮玻璃采样改盖弹窗背景**：`GlasmioAlertDialog` 的 `AlertSurface` 会把弹窗表面（`onDrawBehind` + backdrop + surface/front，**不含子内容 `drawContent`**）录进 `alertLensBackdrop`，并通过 `LocalControlLensBackdrop` 提供给弹窗内容。原实现里 `GlasmioButton` 默认 `backdrop = LocalGlassBackdrop.current`，弹窗内容继承的是外层页面的壁纸/页面 backdrop，所以按钮玻璃直接模糊壁纸。
+- **修改**：`WyuOverlayDialog` 的 `GlasmioAlertDialog` content 内读取 `LocalControlLensBackdrop.current`（fallback `LocalGlassBackdrop.current`）作为 `dialogBackdrop`，用 `CompositionLocalProvider` 覆盖 `LocalGlassBackdrop` 与 `LocalBlurBackdrop` 后再渲染内容。导出层不含内容，不会自引用递归。覆盖所有弹窗（`WyuConfirmDialog` 与各页面 `WyuOverlayDialog` 调用点统一受益）。
+- **验证**：`compileReleaseKotlin` / `assembleRelease` 通过；APK 6.6 MB；真机 `adb install -r` 成功并启动 `com.wyutools.app`。待视觉确认：弹窗内主按钮/取消按钮/选项玻璃应模糊弹窗背景（非壁纸），且在深/浅色与不同壁纸下均有正常玻璃底。

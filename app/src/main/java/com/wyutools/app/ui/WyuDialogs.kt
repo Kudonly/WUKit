@@ -28,6 +28,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.glass.LocalControlLensBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import kotlinx.coroutines.delay
 
@@ -86,13 +89,22 @@ fun WyuOverlayDialog(
             null
         },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-                .padding(bottom = 8.dp),
+        // 弹窗内控件（玻璃按钮、chips、输入框等）的采样源要盖在弹窗自身背景上，
+        // 而不是继承外层页面的壁纸 backdrop。GlasmioAlertDialog 已经把弹窗表面
+        // （不含子内容）导出到 LocalControlLensBackdrop，这里直接复用它。
+        val dialogBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
+        CompositionLocalProvider(
+            LocalGlassBackdrop provides dialogBackdrop,
+            LocalBlurBackdrop provides dialogBackdrop,
         ) {
-            GlasmioDialogBodyContent(content)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .padding(bottom = 8.dp),
+            ) {
+                GlasmioDialogBodyContent(content)
+            }
         }
     }
 }
