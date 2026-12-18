@@ -301,3 +301,9 @@
 - **取色拟合玻璃态**：`WyuWallpaper.seedColor` 与 `Theme.kt` 的 Monet seed 改用同一代表色（并把 `glassDiffusion` 加入 `remember` key），主题色与卡片纯色同源，不会因为预设壁纸切换打架。
 - **卡片内控件采样链保留**：`exportedBackdrop = cardLensBackdrop` 仍在，纯色卡片表面作为 `LocalGlassBackdrop/LocalBlurBackdrop` 提供给内部按钮，按钮不会退回采壁纸。
 - **验证**：`assembleRelease` 通过（修过一次 Compose `Color.lerp` 只能用于 Color 的编译错误，float 插值改成显式算式）；真机 `adb install -r` 成功并启动，crash buffer 为空，首页/体测 sheet 的卡片呈稳定纯色。
+
+## 21. 进度快照（2026-12-18 11:10，产物 `wyu-lightcolor-20261218-1110.apk`）
+
+- **预设壁纸下按钮也改纯色玻璃**：`WyuGlass.Button/TextButton/IconButton` 读 `LocalWyuWallpaper`，非 `Custom` 时用 `wyuSolidButtonColor(tint, strength)`（`glassStateColor` + 当前强调色 tint）作 `navigationSurfaceColor` 并 `sampleBackdrop = false`；因自带 tint 不再走 `GlassEmphasis.Prominent` 的二次染色，destructive 同理。自定义壁纸保留实时玻璃。
+- **浅色模式取色贴近壁纸原色**：原 `glassStateColor` / `seedColor` 都取渐变第二色标，浅色分支又做黑白点拉伸（black 0.4 / white 1.03）+ 0.2 白色 faceFill，四套壁纸全被冲成近白、色相丢失。改法：深色链路原样不动；浅色 `glassStateColor` 取渐变首段（最饱和色标）走新增 `wyuLightGlassFaceColor`（轻度提亮 0.16 + 通透度相关白雾 0.06~0.20，不做端点拉伸），`seedColor` 浅色直接用壁纸首段原色——Monet 主题色贴壁纸、卡片色比壁纸亮一档但仍保留色相。晨雾实测由近白 `#F2FDFF` 变为带蓝 `#D7E6F7`。
+- **验证**：`assembleRelease` 通过（修过一次 Elvis 作用范围编译错误）；真机 `adb install -r` 成功并启动，crash buffer 为空，浅色晨雾首页卡片呈淡蓝、壁纸色相明显。

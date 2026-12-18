@@ -97,19 +97,66 @@ enum class WyuWallpaper(val label: String) {
         dark: Boolean,
         glassDiffusion: Float = DefaultGlassDiffusion,
         tint: Color? = null,
-    ): Color? = backgroundStops(dark, Color.Black)
-        ?.getOrNull(1)
-        ?.second
-        ?.wyuGlassFaceColor(dark, glassDiffusion, tint)
+    ): Color? {
+        val stops = backgroundStops(dark, Color.Black) ?: return null
+        // 浅色壁纸的辨识色在渐变首段（最饱和）；深色沿用中段更贴合实时玻璃观感。
+        val source = (if (dark) stops.getOrNull(1)?.second else stops.firstOrNull()?.second)
+            ?: return null
+        return if (dark) {
+            source.wyuGlassFaceColor(dark, glassDiffusion, tint)
+        } else {
+            source.wyuLightGlassFaceColor(glassDiffusion, tint)
+        }
+    }
 
     /**
-     * One representative colour for Monet key-colour extraction. Use the same
-     * glass-state colour the cards show, so solid cards and the palette agree.
+     * One representative colour for Monet key-colour extraction. 深色卡片本身走
+     * 玻璃态变换，主题色跟着卡片走；浅色玻璃经过提亮会冲淡壁纸色相，所以 Monet
+     * 直接从壁纸首段取原色，主题色才贴着壁纸本身。
      */
     fun seedColor(
         dark: Boolean,
         glassDiffusion: Float = DefaultGlassDiffusion,
-    ): Color? = glassStateColor(dark, glassDiffusion)
+    ): Color? = if (dark) {
+        glassStateColor(dark, glassDiffusion)
+    } else {
+        backgroundStops(false, Color.Black)?.firstOrNull()?.second
+    }
+}
+
+/**
+ * 浅色下卡片玻璃的代表色。实时玻璃会把浅色壁纸往白里推（黑白端点 0.4/1.03 +
+ * 0.2~0.5 白色 faceFill），静态纯色不该照搬那一套——否则四套壁纸都变成近白、
+ * 色相全丢。这里只做轻度提亮和扩散对应的白雾，保留壁纸原本的色相与饱和度。
+ */
+private fun Color.wyuLightGlassFaceColor(
+    glassDiffusion: Float,
+    tint: Color?,
+): Color {
+    val d = normalizeGlassDiffusion(glassDiffusion)
+    var r = red
+    var g = green
+    var b = blue
+
+    // 轻度向白提亮，让卡片比壁纸亮一档但仍看得出原色；不做端点拉伸。
+    val lift = 0.16f
+    r += (1f - r) * lift
+    g += (1f - g) * lift
+    b += (1f - b) * lift
+
+    // 通透度越高白雾越重，但上限压得比实时玻璃低，避免冲淡色相。
+    val faceFillAlpha = 0.06f + 0.14f * d
+    r += (1f - r) * faceFillAlpha
+    g += (1f - g) * faceFillAlpha
+    b += (1f - b) * faceFillAlpha
+
+    if (tint != null && tint.alpha > 0f) {
+        val overlay = (tint.alpha * 1.25f).coerceIn(0f, 1f)
+        r += (tint.red - r) * overlay
+        g += (tint.green - g) * overlay
+        b += (tint.blue - b) * overlay
+    }
+    return Color(r.coerceIn(0f, 1f), g.coerceIn(0f, 1f), b.coerceIn(0f, 1f), 1f)
 }
 
 /**

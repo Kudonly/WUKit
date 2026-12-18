@@ -270,6 +270,21 @@ fun Card(
     }
 }
 
+/**
+ * 预设壁纸下的按钮也走纯色玻璃：用与卡片同源的玻璃态代表色，再按按钮强调程度
+ * 叠一层当前 fill。自定义壁纸返回 null，调用方继续实时采样。
+ */
+@Composable
+private fun wyuSolidButtonColor(tint: Color, strength: Float): Color? {
+    val wallpaper = LocalWyuWallpaper.current
+    if (wallpaper == WyuWallpaper.Custom) return null
+    return wallpaper.glassStateColor(
+        dark = LocalWyuDarkTheme.current,
+        glassDiffusion = LocalGlassAppearance.current.resolvedGlassDiffusion,
+        tint = tint.copy(alpha = strength),
+    )
+}
+
 @Composable
 fun Button(
     onClick: () -> Unit,
@@ -291,20 +306,37 @@ fun Button(
     val destructive = colors.color == scheme.error
     val prominent = !isNeutral
     val contentTint = if (enabled) colors.contentColor else colors.disabledContentColor
+    val solidTint = wyuSolidButtonColor(
+        tint = colors.color,
+        strength = if (prominent) 0.78f else 0.55f,
+    )
+    val solidGlass = solidTint != null
     GlasmioButton(
         onClick = tap,
         // GlasmioButton fixes its own height; an outer min constraint lets tall
         // two-line chips (date picker) keep their requested minimum.
         modifier = modifier.heightIn(min = minHeight),
         enabled = enabled,
-        emphasis = if (prominent) GlassEmphasis.Prominent else GlassEmphasis.Regular,
-        destructive = destructive,
-        size = size,
-        navigationSurfaceColor = when {
-            destructive -> scheme.error
-            prominent && colors.color != scheme.primary -> colors.color
-            else -> null
+        // 纯色模式把强调色烘进 navigationSurfaceColor，不能再走 Prominent 的二次 tint。
+        emphasis = if (solidGlass) {
+            GlassEmphasis.Regular
+        } else if (prominent) {
+            GlassEmphasis.Prominent
+        } else {
+            GlassEmphasis.Regular
         },
+        destructive = !solidGlass && destructive,
+        size = size,
+        navigationSurfaceColor = if (solidGlass) {
+            solidTint
+        } else {
+            when {
+                destructive -> scheme.error
+                prominent && colors.color != scheme.primary -> colors.color
+                else -> null
+            }
+        },
+        sampleBackdrop = !solidGlass,
     ) {
         CompositionLocalProvider(
             LocalContentColor provides contentTint,
@@ -322,11 +354,14 @@ fun TextButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val solidTint = wyuSolidButtonColor(WyuColorScheme.current.surfaceContainer, 0.55f)
     GlasmioButton(
         onClick = hapticClick(enabled, onClick),
         modifier = modifier,
         enabled = enabled,
         emphasis = GlassEmphasis.Regular,
+        navigationSurfaceColor = solidTint,
+        sampleBackdrop = solidTint == null,
     ) {
         Text(text)
     }
@@ -339,10 +374,13 @@ fun IconButton(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val solidTint = wyuSolidButtonColor(WyuColorScheme.current.surfaceContainer, 0.55f)
     GlasmioIconButton(
         onClick = hapticClick(enabled, onClick),
         modifier = modifier,
         enabled = enabled,
+        navigationSurfaceColor = solidTint,
+        sampleBackdrop = solidTint == null,
         content = { content() },
     )
 }
