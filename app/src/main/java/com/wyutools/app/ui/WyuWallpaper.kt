@@ -90,22 +90,19 @@ enum class WyuWallpaper(val label: String) {
 
     /**
      * 预设壁纸下卡片不再逐帧采样壁纸，纯色和 Monet 取色都改用这个「玻璃态代表色」。
-     * 它按 Glasmio RegularMedium 的 face 变换算出来，尽量贴近原先实时玻璃的最终观感；
-     * 自定义照片没有固定色标，仍由 [WyuAppearance.monetSeed] 决定。
+     * 颜色固定，不随通透度档位变化——调用方不需要订阅 [LocalGlassAppearance]，
+     * 通透度滑动时不会触发全页面重算。自定义照片没有固定色标，仍由
+     * [WyuAppearance.monetSeed] 决定。
      */
-    fun glassStateColor(
-        dark: Boolean,
-        glassDiffusion: Float = DefaultGlassDiffusion,
-        tint: Color? = null,
-    ): Color? {
+    fun glassStateColor(dark: Boolean, tint: Color? = null): Color? {
         val stops = backgroundStops(dark, Color.Black) ?: return null
         // 浅色壁纸的辨识色在渐变首段（最饱和）；深色沿用中段更贴合实时玻璃观感。
         val source = (if (dark) stops.getOrNull(1)?.second else stops.firstOrNull()?.second)
             ?: return null
         return if (dark) {
-            source.wyuGlassFaceColor(dark, glassDiffusion, tint)
+            source.wyuGlassFaceColor(dark, DefaultGlassDiffusion, tint)
         } else {
-            source.wyuLightGlassFaceColor(glassDiffusion, tint)
+            source.wyuLightGlassFaceColor(tint)
         }
     }
 
@@ -114,11 +111,8 @@ enum class WyuWallpaper(val label: String) {
      * 玻璃态变换，主题色跟着卡片走；浅色玻璃经过提亮会冲淡壁纸色相，所以 Monet
      * 直接从壁纸首段取原色，主题色才贴着壁纸本身。
      */
-    fun seedColor(
-        dark: Boolean,
-        glassDiffusion: Float = DefaultGlassDiffusion,
-    ): Color? = if (dark) {
-        glassStateColor(dark, glassDiffusion)
+    fun seedColor(dark: Boolean): Color? = if (dark) {
+        glassStateColor(dark)
     } else {
         backgroundStops(false, Color.Black)?.firstOrNull()?.second
     }
@@ -126,25 +120,22 @@ enum class WyuWallpaper(val label: String) {
 
 /**
  * 浅色下卡片玻璃的代表色：以壁纸首段色为底，大幅向白提亮成淡色玻璃，只留一点
- * 色相。不做实时玻璃那套黑白端点拉伸——那会把四套壁纸冲成没有区别的近白。
+ * 色相。颜色固定、不随通透度档位变化。不做实时玻璃那套黑白端点拉伸——那会把
+ * 四套壁纸冲成没有区别的近白。
  */
-private fun Color.wyuLightGlassFaceColor(
-    glassDiffusion: Float,
-    tint: Color?,
-): Color {
-    val d = normalizeGlassDiffusion(glassDiffusion)
+private fun Color.wyuLightGlassFaceColor(tint: Color?): Color {
     var r = red
     var g = green
     var b = blue
 
-    // 向白提亮到淡玻璃档，壁纸色相只留一丝；不做端点拉伸。
-    val lift = 0.45f
+    // 向白提亮到接近白的淡玻璃档，壁纸色相只留一丝；不做端点拉伸。
+    val lift = 0.68f
     r += (1f - r) * lift
     g += (1f - g) * lift
     b += (1f - b) * lift
 
-    // 通透度越高白雾越重，进一步压淡色相。
-    val faceFillAlpha = 0.16f + 0.20f * d
+    // 固定白雾，进一步压淡色相；不读通透度，避免订阅它的页面重算。
+    val faceFillAlpha = 0.16f
     r += (1f - r) * faceFillAlpha
     g += (1f - g) * faceFillAlpha
     b += (1f - b) * faceFillAlpha

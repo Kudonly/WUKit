@@ -31,23 +31,25 @@ import androidx.compose.foundation.text.KeyboardOptions
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioPopUpButton
+import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
 import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
+import io.github.neoruaa.glasmio.ui.rememberGlasmioSheetState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -343,7 +345,7 @@ private fun QueryCard(ui: ElecUiState, vm: ElecViewModel) {
         )
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            GlasmioTextField(
+            TextField(
                 value = ui.building,
                 onValueChange = vm::setBuilding,
                 placeholder = "楼栋",
@@ -354,7 +356,7 @@ private fun QueryCard(ui: ElecUiState, vm: ElecViewModel) {
                 ),
                 modifier = Modifier.weight(1f),
             )
-            GlasmioTextField(
+            TextField(
                 value = ui.room,
                 onValueChange = vm::setRoom,
                 placeholder = "房间号",
@@ -636,7 +638,7 @@ private fun DormEditorDialog(
             )
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlasmioTextField(
+                TextField(
                     value = draftBuilding,
                     onValueChange = { raw ->
                         draftBuilding = raw.filter(Char::isDigit)
@@ -648,7 +650,7 @@ private fun DormEditorDialog(
                     ),
                     modifier = Modifier.weight(1f),
                 )
-                GlasmioTextField(
+                TextField(
                     value = draftRoom,
                     onValueChange = { raw ->
                         draftRoom = raw.filter(Char::isDigit)
@@ -853,8 +855,15 @@ private fun RechargeDialog(
     val edgeProgress = remember(scroll) {
         derivedStateOf { (scroll.value / 80f).coerceIn(0f, 1f) }
     }
+    // 开 sheet 先停在半展开（约 50%）档，用户上滑再展开到全屏；键盘收起不回缩。
+    val sheetState = rememberGlasmioSheetState(
+        skipPartiallyExpanded = false,
+        initialValue = GlasmioSheetValue.Medium,
+    )
     GlasmioBottomSheet(
         visible = visible,
+        skipPartiallyExpanded = false,
+        sheetState = sheetState,
         onDismissRequest = onDismiss,
         backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
         topBarBlurProgress = edgeProgress.value,
@@ -873,19 +882,22 @@ private fun RechargeDialog(
             )
         },
     ) {
-        val sheetPadding = LocalGlasmioSheetContentPadding.current
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(scroll)
-                .padding(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = sheetPadding.calculateTopPadding() + 8.dp,
-                    bottom = sheetPadding.calculateBottomPadding() + 24.dp,
-                ),
-        ) {
+        // sheet 是独立窗口，里面的按钮一律走纯色玻璃（含自定义壁纸），
+        // 避免跨窗口实时采样出诡异颜色。
+        CompositionLocalProvider(LocalWyuSolidButtons provides true) {
+            val sheetPadding = LocalGlasmioSheetContentPadding.current
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(scroll)
+                    .padding(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = sheetPadding.calculateTopPadding() + 8.dp,
+                        bottom = sheetPadding.calculateBottomPadding() + 24.dp,
+                    ),
+            ) {
             Text(
                 text = dormLabel(shown),
                 style = WyuType.footnote1,
@@ -911,6 +923,7 @@ private fun RechargeDialog(
                 else -> {
                     RechargeAmountContent(ui = shown, vm = vm, onDismiss = onDismiss)
                 }
+            }
             }
         }
     }
@@ -952,7 +965,7 @@ private fun RechargeAmountContent(
         }
     }
     Spacer(Modifier.height(20.dp))
-    GlasmioTextField(
+    TextField(
         value = ui.rechargeAmount,
         onValueChange = { raw ->
             normalizeRechargeAmount(raw)?.let(vm::setRechargeAmount)

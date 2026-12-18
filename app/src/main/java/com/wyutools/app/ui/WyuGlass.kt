@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -34,7 +38,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
-import io.github.neoruaa.glasmio.core.LocalGlassAppearance
+import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.core.LocalGlassContentColor
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurface
@@ -45,6 +49,7 @@ import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import io.github.neoruaa.glasmio.ui.GlasmioTextField
 
 private const val CardGlassAlpha = 0.55f
 private const val CardSoftGlassAlpha = 0f
@@ -64,6 +69,12 @@ private const val CardSoftGlassBlurScale = 0.6f// All soft-glass surfaces sample
 // 1/2/4/8/16.
 private const val CardSoftGlassDownscale = 2
 private const val ButtonGlassAlpha = 0.78f
+
+/**
+ * sheet 内的按钮一律走纯色玻璃（含自定义壁纸）：sheet 是独立窗口，实时采样
+ * 容易采到窗口外的内容；纯色 + 主题色烘色更稳。sheet content 外层置 true。
+ */
+internal val LocalWyuSolidButtons = staticCompositionLocalOf { false }
 
 /**
  * Miuix renders card and button surfaces with its continuous-corner squircle,
@@ -233,10 +244,10 @@ fun Card(
     // 自定义照片仍然逐帧采样，保留照片透出来的玻璃观感。
     val wallpaper = LocalWyuWallpaper.current
     val solidGlass = wallpaper != WyuWallpaper.Custom
-    val solidColor = if (solidGlass) {
-        wallpaper.glassStateColor(dark, LocalGlassAppearance.current.resolvedGlassDiffusion, customTint)
-    } else {
-        null
+    // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
+    // 不再读通透度 LocalGlassAppearance：调通透度不会触发每张卡片重算颜色。
+    val solidColor = remember(dark, wallpaper, customTint) {
+        if (solidGlass) wallpaper.glassStateColor(dark, customTint) else null
     }
     val tap: (() -> Unit)? = if (onClick != null) hapticClick(action = onClick) else null
     val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
@@ -271,18 +282,33 @@ fun Card(
 }
 
 /**
- * 预设壁纸下的按钮也走纯色玻璃：用与卡片同源的玻璃态代表色，再按按钮强调程度
- * 叠一层当前 fill。自定义壁纸返回 null，调用方继续实时采样。
+ * 按钮的纯色玻璃底色。预设壁纸用与卡片同源的玻璃态代表色叠当前 fill；
+ * 自定义壁纸默认返回 null 走实时玻璃（照片要透出来），但 sheet 内经
+ * [LocalWyuSolidButtons] 强制走纯色：用当前 fill 与主题容器色混一份稳定颜色，
+ * 不采样独立 sheet 窗口之外的像素。
  */
 @Composable
 private fun wyuSolidButtonColor(tint: Color, strength: Float): Color? {
     val wallpaper = LocalWyuWallpaper.current
-    if (wallpaper == WyuWallpaper.Custom) return null
-    return wallpaper.glassStateColor(
-        dark = LocalWyuDarkTheme.current,
-        glassDiffusion = LocalGlassAppearance.current.resolvedGlassDiffusion,
-        tint = tint.copy(alpha = strength),
-    )
+    val dark = LocalWyuDarkTheme.current
+    val forceSolid = LocalWyuSolidButtons.current
+    val scheme = WyuColorScheme.current
+    if (wallpaper == WyuWallpaper.Custom && !forceSolid) return null
+    return remember(wallpaper, dark, tint, strength, forceSolid, scheme) {
+        if (wallpaper == WyuWallpaper.Custom) {
+            // 自定义壁纸没有固定色标：以主题容器色为玻璃底，叠按钮强调色。
+            val base = scheme.surfaceContainer
+            val overlay = (strength * 0.9f).coerceIn(0f, 1f)
+            Color(
+                base.red + (tint.red - base.red) * overlay,
+                base.green + (tint.green - base.green) * overlay,
+                base.blue + (tint.blue - base.blue) * overlay,
+                1f,
+            )
+        } else {
+            wallpaper.glassStateColor(dark, tint.copy(alpha = strength))
+        }
+    }
 }
 
 @Composable
@@ -395,6 +421,56 @@ private fun ButtonColors.frosted(alpha: Float): ButtonColors = copy(
 
 private fun Color.glassTint(alpha: Float): Color =
     if (this.alpha >= 0.99f) copy(alpha = alpha) else this
+
+/**
+ * 输入框提示线画在底部而不是顶部。GlasmioTextField 的 separator 固定画在
+ * Row 顶部，这里把局部 GlassColors.separator 置透明去掉那条线，再在底部补一条。
+ */
+@Composable
+fun TextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    enabled: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation =
+        androidx.compose.ui.text.input.VisualTransformation.None,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions =
+        androidx.compose.foundation.text.KeyboardOptions.Default,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions =
+        androidx.compose.foundation.text.KeyboardActions.Default,
+) {
+    val glassColors = LocalGlassColors.current
+    val lineColor = glassColors.separator
+    // 库的 separator 画在 padding(horizontal = 20.dp) 之后的坐标系里，
+    // 底线保持同样的 20dp 内缩与 0.5dp 线宽，观感与原线一致。
+    val lineInset = 20.dp
+    val lineModifier = modifier.drawBehind {
+        val y = size.height - 0.5.dp.toPx()
+        drawLine(
+            lineColor,
+            Offset(lineInset.toPx(), y),
+            Offset(size.width - lineInset.toPx(), y),
+            1.dp.toPx(),
+        )
+    }
+    CompositionLocalProvider(
+        LocalGlassColors provides glassColors.copy(separator = Color.Transparent),
+    ) {
+        GlasmioTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = lineModifier,
+            placeholder = placeholder,
+            enabled = enabled,
+            trailing = trailing,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+        )
+    }
+}
 
 /** 弹窗、弹出菜单的模糊度固定档： overlays 不跟随设置里的模糊档位。 */
 internal const val PopupGlassBlurPercent = 22

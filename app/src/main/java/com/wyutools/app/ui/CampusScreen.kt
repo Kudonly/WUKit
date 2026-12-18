@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -651,7 +650,7 @@ private fun AccountEditorDialog(
         onDismissFinished = onDismissFinished,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            GlasmioTextField(
+            TextField(
                 value = name,
                 onValueChange = { name = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -662,7 +661,7 @@ private fun AccountEditorDialog(
                 ),
             )
             Spacer(Modifier.height(12.dp))
-            GlasmioTextField(
+            TextField(
                 value = password,
                 onValueChange = { password = it },
                 modifier = Modifier.fillMaxWidth(),

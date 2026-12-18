@@ -16,7 +16,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardActions
@@ -134,7 +133,7 @@ fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(28.dp))
 
-            GlasmioTextField(
+            TextField(
                 value = username,
                 onValueChange = { username = it.trim() },
                 modifier = Modifier.fillMaxWidth(),
@@ -145,7 +144,7 @@ fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
                 ),
             )
             Spacer(Modifier.height(12.dp))
-            GlasmioTextField(
+            TextField(
                 value = password,
                 onValueChange = { password = it },
                 placeholder = "密码",

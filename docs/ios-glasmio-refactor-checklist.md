@@ -312,3 +312,12 @@
 
 - **浅色玻璃卡片改淡色**：`wyuLightGlassFaceColor` 的提亮从 0.16 提到 0.45、白雾从 0.06~0.20 提到 0.16~0.36，卡片由带明显蓝相的 `#D7E6F7` 变成浅淡玻璃色（只剩一丝壁纸色相）。深色卡片与 `seedColor`（Monet 仍贴壁纸原色）都不动。
 - **验证**：`assembleRelease` 通过；真机安装启动、crash buffer 为空，浅色首页卡片呈淡玻璃色。
+
+## 23. 更白固定取色 + sheet 双档 + sheet 内纯色按钮/底线输入框（2026-12-18）
+
+- **固定取色**：`glassStateColor` / `seedColor` 去掉 glassDiffusion 参数，浅色 `wyuLightGlassFaceColor` 提亮 0.68、白雾固定 0.16（颜色不随通透度变化）；卡片/按钮取色处全部 `remember` 缓存并移除 `LocalGlassAppearance` 订阅，调通透度不再触发全页重算（深浅两色同样受益）。浅色卡片更接近白。
+- **sheet 双档**：电费充值与体测详情 `GlasmioBottomSheet` 改 `skipPartiallyExpanded = false` + 显式 `rememberGlasmioSheetState(false, Medium)`，打开即停在约 50% 档，上滑可全展开；键盘收起不回缩（保持当前档位）。
+- **sheet 内按钮纯色**：新增 `LocalWyuSolidButtons`（CompositionLocal），两个 sheet content 外层置 true；`wyuSolidButtonColor` 在该标记下即使自定义壁纸也返回纯色（`scheme.surfaceContainer` 叠按钮强调色，`sampleBackdrop = false`）。
+- **输入框提示线到底部**：新增 `WyuGlass.TextField` 包装——局部 `LocalGlassColors` 把 separator 置透明去掉库画的顶部线，`drawBehind` 在底部补一条 20dp 内缩、0.5dp 线宽的同色线；全部 `GlasmioTextField` 调用点（Campus/Elec/Lxt/Today/AuthLogin/Gym，14 处）换成 `TextField`。
+- **曾做又撤销**：自定义壁纸 50% 档 sheet 改莫奈纯色 backdrop（`rememberCanvasBackdrop(surfaceContainer)`），用户放弃，已完整回退。
+- **验证**：`assembleRelease` 通过；APK `wyu-sheetbtn-20261218-1137.apk` 装机启动、crash buffer 为空，真机确认 sheet 打开停在 50%。

@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,9 +32,11 @@ import com.wyutools.app.academics.PhysicalTest
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
+import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
 import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
+import io.github.neoruaa.glasmio.ui.rememberGlasmioSheetState
 
 /**
  * 体测子项 sheet：某一学年的总分、等级与各项成绩，以底部面板展示。
@@ -52,9 +55,15 @@ internal fun PhysicalDetailSheet(
 ) {
     val listState = rememberLazyListState()
     val edgeProgress = rememberGlasmioHeaderScrollEdge(listState)
+    // 开 sheet 先停在半展开（约 50%）档，上滑再展开到全屏；键盘收起不回缩。
+    val sheetState = rememberGlasmioSheetState(
+        skipPartiallyExpanded = false,
+        initialValue = GlasmioSheetValue.Medium,
+    )
     GlasmioBottomSheet(
         visible = visible,
-        skipPartiallyExpanded = true,
+        skipPartiallyExpanded = false,
+        sheetState = sheetState,
         onDismissRequest = onDismiss,
         backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
         topBarBlurProgress = edgeProgress,
@@ -84,17 +93,19 @@ internal fun PhysicalDetailSheet(
         },
     ) {
         if (test == null) return@GlasmioBottomSheet
-        val sheetPadding = LocalGlasmioSheetContentPadding.current
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = sheetPadding.calculateTopPadding() + 8.dp,
-                bottom = sheetPadding.calculateBottomPadding() + 28.dp,
-            ),
-        ) {
+        // sheet 是独立窗口，里面的按钮一律走纯色玻璃（含自定义壁纸）。
+        CompositionLocalProvider(LocalWyuSolidButtons provides true) {
+            val sheetPadding = LocalGlasmioSheetContentPadding.current
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = sheetPadding.calculateTopPadding() + 8.dp,
+                    bottom = sheetPadding.calculateBottomPadding() + 28.dp,
+                ),
+            ) {
             item(key = "summary") {
                 Text(
                     text = test.termName,
@@ -129,6 +140,7 @@ internal fun PhysicalDetailSheet(
                     color = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier.padding(start = 12.dp),
                 )
+            }
             }
         }
     }

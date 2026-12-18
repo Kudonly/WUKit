@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.verticalScroll
@@ -238,7 +237,7 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
             }
         }
         Spacer(Modifier.height(20.dp))
-        GlasmioTextField(
+        TextField(
             value = ui.account,
             onValueChange = vm::setAccount,
             modifier = Modifier.fillMaxWidth(),
@@ -246,7 +245,7 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
         )
         Spacer(Modifier.height(12.dp))
-        GlasmioTextField(
+        TextField(
             value = ui.password,
             onValueChange = vm::setPassword,
             modifier = Modifier.fillMaxWidth(),
@@ -291,7 +290,7 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
         }
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GlasmioTextField(
+            TextField(
                 value = ui.captchaCode,
                 onValueChange = vm::setCaptchaCode,
                 modifier = Modifier.weight(1f),

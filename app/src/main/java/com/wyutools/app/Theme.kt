@@ -68,13 +68,13 @@ fun WyuTheme(
     LaunchedEffect(hasCustomWallpaper) {
         if (hasCustomWallpaper) WyuAppearance.loadCustomWallpaper(appContext)
     }
-    val seed = remember(wallpaper, darkTheme, monetSeed, glassDiffusion) {
+    // 取色固定，不订阅通透度：预设壁纸下 seed 只跟壁纸/深浅走，调通透度不重算配色。
+    val seed = remember(wallpaper, darkTheme, monetSeed) {
         if (wallpaper == WyuWallpaper.Custom) {
             monetSeed
         } else {
-            // 取色跟卡片当前颜色走：预设壁纸下卡片是拟合玻璃态的纯色，
-            // 主题色也从同一颜色提取，切换壁纸时整套配色才不会打架。
-            wallpaper.seedColor(darkTheme, glassDiffusion)?.toArgb()
+            // 浅色取壁纸原色、深色取卡片玻璃态代表色，主题色与卡片同源。
+            wallpaper.seedColor(darkTheme)?.toArgb()
         }
     }
     val scheme = remember(seed, darkTheme, paletteScheme) {
