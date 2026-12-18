@@ -502,3 +502,10 @@
 
 ### 验证
 - WSL assembleRelease成功；zipalign -P16 OK；install -r成功。`wyu-density-clear-20261218-1528.apk` 7,022,215B sha256 `dc882ac9f90bb23675121f35248dcc5061919ebfc80dd0dd5760a01bc0386ed2`；lastUpdateTime15:28:33 pid21637 crash空。仅构建/安装/启动，用户自验，未截图。此次明确修正上轮无效项：Clear材质 + 预设壁纸不截断 + 更小边距。
+
+
+## 40. 首页大卡通透度微调为与底栏同一原生配方（15:31，产物 `wyu-matchbar-20261218-1531.apk`）
+
+- 用户：“微调跟底栏通透度保持一致”。查库：`WyuNavigatorBar`→`GlasmioNavigationBar` 的 `navigationGlassBackground` 没传 `material`（null），`NavigationMaterialRecipe.resolve` 走自动尺寸的原生导航玻璃；home 的有效 `glassDiffusion` 已是0，与底栏同一 LocalGlassAppearance。上轮 home 大卡传 `NavigationGlassMaterial.Clear`，Clear 比底栏自动配方更清（饱和度1.06/白1.08/rolloff0），视觉不完全一致。
+- 修正 `WyuGlass.Card`：homeForceClear && liveBackdrop==null 时 `material = null`（不再 Clear，也不 RegularMedium），其余保持 `NavigationGlassMaterial.RegularMedium`。这样大卡与底栏共用自动尺寸原生配方、glassDiffusion0、默认 alpha multiplier1.25；faceFill/roll-off/饱和度/折射一致。home 预设壁纸仍不走 solidGlass、liveBackdrop原样；其它页/半透明卡不变。注释/KDoc同步。
+- assembleRelease成功；`wyu-matchbar-20261218-1531.apk` 7,022,215B sha256 `154513ca7150f7dd41561e4ed02c55893715c0da000fafbfb94defc50cbe7ba0`；zipalign OK，install -r成功 lastUpdateTime15:31:03 pid23874 crash空。只构建安装启动，用户自验。

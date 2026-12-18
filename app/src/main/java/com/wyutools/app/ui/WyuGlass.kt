@@ -238,10 +238,11 @@ private const val CompactGlassBlurRadius = 30f
  * [LocalWyuTranslucentCards]. Cards there bypass the live lens entirely and
  * draw a cheap semi-transparent tint (sampled from the wallpaper average and
  * lightened) directly over the wallpaper through [WyuTranslucentGlassCard].
- * All three home tabs always use the live Clear glass material — even when the
+ * All three home tabs always use the live automatic navigation-glass recipe
+ * (material=null, matching GlasmioNavigationBar) at diffusion 0 — even when the
  * global diffusion is tinted and even on preset wallpapers — so large cards
- * match the small controls. Other preset-wallpaper cards keep their cheap solid
- * colour, and bottom-sheet cards keep their opaque solid treatment.
+ * match the bottom bar's clear look. Other preset-wallpaper cards keep their
+ * cheap solid colour, and bottom-sheet cards keep their opaque solid treatment.
  */
 @Composable
 fun Card(
@@ -273,9 +274,11 @@ fun Card(
     val customTint = colors.color.takeIf {
         it.alpha > 0.01f && it != baseContainer && it != scheme.surfaceContainer
     }
-    // 首页（常用/更多/我）所有大卡片强制走 Clear 材质：只靠 diffusion=0 的
-    // RegularMedium 仍带有 faceFill/提亮，视觉上并不等于小控件的通透玻璃。
-    // 首页也不再因预设壁纸走静态纯色，统一实时采样，保证 Clear 玻璃在大卡上可见。
+    // 首页（常用/更多/我）所有大卡片强制走通透档，且材质与 GlasmioNavigationBar
+    // 底栏保持同一配方：material=null（自动尺寸的原生导航玻璃，而非显式
+    // RegularMedium/Clear）。再加上 home 的有效 diffusion=0，大卡的 faceFill、
+    // roll-off、饱和度和折射与底栏通透时一致。
+    // 首页也不再因预设壁纸走静态纯色，统一实时采样。
     val homeForceClear = LocalWyuMorphRoute.current == "home"
     val wallpaper = LocalWyuWallpaper.current
     val solidGlass = liveBackdrop == null && (
@@ -322,11 +325,9 @@ fun Card(
         GlassSurface(
             modifier = modifier,
             shape = shape,
-            material = if (homeForceClear && liveBackdrop == null) {
-                NavigationGlassMaterial.Clear
-            } else {
-                NavigationGlassMaterial.RegularMedium
-            },
+            // 底栏 GlasmioNavigationBar 未指定 material，走自动尺寸的原生配方；
+            // 首页大卡同样传 null 才能与底栏的 Clear 通透度一致（显式 Clear 更清）。
+            material = if (homeForceClear && liveBackdrop == null) null else NavigationGlassMaterial.RegularMedium,
             backdrop = liveBackdrop ?: LocalGlassBackdrop.current,
             navigationSurfaceColor = if (solidGlass) {
                 solidColor ?: customTint ?: baseContainer
