@@ -265,3 +265,11 @@
   - `MainActivity` 把旧 `NavHost` 编排迁到 navigation3 的 `backStack`：保留开场捕获、幽灵卡片、返回页快照、打断反转、并行退场层；`GlasmioNavDisplay` 的 `transitionSpec` / `popTransitionSpec` / `predictivePopTransitionSpec` 仅在 morph 路由时回 `EnterTransition.None togetherWith ExitTransition.None`，其余继续调 `iosTransitionSpec` 等原生实现。
   - `HomeScreen` 标签切换时上报 `homePagerMoving`，返回中的窗口会立刻让出屏幕。
 - **验证**：`compileReleaseKotlin` / `assembleRelease` 通过；APK 6.6 MB；`zipalign -c -P 16 -v 4` 三个 arm64 `.so` 全 OK。设备 adb 仍离线，未真机验证（装机后重点看：常用卡片开合、更多图标开合、快速连点/打断、返回手势）。
+
+
+## 16. 进度快照（2026-12-18 10:12，产物 `wyu-cleanmorph-20261218-1012.apk`）
+
+- **移除卡片阴影**：删除 `CommonCardsScreen` 拖动卡片上的 `.shadow(elevation = 18.dp * lift, ...)`（连同不再使用的 `shape` 局部变量与 import）；删除 `WyuGlass.kt` 里已无人调用的 `wyuCardShadow` / `WyuCardShadowElevation` 及 `shadow` import。
+- **移除一镜到底背景模糊**：`CardMorph.kt` 去掉 `MorphBackdrop` 的 `RenderEffect` 逐帧渐进模糊与 `MorphBackdropState.defocus` 时钟，删除 `MorphBlurStart/End`、`MorphBackdropBlur`、`MorphDefocusStiffness`、`MorphBlurSupported`、`backdropBlurEffect` / 效果缓存；保留壁纸 zoom、内容 shrink、scrim 与全部窗口几何/时序。
+- **修复动画过程底栏/顶栏玻璃变黑**：根因是 `recordHomeLayers` 捕获 home 帧时 `suppressPageBackground = true` 让 `backgroundBackdrop` 层为空，而顶栏按钮/底栏玻璃仍采 `pageBackdrop = combined(backgroundBackdrop, bodyBackdrop)`，采到空层直接渲染成黑色，整个 morph 飞行期间显示的静态 home 捕获里都是黑玻璃。`WyuPageScaffold` 现在额外组合根窗口壁纸 backdrop 与 `bodyBackdrop`，在 `suppressPageBackground` 期间把顶栏/overlay/popup/snackbar/顶栏渐进模糊统一切到 `combined(windowBackdrop, bodyBackdrop)`，采集完成后恢复 `pageBackdrop`。
+- **验证**：`compileReleaseKotlin` / `assembleRelease` 通过；APK 6.6 MB；`zipalign -c -P 16 -v 4` 三个 arm64 `.so` 全 OK。设备 adb 仍离线，未真机验证（重点看卡片/图标开合背景是否锐利、动画期间底栏及顶栏圆钮玻璃颜色是否正常、常用卡片拖动无阴影）。

@@ -80,7 +80,6 @@ import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -232,7 +231,19 @@ fun WyuPageScaffold(
     // the content keep the window wallpaper backdrop and never sample themselves.
     val backgroundBackdrop = rememberLayerBackdrop()
     val bodyBackdrop = rememberLayerBackdrop()
+    // Root host backdrop = the window wallpaper. During a morph capture the
+    // page background layer is deliberately left empty (so the captured page
+    // bitmap comes out transparent); chrome glass inside that capture must
+    // still sample wallpaper + scrolling content, otherwise it samples an
+    // empty layer and renders black for the whole animation.
+    val windowBackdrop = LocalGlassBackdrop.current
     val pageBackdrop = rememberCombinedBackdrop(backgroundBackdrop, bodyBackdrop)
+    val captureBackdrop = rememberCombinedBackdrop(windowBackdrop, bodyBackdrop)
+    val chromeBackdrop = if (WyuMorphPageState.suppressPageBackground) {
+        captureBackdrop
+    } else {
+        pageBackdrop
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -276,7 +287,7 @@ fun WyuPageScaffold(
         ) {
             SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
                 val topPlaceables = subcompose("wyu-top-bar") {
-                    PageGlassBackdrop(pageBackdrop) {
+                    PageGlassBackdrop(chromeBackdrop) {
                         Box(Modifier.fillMaxWidth()) { topBar() }
                     }
                 }.map { it.measure(constraints.copy(minHeight = 0)) }
@@ -314,7 +325,7 @@ fun WyuPageScaffold(
                     .coerceIn(1, maxMaskHeight)
                 val maskPlaceables = subcompose("wyu-top-mask") {
                     WyuTopBarMask(
-                        backdrop = pageBackdrop,
+                        backdrop = chromeBackdrop,
                         alpha = {
                             val p = maxOf(currentProgress.value(), pull.collapseBoost)
                                 .coerceIn(0f, 1f)
@@ -326,13 +337,13 @@ fun WyuPageScaffold(
                 }.map { it.measure(Constraints.fixed(constraints.maxWidth, maskHeight)) }
 
                 val overlayPlaceables = subcompose("wyu-overlay") {
-                    PageGlassBackdrop(pageBackdrop) {
+                    PageGlassBackdrop(chromeBackdrop) {
                         Box(Modifier.fillMaxSize()) { overlay() }
                     }
                 }.map { it.measure(constraints) }
 
                 val popupPlaceables = subcompose("wyu-popup-layer") {
-                    PageGlassBackdrop(pageBackdrop) {
+                    PageGlassBackdrop(chromeBackdrop) {
                         Box(Modifier.fillMaxSize()) { popupLayer() }
                     }
                 }.map { it.measure(constraints) }
@@ -354,7 +365,7 @@ fun WyuPageScaffold(
                 .padding(bottom = 8.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            PageGlassBackdrop(pageBackdrop) { snackbarHost() }
+            PageGlassBackdrop(chromeBackdrop) { snackbarHost() }
         }
     }
 }

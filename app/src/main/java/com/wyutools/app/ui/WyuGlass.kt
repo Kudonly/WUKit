@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -181,20 +180,6 @@ internal fun rememberDisplayCornerPx(): Float {
 
 /** One corner radius for every card in the app, one step below the dialogs' 32dp. */
 internal val WyuCardCornerRadius = 28.dp
-
-/**
- * 卡片投影。只做一点点浮起：浅色下把卡片从壁纸上托起来，边缘落一圈很淡的暗部；
- * 深色下压得更低，只在轮廓外留一点几乎看不见的阴影，不去抢玻璃本身的高光。
- */
-private val WyuCardShadowElevation = 8.dp
-
-private fun Modifier.wyuCardShadow(shape: Shape, dark: Boolean): Modifier = shadow(
-    elevation = WyuCardShadowElevation,
-    shape = shape,
-    clip = false,
-    ambientColor = Color.Black.copy(alpha = if (dark) 0.26f else 0.07f),
-    spotColor = Color.Black.copy(alpha = if (dark) 0.40f else 0.15f),
-)
 
 // Rim values tuned for cards are larger than a short pill is tall: a 40dp band
 // would spend its whole height inside the rim, and the top edge then samples

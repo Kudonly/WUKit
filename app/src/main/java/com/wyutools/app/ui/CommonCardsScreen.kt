@@ -40,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -382,7 +381,6 @@ fun CommonCardsScreen(onBack: () -> Unit) {
             // clipped by the list it came from.
             val dragged = dragId?.let(WyuTool::fromId)
             if (dragged != null) {
-                val shape = remember { WyuSquircleShape(WyuCardCornerRadius) }
                 val lift = 1f - landing
                 Box(
                     modifier = Modifier
@@ -401,15 +399,7 @@ fun CommonCardsScreen(onBack: () -> Unit) {
                         },
                 ) {
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .shadow(
-                                elevation = 18.dp * lift,
-                                shape = shape,
-                                clip = false,
-                                ambientColor = Color.Black.copy(alpha = 0.16f * lift),
-                                spotColor = Color.Black.copy(alpha = 0.24f * lift),
-                            ),
+                        modifier = Modifier.fillMaxWidth(),
                         cornerRadius = WyuCardCornerRadius,
                         insideMargin = PaddingValues(0.dp),
                     ) {

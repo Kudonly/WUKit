@@ -1,7 +1,6 @@
 package com.wyutools.app.ui
 
 import android.graphics.Bitmap
-import android.os.Build
 import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -38,13 +37,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import com.kyant.capsule.ContinuousRoundedRectangle
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -99,23 +96,10 @@ private const val MorphContentShrink = 0.14f
 
 /** The capture is handed over by geometry alone: at 1 the window is the screen
  *  and the rim is already zero wide. Nothing about it is released early — its
- *  defocus and scrim stay at full strength right up to the last frame, so the
- *  home behind the window never thins out into a bright, fuzzy border. */
+ *  scrim stays at full strength right up to the last frame, so the home behind
+ *  the window never thins out into a bright border. */
 private const val MorphContentFadeStart = 0.55f
 private const val MorphContentFadeEnd = 1f
-
-/** Where the defocus starts and where it is at full strength. It starts late
- *  and climbs until the very end of the pull, so focus drifts away slowly
- *  instead of snapping out of focus in the first third of the zoom. */
-private const val MorphBlurStart = 0.10f
-private const val MorphBlurEnd = 0.95f
-
-/** Peak defocus of the receding home capture. The capture is blurred on the
- *  GPU every frame, so the radius can keep growing with the pull instead of
- *  crossfading between two pre-blurred copies. Kept low on purpose: the
- *  defocus is scenery, not the subject, and a light wash keeps the wallpaper
- *  recognisable while the window opens. */
-private val MorphBackdropBlur = 14.dp
 
 // ---------------------------------------------------------------------------
 // Tiles (更多 icons / top bar buttons) — iOS 11 fill model
@@ -345,10 +329,6 @@ private fun footRow(bitmap: Bitmap): ImageBitmap? = runCatching {
  * while the foot has barely left the tile.
  */
 private const val MorphTileFootPower = 1.3f
-
-/** RenderEffect is API 31+. Older devices draw the same layers sharp — the
- *  morph still runs, it just has no defocus. */
-internal val MorphBlurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /**
  * iOS home-screen feel: a critically damped spring, so the window travels fast,
@@ -631,20 +611,6 @@ private suspend fun Animatable<Float, AnimationVector1D>.animateMorphBySpring(
 private fun smoothstep(edge0: Float, edge1: Float, value: Float): Float {
     val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
-}
-
-/**
- * Blur effects are cached per half-pixel radius: a morph drives the radius
- * every frame, and allocating a RenderEffect per frame puts real pressure on
- * the render thread. The UI thread is the only writer, so a plain map is safe.
- */
-private val morphBackdropEffects = HashMap<Int, BlurEffect>()
-
-internal fun backdropBlurEffect(radiusPx: Float): BlurEffect {
-    val key = (radiusPx * 2f).roundToInt().coerceAtLeast(1)
-    return morphBackdropEffects.getOrPut(key) {
-        BlurEffect(key / 2f, key / 2f, TileMode.Clamp)
-    }
 }
 
 @Composable
@@ -941,27 +907,25 @@ private fun DrawScope.drawPageInMask(
 }
 
 /**
- * The three backdrop clocks live outside every morph window.
+ * The two backdrop clocks live outside every morph window.
  *
- * A window owns only its own card, its hole and its icon. The wallpaper zoom,
- * the shrink of the elements on top of it and the defocus belong here instead,
- * so switching from one window to another never rebuilds them. Every retarget
+ * A window owns only its own card, its hole and its icon. The wallpaper zoom
+ * and the shrink of the elements on top of it belong here instead, so
+ * switching from one window to another never rebuilds them. Every retarget
  * starts from the value that is on screen *right now* and animates towards the
  * new target: nothing is stopped and nothing is snapped back to the resting
  * zoom. A BACK, a tap during a close or a quick switch between two cards
- * therefore reads as one continuous scale/blur change rather than a jump back
+ * therefore reads as one continuous scale change rather than a jump back
  * to the default followed by a fresh animation.
  *
- * The clocks are separate so the wallpaper stays the slowest, focus comes back
- * ahead of it, and only the icons are allowed to overshoot on the way home.
+ * The clocks are separate so the wallpaper stays the slowest, and only the
+ * icons are allowed to overshoot on the way home.
  */
 private object MorphBackdropState {
-    /** 0 = home at rest, 1 = fully pulled in and defocused. These three values
-     *  are the *only* source of the backdrop's zoom, shrink and blur, and they
-     *  survive every window. */
+    /** 0 = home at rest, 1 = fully pulled in. These two values are the *only*
+     *  source of the backdrop's zoom and shrink, and they survive every window. */
     val travel = Animatable(0f)
     val wallpaper = Animatable(0f)
-    val defocus = Animatable(0f)
 
     private enum class Command(val target: Float) { OPEN(1f), CLOSE(0f) }
 
@@ -1004,21 +968,17 @@ private object MorphBackdropState {
     private suspend fun retarget(command: Command) {
         val travelSpec: SpringSpec<Float>
         val wallpaperSpec: SpringSpec<Float>
-        val defocusSpec: SpringSpec<Float>
         if (command == Command.OPEN) {
             travelSpec = morphSpring(speedUpStiffness(MorphBackdropOpenStiffness))
             wallpaperSpec = morphSpring(speedUpStiffness(MorphWallpaperOpenStiffness))
-            defocusSpec = morphSpring(speedUpStiffness(MorphDefocusStiffness))
         } else {
             travelSpec = MorphBackdropExitSpring
             wallpaperSpec = MorphWallpaperExitSpring
-            defocusSpec = morphSpring(speedUpStiffness(MorphDefocusStiffness))
         }
         val target = command.target
         coroutineScope {
             launch { travel.animateTo(target, travelSpec, initialVelocity = turnedVelocity(travel, target)) }
             launch { wallpaper.animateTo(target, wallpaperSpec, initialVelocity = turnedVelocity(wallpaper, target)) }
-            launch { defocus.animateTo(target, defocusSpec, initialVelocity = turnedVelocity(defocus, target)) }
         }
     }
 
@@ -1053,7 +1013,7 @@ private object MorphBackdropState {
     suspend fun awaitAtRest(timeoutMillis: Long = MorphSettleTimeoutMillis) {
         withTimeoutOrNull(timeoutMillis) {
             snapshotFlow {
-                maxOf(abs(travel.value), abs(wallpaper.value), abs(defocus.value))
+                maxOf(abs(travel.value), abs(wallpaper.value))
             }.first { it <= 0.002f }
         }
     }
@@ -1075,12 +1035,11 @@ private val MorphRetargetMaxSpeed: Float get() = 3f * WyuMotionSpeed
  *  taking the clocks over ends the wait long before this. */
 private const val MorphSettleTimeoutMillis = 1400L
 
-/** Opening rates of the three independent clocks. All are softer than the
+/** Opening rates of the two independent clocks. Both are softer than the
  *  window (250) so the depth still trails the card; the wallpaper is the
- *  slowest and the defocus the quickest, keeping the rhythm of the close. */
+ *  slowest, keeping the rhythm of the close. */
 private const val MorphBackdropOpenStiffness = 110f
 private const val MorphWallpaperOpenStiffness = 70f
-private const val MorphDefocusStiffness = 170f
 
 /**
  * The middle layer of the morph, split the way iOS splits it: the wallpaper
@@ -1088,10 +1047,8 @@ private const val MorphDefocusStiffness = 170f
  * bars — pulls back towards the centre and shrinks. Both captures come from the
  * same frame, so the two layers stay registered pixel for pixel.
  *
- * The defocus is a live RenderEffect on this one layer, so the blur radius
- * grows continuously with the pull instead of crossfading between two
- * pre-blurred copies. Everything is read in the draw phase: frames redraw
- * without recomposing and no bitmap is ever rebuilt.
+ * Everything is read in the draw phase: frames redraw without recomposing
+ * and no bitmap is ever rebuilt.
  */
 @Composable
 private fun MorphBackdrop(
@@ -1101,51 +1058,17 @@ private fun MorphBackdrop(
     modifier: Modifier = Modifier,
     motionStrength: () -> Float = strength,
     wallpaperStrength: (() -> Float)? = null,
-    defocusStrength: (() -> Float)? = null,
 ) {
     val surface = WyuColorScheme.current.surface
-    val maxBlurPx = with(LocalDensity.current) { MorphBackdropBlur.toPx() }
-    val focus = defocusStrength ?: strength
     Canvas(
-        modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                // One radius for the whole middle layer: the wallpaper and the
-                // content it carries lose focus together, the way a single
-                // surface receding behind the window would. Clamp keeps the
-                // edges opaque where the zoomed wallpaper overruns the layer.
-                if (MorphBlurSupported) {
-                    // Full defocus all the way: it is the *window edge* that ends
-                    // the capture, not a release of focus, so the last strip of
-                    // home never turns into a sharp or a glaring border.
-                    //
-                    // The caller's curve is taken as the radius itself when it
-                    // hands one over: the close supplies an exponential that is
-                    // already normalised 1 → 0, and running it through the
-                    // window's own ramp would chop off its long tail. Opening
-                    // still uses that ramp, so the defocus fades in with the
-                    // window instead of appearing at full strength.
-                    val amount = focus().coerceIn(0f, 1f)
-                    val radius = if (defocusStrength != null) {
-                        amount * maxBlurPx
-                    } else {
-                        smoothstep(MorphBlurStart, MorphBlurEnd, amount) * maxBlurPx
-                    }
-                    renderEffect = if (radius >= 0.75f) {
-                        backdropBlurEffect(radius)
-                    } else {
-                        null
-                    }
-                }
-            },
+        modifier.fillMaxSize(),
     ) {
         if (wallpaper == null && content == null) {
             drawRect(surface)
             return@Canvas
         }
         // [motionStrength] carries the travel and may run on a different clock
-        // than the window; the defocus above always tracks the window itself.
-        // The wallpaper may take its own curve on top of that — the close uses
+        // than the window. The wallpaper may take its own curve on top of that — the close uses
         // one whose speed decays exponentially, so it pulls away fastest at the
         // very start and then keeps easing for the rest of the move.
         val travel = motionStrength()
@@ -1343,7 +1266,7 @@ internal fun CardMorphOverlay(
     )
     // The backdrop clocks are global (MorphBackdropState). This window only
     // redirects them, so an interrupt or a quick card switch continues the
-    // zoom, shrink and defocus from the values already on screen instead of
+    // zoom and shrink from the values already on screen instead of
     // rebuilding them at the resting scale.
     LaunchedEffect(snapshot, home, cancelRequested) {
         if (!started[0]) {
@@ -1472,13 +1395,12 @@ internal fun CardMorphOverlay(
             MorphBackdrop(
                 wallpaper = wallpaperImage,
                 content = contentImage,
-                // All three come from the window-independent clocks. Whether
+                // Both come from the window-independent clocks. Whether
                 // this window is opening, being cancelled or replacing another
                 // one, these are the values already on screen and they keep
                 // moving from there — no reset to the resting scale.
                 strength = { MorphBackdropState.travel.value },
                 wallpaperStrength = { MorphBackdropState.wallpaper.value },
-                defocusStrength = { MorphBackdropState.defocus.value },
             )
         }
         Canvas(Modifier.fillMaxSize()) {
@@ -1849,13 +1771,11 @@ internal fun CardReturnOverlay(
                 MorphBackdrop(
                     wallpaper = wallpaperImage,
                     content = contentImage,
-                    // The three clocks the opening left behind, still running.
+                    // The two clocks the opening left behind, still running.
                     // Only `travel` is underdamped (icon rebound); the
-                    // wallpaper stays critically damped and the defocus comes
-                    // back ahead of the shrink. None of them restarts here.
+                    // wallpaper stays critically damped. Neither restarts here.
                     strength = { MorphBackdropState.travel.value },
                     wallpaperStrength = { MorphBackdropState.wallpaper.value },
-                    defocusStrength = { MorphBackdropState.defocus.value },
                 )
             }
         }
