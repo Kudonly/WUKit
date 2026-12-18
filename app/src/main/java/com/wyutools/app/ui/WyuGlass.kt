@@ -261,7 +261,13 @@ fun Card(
 ) {
     val dark = LocalWyuDarkTheme.current
     val scheme = WyuColorScheme.current
-    val baseContainer = if (dark) scheme.surfaceContainer else Color.White
+    // 深色下展开后的体测 sheet 背景是不透明深灰，默认 surfaceContainer 会和背景糊在一起；
+    // 强制纯色的卡片抬高一级到 surfaceContainerHigh，保持同色系但能清楚分辨卡片轮廓。
+    val baseContainer = if (dark) {
+        if (forceSolidGlass) scheme.surfaceContainerHigh else scheme.surfaceContainer
+    } else {
+        Color.White
+    }
     val customTint = colors.color.takeIf {
         it.alpha > 0.01f && it != baseContainer && it != scheme.surfaceContainer
     }
