@@ -1,5 +1,6 @@
 package com.wyutools.app.ui
 
+import android.view.ViewTreeObserver
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,14 +23,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.glass.CrossWindowBackdrop
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
 import io.github.neoruaa.glasmio.icons.LocalOptionTrailingIconInset
 import io.github.neoruaa.glasmio.icons.LocalSfToolbarSymbols
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -56,6 +61,43 @@ internal class WyuPopupCapture {
 }
 
 internal val LocalWyuPopupCapture = staticCompositionLocalOf<WyuPopupCapture?> { null }
+
+/**
+ * 与 Glasmio 的 rememberRasterizedBackdrop 同一套实现（OnPreDraw 帧号 + 跨窗口
+ * GraphicsLayer 栅格缓存），但把 renderScale 变成调用方可选的参数：默认/通透 0.25，
+ * 着色档 0.125。只在 enabled=true 时挂监听，仍由 WyuPopupCapture 的展开租约驱动。
+ */
+@Composable
+internal fun rememberWyuPopupRasterBackdrop(
+    source: LayerBackdrop,
+    enabled: Boolean,
+    renderScale: Float,
+): Backdrop {
+    val rasterized = rememberGraphicsLayer()
+    val view = LocalView.current
+    val sourceFrame = remember(view) { mutableIntStateOf(0) }
+    DisposableEffect(view, sourceFrame, enabled) {
+        if (!enabled) return@DisposableEffect onDispose { }
+        var frame = sourceFrame.intValue
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            sourceFrame.intValue = ++frame
+            true
+        }
+        view.viewTreeObserver.addOnPreDrawListener(listener)
+        onDispose {
+            val observer = view.viewTreeObserver
+            if (observer.isAlive) observer.removeOnPreDrawListener(listener)
+        }
+    }
+    return remember(source, rasterized, sourceFrame, renderScale) {
+        CrossWindowBackdrop(
+            source,
+            rasterized,
+            renderScale = renderScale,
+            sourceFrame = sourceFrame,
+        )
+    }
+}
 
 /** 只在 [active] 为真的组合周期内持有采样租约；离场自动归还。 */
 @Composable

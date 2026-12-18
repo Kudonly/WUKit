@@ -75,9 +75,9 @@ import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.glasmioMenuAnchor
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
-import io.github.neoruaa.glasmio.glass.rememberRasterizedBackdrop
 import androidx.compose.ui.graphics.vector.ImageVector as ComposeImageVector
 import androidx.compose.ui.text.style.TextAlign
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.icons.GlasmioIconResolver
 import io.github.neoruaa.glasmio.icons.LocalGlasmioIconResolver
@@ -240,15 +240,19 @@ fun WyuPageScaffold(
     val brightnessLight by WyuAppearance.customBrightnessLight.collectAsState()
     val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
     val customDim = wyuCustomWallpaperDim(if (dark) brightnessDark else brightnessLight)
-    // 除 home 外的二级页：自定义壁纸只生成一次 1/8 预模糊位图，卡片读它而不是实时采样。
+    // 二级页：自定义壁纸只生成一次预模糊位图（默认 1/8，着色档 1/16），卡片读它而不是实时采样。
+    // home 常态仍用实时玻璃；这里在后台预生成同一份静态图缓存，普通左滑转场冻结时可直接取用。
     val blurCardRoute = LocalWyuMorphRoute.current
-    val blurCardBackdrop = rememberWyuBlurCardBackdrop(
-        enabled = customWallpaper != null &&
-            blurCardRoute != null && blurCardRoute != "home",
+    val homeGlassFrozen = LocalWyuHomeGlassFrozen.current
+    val onHomeRoute = blurCardRoute == "home"
+    val rawBlurCardBackdrop = rememberWyuBlurCardBackdrop(
+        enabled = customWallpaper != null && blurCardRoute != null,
         source = customWallpaper,
         dark = dark,
         dim = customDim,
+        forceFallback = onHomeRoute && homeGlassFrozen,
     )
+    val blurCardBackdrop = if (onHomeRoute && !homeGlassFrozen) null else rawBlurCardBackdrop
     val currentProgress = rememberUpdatedState(progress)
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
@@ -287,8 +291,19 @@ fun WyuPageScaffold(
     // rememberRasterizedBackdrop 摘掉两条查看器，页面滚动不再为空闲菜单计数。
     val popupCapture = remember { WyuPopupCapture() }
     val popupCaptureActive = popupCapture.activeMenus > 0
-    val popupBackgroundBackdrop = rememberRasterizedBackdrop(backgroundBackdrop, enabled = popupCaptureActive)
-    val popupBodyBackdrop = rememberRasterizedBackdrop(bodyBackdrop, enabled = popupCaptureActive)
+    // 着色档的模糊更重，可以承受更低的实时快照采样：1/4 → 1/8 边长（像素量为1/4）。
+    // 通透/默认仍用 1/4；监听本身仍只在菜单展开期间挂载。
+    val popupRenderScale = if (wyuIsTintedDiffusion(LocalGlassAppearance.current.glassDiffusion)) 0.125f else 0.25f
+    val popupBackgroundBackdrop = rememberWyuPopupRasterBackdrop(
+        backgroundBackdrop,
+        enabled = popupCaptureActive,
+        renderScale = popupRenderScale,
+    )
+    val popupBodyBackdrop = rememberWyuPopupRasterBackdrop(
+        bodyBackdrop,
+        enabled = popupCaptureActive,
+        renderScale = popupRenderScale,
+    )
     val popupMenuBackdrop = rememberCombinedBackdrop(popupBackgroundBackdrop, popupBodyBackdrop)
     // Root host backdrop = the window wallpaper. During a morph capture the
     // page background layer is deliberately left empty (so the captured page
@@ -391,7 +406,7 @@ fun WyuPageScaffold(
                 val maskPlaceables = subcompose("wyu-top-mask") {
                     WyuTopBarMask(
                         backdrop = chromeBackdrop,
-                        active = topMaskActive,
+                        active = topMaskActive && !homeGlassFrozen,
                         alpha = topMaskAlpha,
                         blur = topBarBlur,
                         modifier = Modifier.fillMaxWidth(),

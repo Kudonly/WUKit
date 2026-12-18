@@ -52,7 +52,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** 静态预模糊壁纸在 Compose 根坐标里的比例：1 屏幕像素对应 1/8 缓存像素。 */
+/** 静态预模糊壁纸在 Compose 根坐标里的比例：默认 1/8，着色档降到 1/16。 */
 @Immutable
 internal class WyuBlurCardBackdrop(
     val image: ImageBitmap,
@@ -60,19 +60,27 @@ internal class WyuBlurCardBackdrop(
     val scaleY: Float,
 )
 
-/** 仅二级页面（route != home）的自定义壁纸提供；首页保持原来的实时玻璃卡。 */
+/** 二级页面与首页“普通转场冻结”帧提供的静态预模糊壁纸；首页常态仍用实时玻璃卡。 */
 internal val LocalWyuBlurCardBackdrop = staticCompositionLocalOf<WyuBlurCardBackdrop?> { null }
 
-private const val BlurDownsample = 8
+private const val BlurDownsampleDefault = 8
+private const val BlurDownsampleTinted = 16
 private const val BlurPasses = 3
 private const val BlurMinDp = 8f
 private const val BlurMaxDp = 32f
 private const val BlurRegenerateDelayMillis = 70L
 
+/** 着色档的判定阈值；两档实际有效值是 0、0.5（通透档二级页）、1（着色）。 */
+internal fun wyuIsTintedDiffusion(diffusion: Float): Boolean =
+    normalizeGlassDiffusion(diffusion) >= 0.85f
+
+/** 着色档允许更粗的采样：静态预模糊位图边长降为 1/16，其它档保持 1/8。 */
+internal fun wyuDiffusionBlurDownsample(diffusion: Float): Int =
+    if (wyuIsTintedDiffusion(diffusion)) BlurDownsampleTinted else BlurDownsampleDefault
+
 /**
  * 高斯模糊强度跟随设置里的「通透度」（0=通透，1=磨砂着色）：8dp → 32dp，
- * 默认 0.5 正好是 20dp。静态壁纸预模糊、体测 sheet 的 SheetBackdropRenderer
- * 以及以后新增的高斯回退都统一用这一个映射，不各写一套。
+ * 默认 0.5 正好是 20dp。静态壁纸预模糊等高斯回退统一用这一个映射。
  */
 internal fun wyuDiffusionBlurDp(diffusion: Float): Dp {
     val d = normalizeGlassDiffusion(diffusion)
@@ -95,6 +103,7 @@ private data class BlurKey(
     val width: Int,
     val height: Int,
     val blurRadius: Int,
+    val downsample: Int,
 )
 
 /** 导航栈转场期间相邻两页可能同时在，复用同一份低分辨率预模糊图。 */
@@ -114,9 +123,10 @@ private object BlurCache {
 }
 
 /**
- * 一次性把自定义壁纸按 cover 方式缩到 1/8，叠上当前主题的压暗量，再做三次盒式
- * 模糊（近似高斯），得到卡片背景用的静态位图。失效键覆盖壁纸对象、深浅色、
- * 亮度 dim、视图像素尺寸。生成在 Default 线程，期间保留旧快照避免闪白。
+ * 一次性把自定义壁纸按 cover 方式缩到 1/8（着色档 1/16），叠上当前主题的压暗量，
+ * 再做三次盒式模糊（近似高斯），得到卡片背景用的静态位图。失效键覆盖壁纸对象、
+ * 深浅色、亮度 dim、视图像素尺寸、采样倍率和模糊半径。生成在 Default 线程，
+ * 期间保留旧快照避免闪白。
  *
  * 调用方只在非首页的 WyuPageScaffold 提供它；卡片本体见 [WyuBlurGlassCard]。
  */
@@ -126,19 +136,22 @@ internal fun rememberWyuBlurCardBackdrop(
     source: ImageBitmap?,
     dark: Boolean,
     dim: Float,
+    forceFallback: Boolean = false,
 ): WyuBlurCardBackdrop? {
     val performanceMode by WyuAppearance.performanceMode.collectAsState()
-    if (!enabled || !performanceMode || source == null) return null
+    // 普通转场冻结首页时不看性能模式开关：冻结本身要求停止动态渲染。
+    if (!enabled || (!performanceMode && !forceFallback) || source == null) return null
     val view = LocalView.current
     val width = view.width
     val height = view.height
     if (width <= 0 || height <= 0) return null
     val blurDp = rememberWyuDiffusionBlurDp()
+    val downsample = wyuDiffusionBlurDownsample(LocalGlassAppearance.current.glassDiffusion)
     val density = LocalDensity.current
-    val boxRadius = (blurDp.value * density.density / BlurDownsample)
+    val boxRadius = (blurDp.value * density.density / downsample)
         .roundToInt()
         .coerceIn(1, 32)
-    val key = BlurKey(source, dark, dim.coerceIn(0f, 1f), width, height, boxRadius)
+    val key = BlurKey(source, dark, dim.coerceIn(0f, 1f), width, height, boxRadius, downsample)
     // 始终走同一个 produceState：通透度变化时暂时保留上一张模糊图，后台重算
     // 完再替换，不会有一帧掉回昂贵的实时玻璃；命中缓存时在首个挂起前切过去。
     val state = produceState<WyuBlurCardBackdrop?>(initialValue = null, key) {
@@ -151,7 +164,7 @@ internal fun rememberWyuBlurCardBackdrop(
         delay(BlurRegenerateDelayMillis)
         val generated = withContext(Dispatchers.Default) {
             runCatching {
-                createWyuBlurBackdrop(source, dark, dim, width, height, boxRadius)
+                createWyuBlurBackdrop(source, dark, dim, width, height, boxRadius, downsample)
             }.getOrNull()
         }
         if (generated != null) {
@@ -169,11 +182,12 @@ private fun createWyuBlurBackdrop(
     viewWidth: Int,
     viewHeight: Int,
     boxRadius: Int,
+    downsample: Int,
 ): WyuBlurCardBackdrop {
     val src = source.asAndroidBitmap()
     require(src.width > 0 && src.height > 0)
-    val outW = max(1, ceil(viewWidth.toFloat() / BlurDownsample).toInt())
-    val outH = max(1, ceil(viewHeight.toFloat() / BlurDownsample).toInt())
+    val outW = max(1, ceil(viewWidth.toFloat() / downsample).toInt())
+    val outH = max(1, ceil(viewHeight.toFloat() / downsample).toInt())
     val small = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
     try {
         val canvas = Canvas(small)

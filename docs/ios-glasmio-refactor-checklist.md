@@ -423,3 +423,21 @@
 - **高斯回退联动**：`WyuGlassFallback.rememberWyuDiffusionBlurDp()` 改读 `LocalGlassAppearance.current.glassDiffusion`（不再直接 collect 全局偏好），所以通透档二级页有效.5→`wyuDiffusionBlurDp`=20dp（静态预模糊盒半径按density算），着色档1→32dp；8dp 下限现在只在直接调用 helper 的其他场景有意义。体测 sheet 已纯色无高斯，不受影响。`performanceMode` 关时仍回原实时玻璃，但原实时的通透度也按路由 effective。
 - **设置 UI**：删除三档 `GlasmioSlider`+刻度（依赖 DefaultGlassDiffusion/normalize/GlasmioSlider*/abs 的 import 清理）。卡片标题右侧 `glassDiffusionLabel` 改成只返回“通透/着色”；说明改为“两档调节：通透更清透，着色更接近磨砂玻璃”；选项用 `WyuFloatingTabs(options=listOf("通透","着色"), selectedIndex=isTinted?1:0)`；下方动态说明：着色→“当前：全部页面使用着色玻璃”，通透→“当前：首页强制通透，其余二级页面统一使用默认通透度”。
 - **验证**：按用户要求只 assembleRelease / zipalign -P16 / install -r / 启动/pid/crash 检查，未自行切档截图。`wyu-diff2-20261218-1459.apk` 7,038,599 字节 sha256 `9b38628a0a46046de0a564604659de28f9aae3b5e8ec4e4128b28ebbcb894109`；lastUpdateTime14:59:17，pid21495，crash buffer 空。着色档“全页统一1”是对需求中未明说的着色档按自然语义实现；若用户希望 home 永远通透需再调。
+
+
+## 35. 首页普通左滑转场冻结玻璃 + 着色档大幅降低采样分辨率（15:03，产物 `wyu-freeze-lowres-20261218-1503.apk`）
+
+### 首页普通左滑转场停止动态玻璃（非卡片 morph）
+- 首页 tabs 本来已无横向 pager（AnimatedContent 淡入淡出）；这里说的普通左滑是 `GlasmioNavDisplay` 的普通推入/弹出/侧滑转场（例如首页→设置/登录等未走 card morph 的页面）。
+- 查库 `GlasmioNavDisplay`：`GlasmioNavDisplay` 给每个 targetScene 的 `sceneLifecycleOwner` 在 `transition.currentState == transition.targetState` 时 RESUMED，转场中设 STARTED。利用公开 `LocalLifecycleOwner.current.lifecycle.currentStateAsState()`：
+  - 在 `MainActivity.WyuRoutePage` 计算 `homeGlassFrozen = route == "home" && lifecycleState != Lifecycle.State.RESUMED && !WyuMorphPageState.morphActive`。
+  - 新 `WyuMorphState.LocalWyuHomeGlassFrozen` staticCompositionLocalOf{false}，由 WyuRoutePage 与 LocalGlassAppearance 一起下发；普通推/收、预测返回都覆盖，卡片一镜到底 morph 排除，停留首页始终实时。
+- 冻结时 `pageGlassAppearance.reduceTransparency = base.reduceTransparency || homeGlassFrozen`：首页玻璃（底栏 GlasmioNavigationBar、顶栏玻璃钮、其它 GlassSurface）走库的 opaque 静态路径，停止实时 backdrop 采样；转场落定（RESUMED）恢复真实 appearance。`WyuPageScaffold` 中 `WyuTopBarMask active = topMaskActive && !homeGlassFrozen`，首页滚动后才出现的全宽渐进模糊在转场时也断开。
+- **首页卡片**：`WyuPageScaffold` 现在始终预生成 home 的静态预模糊缓存（仅性能模式开、Custom 壁纸实际生成；预设纯色/性能关时 null）。常态 `blurCardBackdrop` 对 home 强制 null→首页实时玻璃卡；仅 homeGlassFrozen 时提供 raw fallback→首页卡片用静态预模糊位图，不再逐帧采玻璃。冻结时即使性能模式关也允许用缓存（`forceFallback=true`），因为这是转场性能需求。转场结束回 live。Warm cache 让冻结首帧有图可直接用（若首次生成未完成会先用 opaque chrome/纯色卡路径，不回 realtime）。
+- 注意：这依赖 lifecycle STARTED 作为转场状态；普通推收已验证 API/编译，用户自验视觉。若某些系统 predictive back 取消瞬间未覆盖可后续补。
+
+### 着色档性能：采样分辨率大幅降低
+- **二级页静态高斯预模糊（performance mode on + Custom）**：新增 `wyuIsTintedDiffusion(d)` 阈值 `normalizeGlassDiffusion(d)>=0.85f`（有效档位中只有着色=1 命中；通透0/二级默认0.5不命中）。`wyuDiffusionBlurDownsample(d)`：着色档 `BlurDownsampleTinted=16`（1/16，90x200 @1440x3200），其它 `BlurDownsampleDefault=8`。`BlurKey` 加 `downsample`，`createWyuBlurBackdrop` 输出尺寸、盒半径计算 `(blurDp*density/downsample)` 均按新采样率；着色半径约8低分辨率像素×3 passes，物理模糊量仍≈32dp，但输出像素量从72k→18k（1/4），生成CPU/内存与卡片纹理采样都大幅下降。`rememberWyuBlurCardBackdrop` 新增 `forceFallback=false` 用于首页普通转场冻结绕开性能模式。
+- **弹出菜单实时低采样（仅在菜单打开时）**：新 `rememberWyuPopupRasterBackdrop(source, enabled, renderScale)`（在 `WyuPopupCapture.kt`）复制库 `rememberRasterizedBackdrop` 的 OnPreDraw+CrossWindowBackdrop 逻辑，但 renderScale 由调用方定。`WyuPageScaffold` 按本页 `LocalGlassAppearance.current.glassDiffusion`：着色档 `0.125f`（1/8边长，像素量为原1/4），通透档二级0.5/默认仍 `0.25f`。两个 backdrop 各自仍共用 `popupCaptureActive` 的按需租约；缩放改变时重建 CrossWindowBackdrop（共享GraphicsLayer重录）。这替代了库固定0.25的 rememberRasterizedBackdrop 调用，移除其 import。
+- 未降低的：原生 Glasmio 0.1.7 的 GlassSurface/GlasmioNavigationBar 内部采样率没有公开参数，首页常态实时玻璃、顶栏钮、悬浮分段/底栏原生管线仍按库规则；本轮降低的是 app 自有的静态预模糊位图和弹出菜单实时快照两个可调采样点。
+- 验证：只跑 assembleRelease / zipalign -P16 / install -r / am start / pid/crash。`wyu-freeze-lowres-20261218-1503.apk` 7,038,599字节 sha256 `8d6dbac6e828c4d86ad939222a58323097bd2149b81dc075d2be55db3117c571`；lastUpdateTime15:03:45 pid25462 crash buffer空。用户自验，未截图。

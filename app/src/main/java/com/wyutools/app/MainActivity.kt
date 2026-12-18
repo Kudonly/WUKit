@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +47,7 @@ import androidx.compose.ui.zIndex
 import com.wyutools.app.ui.CardMorphOverlay
 import com.wyutools.app.ui.activePageMask
 import com.wyutools.app.ui.CardReturnOverlay
+import com.wyutools.app.ui.LocalWyuHomeGlassFrozen
 import com.wyutools.app.ui.LocalWyuMorphRoute
 import com.wyutools.app.ui.MorphBackdropDriver
 import com.wyutools.app.ui.PageMask
@@ -1579,20 +1583,32 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
     // 通透度两档按路由生效：通透档 home 强制通透、其余页面用默认；着色档全页一致。
     // 每个 NavEntry 各自覆盖 LocalGlassAppearance，推拉转场里两页不会互相串色。
     val selectedDiffusion by WyuAppearance.glassDiffusion.collectAsState()
+    val isHome = route == "home"
     val pageGlassDiffusion = WyuAppearance.effectiveGlassDiffusion(
         selectedDiffusion,
-        isHome = route == "home",
+        isHome = isHome,
     )
+    // GlasmioNavDisplay 在普通推/拉/预测返回期间把离场/入场 scene 的 lifecycle 设为 STARTED，
+    // 落定才是 RESUMED；特殊卡片 morph 已被 morphActive 排除，且首页保持 live。这里只冻结
+    // 普通左滑转场：首页的玻璃不再采样实时 backdrop，改用 reduceTransparency 的静态纯色路径
+    // （卡片另外优先走预模糊静态位图）。转场落定恢复原 appearance，不改变静态页面的效果。
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val homeGlassFrozen = isHome &&
+        lifecycleState != Lifecycle.State.RESUMED &&
+        !WyuMorphPageState.morphActive
     val baseGlassAppearance = LocalGlassAppearance.current
-    val pageGlassAppearance = remember(baseGlassAppearance, pageGlassDiffusion) {
+    val pageGlassAppearance = remember(baseGlassAppearance, pageGlassDiffusion, homeGlassFrozen) {
         GlassAppearance(
             liquidGlassEnabled = baseGlassAppearance.liquidGlassEnabled,
-            reduceTransparency = baseGlassAppearance.reduceTransparency,
+            reduceTransparency = baseGlassAppearance.reduceTransparency || homeGlassFrozen,
             adaptiveColorScheme = baseGlassAppearance.adaptiveColorScheme,
             glassDiffusion = pageGlassDiffusion,
         )
     }
-    CompositionLocalProvider(LocalGlassAppearance provides pageGlassAppearance) {
+    CompositionLocalProvider(
+        LocalGlassAppearance provides pageGlassAppearance,
+        LocalWyuHomeGlassFrozen provides homeGlassFrozen,
+    ) {
         Box(
             Modifier
                 .fillMaxSize()
