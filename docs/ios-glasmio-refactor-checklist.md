@@ -607,3 +607,12 @@
 
 ### 验证
 - WSL `:app:assembleRelease`多次后最终成功；zipalign -P16 OK；首次安装因无线调试端口从34351变为43823挂在旧端口，终止旧等待并以当前端口安装成功。`lastUpdateTime=2026-12-18 19:29:24`，pid17429，crash buffer空。最终 `wyu-defaultwall-20261218-1927.apk` 7,038,831B sha256 `69d08e50e7fe7db770df0b8000fcabe060be7e6e47ad98f8eb2175fe9ad420d3`。本地mavenLocal补丁glass/ui依赖仍在；仅构建安装启动，用户自验。
+
+
+## 48. 恢复晨雾预设（同为默认主题、通透档玻璃）；壁纸去掉选中圆形勾（19:34，产物 `wyu-mist-20261218-1934.apk`）
+
+- 用户：“晨雾预设恢复，只能用同样默认主题，玻璃预设也改成通透档”；追加“顺便把壁纸选中圆形勾去掉”。
+- `WyuWallpaper` 重新加入 `Mist("晨雾")`，位于 Default 后、Custom 前。恢复原晨雾四段渐变：浅色 C9DDF4→E2EDF9→F4F7FC→surface；深色 24324A→1D2737→181E2A→surface。旧存 `wallpaper=晨雾` 现在会正常解析回 Mist；青岚/晚霞/极光旧值仍落默认。Default 的 demo 纯色背景不变；Custom 不变。
+- 晨雾视作与默认同样的内置壁纸族：`WyuGlass.Card` 有效主题 `wallpaper != Custom → Default`；纯色 demo 卡分支同样覆盖 Default+Mist；MainActivity路由与Theme根 `wallpaper != Custom` 都走旧通透档（home0，其它路由DefaultGlassDiffusion.5），Theme根默认壁纸/Mist均0；Settings主题卡仍只对Custom显示（Default/Mist不显示）。所有内置壁纸普通 Card 为 demo纯色，其它玻璃控件通透档。自定义照片+保存主题的原逻辑不变。
+- `SettingsScreen.WallpaperTile` 删除选中时右上角叠的圆形主色底+Check图标块；保留选中高亮描边、主色文字和RadioButton语义。未改壁纸选择逻辑。
+- 最终 assembleRelease成功，zipalign -P16 OK，install -r成功 lastUpdateTime19:34:50 pid23778 crash空。`wyu-mist-20261218-1934.apk` 7,038,831B sha256 `90294ca32a97c49758e371e8c6f30e99f9f9758e7c751abe95d0a4778c089b0c`。仅构建安装启动，用户自验。前节 e8ab28f 是本次改动基线。

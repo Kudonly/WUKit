@@ -49,12 +49,28 @@ internal fun wyuDefaultSolidCardColor(dark: Boolean): Color =
 
 enum class WyuWallpaper(val label: String) {
     Default("默认"),
+    Mist("晨雾"),
     Custom("自定义");
 
     fun backgroundStops(dark: Boolean, surface: Color): List<Pair<Float, Color>>? = when (this) {
         Custom -> null
-        // 纯色背景：上下两个相同 stop，兼容仍按 gradient stops 取代表色的旧工具函数。
+        // 默认：demo 的中性纯色背景。
         Default -> wyuDefaultWallpaperColor(dark).let { listOf(0f to it, 1f to it) }
+
+        // 晨雾：恢复原来预设的四段蓝色渐变。
+        Mist -> {
+            val stops = if (dark) {
+                listOf(Color(0xFF24324A), Color(0xFF1D2737), Color(0xFF181E2A))
+            } else {
+                listOf(Color(0xFFC9DDF4), Color(0xFFE2EDF9), Color(0xFFF4F7FC))
+            }
+            listOf(
+                0f to stops[0],
+                0.38f to stops[1],
+                0.72f to stops[2],
+                1f to surface,
+            )
+        }
     }
 
     fun background(dark: Boolean, surface: Color): Brush? {
@@ -68,17 +84,17 @@ enum class WyuWallpaper(val label: String) {
      */
     fun glassStateColor(dark: Boolean, tint: Color? = null): Color? = when (this) {
         Custom -> null
-        Default -> {
+        Default, Mist -> {
             val source = if (dark) Color(0xFF1D2737) else Color(0xFFC9DDF4)
             if (dark) source.wyuGlassFaceColor(dark, DefaultGlassDiffusion, tint)
             else source.wyuLightGlassFaceColor(tint)
         }
     }
 
-    /** 默认壁纸继续沿用原默认主题的蓝色系 seed，不随 demo 的中性背景变灰。 */
+    /** 默认与晨雾沿用原默认主题的蓝色系 seed，不随 demo 的中性背景变灰。 */
     fun seedColor(dark: Boolean): Color? = when (this) {
         Custom -> null
-        Default -> if (dark) glassStateColor(dark = true) else Color(0xFFC9DDF4)
+        Default, Mist -> if (dark) glassStateColor(dark = true) else Color(0xFFC9DDF4)
     }
 }
 
@@ -356,7 +372,7 @@ object WyuAppearance {
         _paletteScheme.value = WyuPaletteScheme.fromStored(loaded.getString(KeyPaletteScheme, null))
         val saved = WyuWallpaper.entries
             .firstOrNull { it.name == loaded.getString(KeyWallpaper, null) }
-        // 旧版的晨雾/青岚/晚霞/极光全部归入唯一的「默认」；无图的自定义也回默认。
+        // 晨雾重新作为独立预设恢复；旧版的青岚/晚霞/极光归入默认，无图自定义也回默认。
         _wallpaper.value = when {
             saved == WyuWallpaper.Custom && !_hasCustomWallpaper.value -> WyuWallpaper.Default
             saved != null -> saved

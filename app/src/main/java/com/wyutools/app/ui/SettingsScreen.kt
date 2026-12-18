@@ -1115,24 +1115,7 @@ private fun WallpaperTile(
                 ),
         ) {
             content()
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(7.dp)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(primary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = WyuColorScheme.current.onPrimary,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
-            }
+            // 选中态只保留高亮描边和主色标签，不再叠右上角圆形对勾。
         }
         Spacer(Modifier.height(6.dp))
         Text(

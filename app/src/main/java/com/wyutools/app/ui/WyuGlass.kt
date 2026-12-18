@@ -283,7 +283,7 @@ fun Card(
     // 对整页所有玻璃控件统一应用。默认壁纸固定默认主题，忽略此前保存的卡片主题。
     val storedCardTheme by WyuAppearance.cardTheme.collectAsState()
     val wallpaper = LocalWyuWallpaper.current
-    val cardTheme = if (wallpaper == WyuWallpaper.Default) WyuCardTheme.Default else storedCardTheme
+    val cardTheme = if (wallpaper != WyuWallpaper.Custom) WyuCardTheme.Default else storedCardTheme
     // 预设壁纸的 Default 卡仍走静态纯色（main 的低开销默认）；Clear/SoftGlass
     // 是用户明确选择的玻璃卡主题，即使预设壁纸也走实时玻璃。
     val themedLiveGlass = liveBackdrop == null && !forceSolidGlass &&
@@ -316,10 +316,10 @@ fun Card(
         )
         return
     }
-    // 默认壁纸固定默认主题：普通页面卡片直接画 demo 的纯色卡片，完全不创建
-    // GlassSurface、不采样。sheet 里 forceSolidGlass 的卡片沿用既有的纯色玻璃，
+    // 默认/晨雾等内置壁纸固定默认主题：普通页面卡片直接画 demo 的纯色卡片，
+    // 完全不创建 GlassSurface、不采样。sheet 里 forceSolidGlass 用的卡片沿用纯色玻璃，
     // 保留深色 sheet 上与不透明背景的层级对比。
-    if (cardTheme == WyuCardTheme.Default && wallpaper == WyuWallpaper.Default &&
+    if (cardTheme == WyuCardTheme.Default && wallpaper != WyuWallpaper.Custom &&
         liveBackdrop == null && onLongPress == null && !forceSolidGlass
     ) {
         WyuSolidDefaultCard(

@@ -103,7 +103,7 @@ fun WyuTheme(
                 colorScheme = glasmioColorScheme(darkTheme, scheme.primary),
                 colors = glassColors,
                 appearance = GlassAppearance(
-                    glassDiffusion = if (wallpaper == WyuWallpaper.Default) 0f else 1f,
+                    glassDiffusion = if (wallpaper != WyuWallpaper.Custom) 0f else 1f,
                 ),
                 typography = glasmioTypography(FontFamily.Default),
             ) {

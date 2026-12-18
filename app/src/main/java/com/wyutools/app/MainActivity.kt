@@ -1598,15 +1598,15 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
     // （课表翻周、横向 chips、体育馆 tab）不该顺带触发返回。设置、常用卡片
     // 以及二级子页不在集合里，右滑退出保留。
     val route = LocalWyuMorphRoute.current
-    // 默认壁纸不提供主题选择：固定默认主题（纯色卡），且整页所有玻璃统一回通透档
-    // （home0、其它路由库默认.5）。自定义照片仍由主题决定其它玻璃档位。
+    // 默认/晨雾壁纸都不提供主题选择：固定默认主题（纯色卡），且整页所有玻璃统一回
+    // 通透档（home0、其它路由库默认.5）。自定义照片仍由主题决定其它玻璃档位。
     // 每个 NavEntry 各自覆盖 LocalGlassAppearance，推拉转场里两页不会互相串色。
     val storedCardTheme by WyuAppearance.cardTheme.collectAsState()
     val wallpaper by WyuAppearance.wallpaper.collectAsState()
-    val cardTheme = if (wallpaper == WyuWallpaper.Default) WyuCardTheme.Default else storedCardTheme
+    val cardTheme = if (wallpaper != WyuWallpaper.Custom) WyuCardTheme.Default else storedCardTheme
     val isHome = route == "home"
     val pageGlassDiffusion = when {
-        wallpaper == WyuWallpaper.Default -> if (isHome) 0f else DefaultGlassDiffusion
+        wallpaper != WyuWallpaper.Custom -> if (isHome) 0f else DefaultGlassDiffusion
         cardTheme == WyuCardTheme.Clear -> if (isHome) 0f else DefaultGlassDiffusion
         else -> 1f
     }
