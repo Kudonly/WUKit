@@ -77,6 +77,7 @@ import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import androidx.compose.ui.graphics.vector.ImageVector as ComposeImageVector
 import androidx.compose.ui.text.style.TextAlign
+import io.github.neoruaa.glasmio.core.DefaultGlassDiffusion
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.icons.GlasmioIconResolver
@@ -240,11 +241,16 @@ fun WyuPageScaffold(
     val brightnessLight by WyuAppearance.customBrightnessLight.collectAsState()
     val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
     val customDim = wyuCustomWallpaperDim(if (dark) brightnessDark else brightnessLight)
-    // 性能模式的非首页自定义壁纸卡：直接画半透明主题底色，不再生成/读取高斯模糊位图。
-    // 首页始终走原来的实时玻璃；普通转场冻结由 WyuFrozenHomeHost 截取整页静态图实现。
-    val performanceMode by WyuAppearance.performanceMode.collectAsState()
-    val translucentCards = performanceMode && customWallpaper != null &&
-        morphRoute != null && morphRoute != "home"
+    // main 的 Default 卡片主题：自定义壁纸时生成一次固定默认强度的静态磨砂位图
+    //（20dp、1/8 采样），所有页面（含首页）的 Card 共用；其它卡片主题不用它。
+    val cardTheme by WyuAppearance.cardTheme.collectAsState()
+    val defaultCardBackdrop = rememberWyuBlurCardBackdrop(
+        enabled = cardTheme == WyuCardTheme.Default && customWallpaper != null,
+        source = customWallpaper,
+        dark = dark,
+        dim = customDim,
+        diffusion = DefaultGlassDiffusion,
+    )
     val currentProgress = rememberUpdatedState(progress)
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
@@ -355,7 +361,7 @@ fun WyuPageScaffold(
             LocalWyuCollapseBoost provides { pull.collapseBoost },
             LocalWyuPopupMenuBackdrop provides popupMenuBackdrop,
             LocalWyuPopupCapture provides popupCapture,
-            LocalWyuTranslucentCards provides translucentCards,
+            LocalWyuBlurCardBackdrop provides defaultCardBackdrop,
         ) {
             SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
                 val topPlaceables = subcompose("wyu-top-bar") {

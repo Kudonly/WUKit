@@ -319,10 +319,7 @@ object WyuAppearance {
     private const val BrightnessDarkDefault = 0.6f
     private const val KeyGlassDiffusion = "glass_diffusion"
     private const val KeyHdrEffects = "hdr_effects"
-    private const val KeyPerformanceMode = "performance_mode"
-    private const val DefaultPerformanceMode = true
-    private const val KeyTranslucentCardTransparency = "translucent_card_transparency"
-    private const val DefaultTranslucentCardTransparency = 0.32f
+    private const val KeyCardTheme = "card_theme"
     private const val KeyMonetSeed = "monet_seed"
     private const val KeyPaletteScheme = "monet_palette_scheme"
     private const val CustomFileName = "custom_wallpaper.jpg"
@@ -381,15 +378,9 @@ object WyuAppearance {
     private val _hdrEffects = MutableStateFlow(false)
     val hdrEffects: StateFlow<Boolean> = _hdrEffects.asStateFlow()
 
-    // 二级页卡片的半透明卡回退开关；默认开启以保持当前性能优化。
-    private val _performanceMode = MutableStateFlow(DefaultPerformanceMode)
-    val performanceMode: StateFlow<Boolean> = _performanceMode.asStateFlow()
-
-    /** 半透明卡片的透明度（0=不透明，1=完全透明）；默认 32%，即底色不透明度 68%。 */
-    const val TranslucentCardTransparencyMin = 0.15f
-    const val TranslucentCardTransparencyMax = 0.70f
-    private val _translucentCardTransparency = MutableStateFlow(DefaultTranslucentCardTransparency)
-    val translucentCardTransparency: StateFlow<Float> = _translucentCardTransparency.asStateFlow()
+    /** 卡片主题（由 main 的 card_theme 恢复）；只控制 WyuGlass.Card 表面。 */
+    private val _cardTheme = MutableStateFlow(WyuCardTheme.Default)
+    val cardTheme: StateFlow<WyuCardTheme> = _cardTheme.asStateFlow()
 
     private val _monetSeed = MutableStateFlow<Int?>(null)
     val monetSeed: StateFlow<Int?> = _monetSeed.asStateFlow()
@@ -424,10 +415,12 @@ object WyuAppearance {
             loaded.getFloat(KeyGlassDiffusion, DefaultGlassDiffusion),
         )
         _hdrEffects.value = loaded.getBoolean(KeyHdrEffects, false)
-        _performanceMode.value = loaded.getBoolean(KeyPerformanceMode, DefaultPerformanceMode)
-        _translucentCardTransparency.value = loaded
-            .getFloat(KeyTranslucentCardTransparency, DefaultTranslucentCardTransparency)
-            .coerceIn(TranslucentCardTransparencyMin, TranslucentCardTransparencyMax)
+        // main used the name Liquid; the option is now called Clear/通透玻璃.
+        _cardTheme.value = when (loaded.getString(KeyCardTheme, null)) {
+            "Liquid", "Clear" -> WyuCardTheme.Clear
+            "SoftGlass" -> WyuCardTheme.SoftGlass
+            else -> WyuCardTheme.Default
+        }
         _monetSeed.value = loaded.getInt(KeyMonetSeed, 0).takeIf { it != 0 }
         _paletteScheme.value = WyuPaletteScheme.fromStored(loaded.getString(KeyPaletteScheme, null))
         val saved = WyuWallpaper.entries
@@ -507,24 +500,12 @@ object WyuAppearance {
         prefs?.edit()?.putBoolean(KeyHdrEffects, enabled)?.commit()
     }
 
-    /**
-     * 性能模式：开启时非首页二级页卡片用直接的半透明主题底色；
-     * 关闭后恢复组件原来的实时液态玻璃。只改 StateFlow，不重建 Activity。
-     */
-    fun setPerformanceMode(context: Context, enabled: Boolean) {
+    /** 切换卡片主题；只影响卡片表面，不重建 Activity、不改变其它玻璃控件。 */
+    fun setCardTheme(context: Context, theme: WyuCardTheme) {
         ensureLoaded(context)
-        if (_performanceMode.value == enabled) return
-        _performanceMode.value = enabled
-        prefs?.edit()?.putBoolean(KeyPerformanceMode, enabled)?.apply()
-    }
-
-    /** 调整性能模式半透明卡片的透明度；立即生效，无需重建 Activity。 */
-    fun setTranslucentCardTransparency(context: Context, value: Float) {
-        ensureLoaded(context)
-        val clamped = value.coerceIn(TranslucentCardTransparencyMin, TranslucentCardTransparencyMax)
-        if (_translucentCardTransparency.value == clamped) return
-        _translucentCardTransparency.value = clamped
-        prefs?.edit()?.putFloat(KeyTranslucentCardTransparency, clamped)?.apply()
+        if (_cardTheme.value == theme) return
+        _cardTheme.value = theme
+        prefs?.edit()?.putString(KeyCardTheme, theme.name)?.apply()
     }
 
     /** 取色方案；独立于卡片表面主题，切换主题后仍然保留。 */

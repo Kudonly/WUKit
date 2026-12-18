@@ -532,3 +532,23 @@
 
 ### 验证
 - `:app:assembleRelease`成功；zipalign -P16 OK；install -r成功；am force-stop/start后pid628存活，crash buffer空。最终 `wyu-nativelowres-20261218-1543.apk` 7,038,831B sha256 `f29d4d6a6ed98e4425cc6c2d8abaed48d034ca24f4529edbc2f7c459677e79cb`；lastUpdateTime15:43:48。仅构建/安装/启动，用户自验视觉与性能。
+
+
+## 42. 去除性能模式；恢复 main 的卡片主题设置（仅卡片作用域），液态→通透玻璃（15:50，产物 `wyu-cardtheme-20261218-1550.apk`）
+
+### 去除性能模式/半透明回退
+- `WyuAppearance` 删除 `performance_mode` key、DefaultPerformanceMode、`_performanceMode/performanceMode/setPerformanceMode`；同时删除性能模式的透明度 `translucent_card_transparency`/默认0.32/范围15–70/StateFlow/setter。旧已存prefs忽略不回读，无迁移副作用。
+- SettingsScreen 删除整个「性能模式」卡（Switch+卡片透明度 Slider+说明）；WyuChrome 删除 translucentCards 计算与 `LocalWyuTranslucentCards` provider；WyuGlass.Card 删除 WyuTranslucentGlassCard fallback 分支；`WyuGlassFallback.kt` 的半透明平均色/可调alpha实现全部被下面的 Default 主题实现替换。全工程 grep 无 performanceMode/translucentCardTransparency/WyuTranslucentGlassCard 引用。
+
+### 恢复 main 的主题设置 → 只作用于卡片
+- 新 `WyuCardTheme.kt`（main 原文件早已被分支删）：枚举名保留旧存储兼容，`Default` / `Clear` / `SoftGlass`；`Clear` 是原 `Liquid` 改名，UI标签 **通透玻璃**；其余标签 **默认 / 柔光玻璃**。`WyuAppearance` 恢复 `KeyCardTheme="card_theme"`、`_cardTheme = MutableStateFlow(WyuCardTheme.Default)`、`cardTheme`、`setCardTheme(context,theme)`；ensureLoaded 读 main 迁移：存 "Liquid"/"Clear"→Clear，"SoftGlass"→SoftGlass，其余/未存→Default。不重新引入 Miuix 依赖或已删的 SoftGlassAdvanced/Liquid引擎。
+- SettingsScreen 深浅色模式卡之后插入「主题」卡（同其他卡16dp gutter/h16v14、SettingDropdown 展示三项）。副标题：`${cardTheme.summary}；仅作用于卡片，其它控件保持原有玻璃`。卡片选项 summary：默认“磨砂壁纸底，柔和耐看”，通透玻璃“清透的原生玻璃卡片”，柔光玻璃“实时的着色玻璃卡片”。
+- **`WyuGlass.Card` 是唯一读取 cardTheme 的地方**（仅表面玻璃渲染）：
+  - `Default`：恢复 main 默认主题对应的磨砂卡片观感。分支没有 Miuix textureBlur，复用本分支早先的静态高斯壁纸卡实现（2ba7ff0 无描边版本，含静态壁纸预模糊/低采样/BlurCache/tint/sheen；当时为性能模式，现改由主题驱动）。`WyuPageScaffold` 当 cardTheme==Default 且有自定义壁纸时（所有路由，包括 home）提供 `LocalWyuBlurCardBackdrop`，`rememberWyuBlurCardBackdrop(enabled,source,dark,dim,diffusion=DefaultGlassDiffusion)`，去掉performanceMode门控，固定默认强度20dp/1÷8采样。Card在 Default+非liveBackdrop+非forceSolidGlass+非glassChildren+无onLongPress+非solidButtons 时调用 `WyuBlurGlassCard`（无rim）；预设壁纸仍走原来的 solidColor；这些guard外回退到现有原生路径。
+  - `Clear`（通透玻璃）：卡内局部 `LocalGlassAppearance` 将 glassDiffusion 固定0，`themedLiveGlass` 时 material=NavigationGlassMaterial.Clear；即使预设壁纸也走实时原生 Clear。只在 `liveBackdrop==null && !forceSolidGlass` 生效；体测sheet forceSolid仍纯色。
+  - `SoftGlass`（柔光玻璃）：卡内局部 appearance glassDiffusion固定1，material=RegularMedium；预设壁纸也走实时着色玻璃。
+  - 其它控件（顶栏圆钮/底栏/顶栏分段/弹出菜单/对话框/sheet外壳/按钮等）不读 WyuCardTheme，继续走原 route LocalGlassAppearance/全局两档着色-通透与各自材质；本主题不改全局 `_glassDiffusion` 状态。首页普通转场静态位图冻结仍按原逻辑（现在捕获的是各主题下的 home 外观）。
+  - 上轮原生大卡采样乘0.5的 `LocalGlassSamplingScaleMultiplier` 仍保留在 WyuGlass.Card 的原生 GlassSurface 外层，作用于 Clear/SoftGlass/Default未被静态回退接管的原生路径；底栏等仍1。
+
+### 验证
+- WSL `:app:assembleRelease` 成功（依赖本机 patched glass mavenLocal仍在）；zipalign -P16 OK；install -r成功；冷启后 pid12997存活 crash空。`wyu-cardtheme-20261218-1550.apk` 7,038,831B sha256 `74e753fa896839c463fd4afbcdabd9b81a368be98932f8d272f723c000e0232a`，lastUpdateTime15:50:31。只构建/安装/启动，用户自验主题切换/视觉；没有自行操作设置。

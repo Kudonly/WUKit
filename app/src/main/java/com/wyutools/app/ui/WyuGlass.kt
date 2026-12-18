@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.core.LocalGlassContentColor
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
@@ -241,15 +243,12 @@ private const val CompactGlassBlurRadius = 30f
  * custom wallpaper; the physical-test sheet keeps it on because its sheet
  * surface is opaque at every detent.
  *
- * On custom wallpaper, non-home pages with performance mode on provide
- * [LocalWyuTranslucentCards]. Cards there bypass the live lens entirely and
- * draw a cheap semi-transparent tint (sampled from the wallpaper average and
- * lightened) directly over the wallpaper through [WyuTranslucentGlassCard].
- * Home keeps the normal route-dependent glass material (clear when the
- * transparent tier is selected, tinted when tinted is selected); preset
- * wallpapers keep their cheaper solid colour. Other preset-wallpaper cards
- * keep their cheap solid colour, and bottom-sheet cards keep their opaque
- * solid treatment.
+ * [WyuCardTheme] is scoped to this Card surface only. Default uses main's
+ * static frosted wallpaper bitmap ([LocalWyuBlurCardBackdrop]) on custom
+ * wallpapers; Clear uses native Clear glass; SoftGlass uses tinted native
+ * glass. Chrome, menus, sheets and the bottom bar read their normal global
+ * appearance and never follow the card theme. Preset wallpapers keep the
+ * cheaper solid colour for Default; sheet-forced solids still win.
  */
 @Composable
 fun Card(
@@ -281,11 +280,17 @@ fun Card(
     val customTint = colors.color.takeIf {
         it.alpha > 0.01f && it != baseContainer && it != scheme.surfaceContainer
     }
-    // 预设壁纸是静态渐变，实时采样玻璃不划算：改用按玻璃态算出的纯色。
-    // 自定义照片仍然逐帧采样，保留照片透出来的玻璃观感。
+    // 卡片主题只在这里影响 Card 表面：默认=main 的静态高斯磨砂壁纸卡，
+    // 通透玻璃=Clear 原生玻璃，柔光玻璃=实时着色原生玻璃；不影响其它控件。
+    val cardTheme by WyuAppearance.cardTheme.collectAsState()
     val wallpaper = LocalWyuWallpaper.current
-    val solidGlass = liveBackdrop == null &&
-        (forceSolidGlass || wallpaper != WyuWallpaper.Custom)
+    // 预设壁纸的 Default 卡仍走静态纯色（main 的低开销默认）；Clear/SoftGlass
+    // 是用户明确选择的玻璃卡主题，即使预设壁纸也走实时玻璃。
+    val themedLiveGlass = liveBackdrop == null && !forceSolidGlass &&
+        (cardTheme == WyuCardTheme.Clear || cardTheme == WyuCardTheme.SoftGlass)
+    val solidGlass = liveBackdrop == null && (
+        forceSolidGlass || (wallpaper != WyuWallpaper.Custom && !themedLiveGlass)
+    )
     // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
     // 不再读通透度 LocalGlassAppearance：调通透度不会触发每张卡片重算颜色。
     val solidColor = remember(dark, wallpaper, customTint, solidGlass) {
@@ -293,13 +298,15 @@ fun Card(
     }
     val tap: (() -> Unit)? = if (onClick != null) hapticClick(action = onClick) else null
     val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
-    val translucentFallback = LocalWyuTranslucentCards.current
-    if (translucentFallback && liveBackdrop == null && !forceSolidGlass && !glassChildren &&
+    val defaultCardFallback = LocalWyuBlurCardBackdrop.current
+    if (cardTheme == WyuCardTheme.Default && defaultCardFallback != null &&
+        liveBackdrop == null && !forceSolidGlass && !glassChildren &&
         onLongPress == null && !LocalWyuSolidButtons.current
     ) {
-        WyuTranslucentGlassCard(
+        WyuBlurGlassCard(
             modifier = modifier,
             shape = shape,
+            backdrop = defaultCardFallback,
             dark = dark,
             tint = customTint,
             contentColor = colors.contentColor,
@@ -320,17 +327,33 @@ fun Card(
     // Custom 的实时卡需要给卡内控件导出表面；强制纯色（展开后的体测 sheet）不再建层。
     val exportCardLens = glassChildren || (wallpaper == WyuWallpaper.Custom && !solidGlass)
     val cardLensBackdrop = if (exportCardLens) rememberLayerBackdrop() else null
+    val baseAppearance = LocalGlassAppearance.current
+    val cardAppearance = when (cardTheme) {
+        WyuCardTheme.Clear -> remember(baseAppearance) {
+            baseAppearance.copy(glassDiffusion = WyuAppearance.GlassDiffusionClear)
+        }
+        WyuCardTheme.SoftGlass -> remember(baseAppearance) {
+            baseAppearance.copy(glassDiffusion = WyuAppearance.GlassDiffusionTinted)
+        }
+        WyuCardTheme.Default -> baseAppearance
+    }
+    val cardMaterial = if (cardTheme == WyuCardTheme.Clear && themedLiveGlass) {
+        NavigationGlassMaterial.Clear
+    } else {
+        NavigationGlassMaterial.RegularMedium
+    }
     CompositionLocalProvider(
         LocalContentColor provides colors.contentColor,
         LocalGlassContentColor provides colors.contentColor,
     ) {
         CompositionLocalProvider(
+            LocalGlassAppearance provides cardAppearance,
             LocalGlassSamplingScaleMultiplier provides WyuLargeCardSamplingScaleMultiplier,
         ) {
         GlassSurface(
             modifier = modifier,
             shape = shape,
-            material = NavigationGlassMaterial.RegularMedium,
+            material = cardMaterial,
             backdrop = liveBackdrop ?: LocalGlassBackdrop.current,
             navigationSurfaceColor = if (solidGlass) {
                 solidColor ?: customTint ?: baseContainer

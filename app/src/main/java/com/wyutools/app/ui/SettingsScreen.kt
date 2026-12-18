@@ -97,8 +97,7 @@ fun SettingsScreen(
     val monetSeed by WyuAppearance.monetSeed.collectAsState()
     val glassDiffusion by WyuAppearance.glassDiffusion.collectAsState()
     val hdrEffects by WyuAppearance.hdrEffects.collectAsState()
-    val performanceMode by WyuAppearance.performanceMode.collectAsState()
-    val translucentCardTransparency by WyuAppearance.translucentCardTransparency.collectAsState()
+    val cardTheme by WyuAppearance.cardTheme.collectAsState()
     val shaderEffectsSupported = remember { isRuntimeShaderSupported() }
     var palettePickerOpen by remember { mutableStateOf(false) }
     // Exactly the seed the theme derives from, so the picker previews the
@@ -263,6 +262,44 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
+            // main 的主题项回归；选择只决定卡片表面，其它控件继续由通透度/全局玻璃控制。
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(
+                        start = 16.dp,
+                        end = 14.dp,
+                        top = 14.dp,
+                        bottom = 14.dp,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "主题",
+                            style = WyuType.headline2,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "${cardTheme.summary}；仅作用于卡片，其它控件保持原有玻璃",
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    SettingDropdown(
+                        current = cardTheme,
+                        options = WyuCardTheme.entries,
+                        optionLabel = { it.label },
+                        onSelect = { WyuAppearance.setCardTheme(context, it) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             // Glasmio 的玻璃通透度（Clear ↔ Tinted），与 demo 的 Liquid Glass 调节一致。
             Card(
                 modifier = Modifier
@@ -309,66 +346,6 @@ fun SettingsScreen(
                         } else {
                             "当前：首页强制通透，其余二级页面统一使用默认通透度"
                         },
-                        style = WyuType.footnote1,
-                        color = WyuColorScheme.current.onSurfaceVariantSummary,
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "性能模式",
-                                style = WyuType.headline2,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = "二级页面卡片使用半透明底色，降低实时玻璃开销；关闭后恢复原来的实时玻璃",
-                                style = WyuType.footnote1,
-                                color = WyuColorScheme.current.onSurfaceVariantSummary,
-                            )
-                        }
-                        Spacer(Modifier.width(16.dp))
-                        Switch(
-                            checked = performanceMode,
-                            onCheckedChange = { enabled ->
-                                WyuAppearance.setPerformanceMode(context, enabled)
-                            },
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "卡片透明度",
-                            style = WyuType.footnote1,
-                            color = WyuColorScheme.current.onSurfaceVariantSummary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = "${(translucentCardTransparency * 100f).roundToInt()}%",
-                            style = WyuType.footnote1,
-                            color = WyuColorScheme.current.onSurfaceVariantSummary,
-                        )
-                    }
-                    Slider(
-                        value = translucentCardTransparency,
-                        onValueChange = { value ->
-                            WyuAppearance.setTranslucentCardTransparency(context, value)
-                        },
-                        enabled = performanceMode,
-                        valueRange = WyuAppearance.TranslucentCardTransparencyMin..
-                            WyuAppearance.TranslucentCardTransparencyMax,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        text = "数值越高，壁纸透出越多；底色参考通透玻璃的平均取色并提亮",
                         style = WyuType.footnote1,
                         color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
