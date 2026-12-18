@@ -709,3 +709,16 @@
 - `HomeScreen.kt`：`onOpenSettings`、`onOpenCommon` 签名改 `(SharedCardSnapshot?) -> Unit`；page0顶部常用卡片按钮和page2 SettingsEntry 改用 `WyuMorphTopBarIconButton(onOpen=...)`。MainActivity HomeScreen调用将收到的snap传 `openTool(route,snap,WyuMorphStyle.Tile)`，不再传null。普通卡片/更多tab图标原有onOpenCard/onOpenIcon路径不变。
 - 新入口现在走完整的 `openTool`: source snapshot+cutout、newMorphSession(新id、从latest屏幕值seed私有时钟)、recordHomeLayers、navPush、prime page、CardMorphOverlay Tile；若此时有旧opening/return session在跑，先 `preemptForInput`把旧窗口按其session变retiring继续，new session独立打开；back/返回/快速点击由per-session id和flying引用保护，不再因入口传null直接navPush丢动画。Settings/Common后续返回仍用原 closeTool/CardReturnOverlay/Tile session路径。
 - 验证：assembleRelease成功；`git diff --check`通过；zipalign -P16 OK；install -r成功 lastUpdateTime20:14:46 pid10488 crash空；设备speed0.9。`wyu-entrymorph-20261218-2014.apk` 7,038,831B sha256 `3bafe0160d7b26b4c9d4e1a7124a153d305130513f2d8d17a6bcf4453c3aab88`。只编译安装启动/代码审查，用户自验设置、常用卡片两入口的Tile morph及返回中途点另一入口/卡片的并行衔接。基线b6ef76c。
+
+
+## 55. 撤销 a791ccb 的“加快一镜到底弹簧收尾”（20:16，产物 `wyu-springrevert-20261218-2016.apk`）
+
+用户：“撤销加快一镜到底动画的弹簧收尾这一个改动吧”。
+
+- 仅撤销 a791ccb 中对普通一镜到底窗口/背景弹簧的调快（CardMorph.kt常量及对应说明），恢复该提交前的值：
+  - `MorphOpenStiffness 360→250`，`MorphCloseStiffness 260→170`，`MorphCloseDamping .84→.82`；
+  - `MorphTailStiffness 180→90`、`MorphTailDamping .78→.68`（handoff .16、TailVelocityKeep1不改）；
+  - `MorphBackdropExitStiffness 190→110`、`MorphBackdropExitDamping .68→.55`；`MorphWallpaperExitStiffness 130→70`；
+  - `MorphBackdropOpenStiffness 170→110`、`MorphWallpaperOpenStiffness 115→70`；注释中的 window360回到250，顶部英文原始整段说明恢复。
+- **没有撤销**：a791ccb同时夹带的ghost释放时机（后续用户已要求彻底去幽灵层，现由阶段一捕获后擦除实现）；后续独立要求并已实现的全局默认减速 `WyuDefaultMotionSpeed=0.9`/设备speed0.9；b6ef76c的per-session独立时钟/身份/资源；4f64293的常用卡片/设置入口morph；四段玻璃/晨雾等更早功能。后续b6ef76c把等待安全上限改1800ms也保留（不是动画刚度）。因此当前最终手感=恢复原弹簧曲线，再叠加0.9全局速率（时长约为a791ccb前的约1/0.9，更慢约11%）。
+- 只改CardMorph.kt 38行（24+/14-），assembleRelease成功、git diff --check通过；zipalign -P16 OK；install -r成功 lastUpdateTime20:16:05 pid13124 crash空 speed.9。`wyu-springrevert-20261218-2016.apk` 7,038,831B sha256 `f2dbd600cb77847e1ce7121d0cf3920d5784c2910ed0daf318d0dce682bbab95`。只构建安装启动，用户自验收尾手感。基线4f64293。
