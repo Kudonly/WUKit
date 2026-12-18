@@ -616,3 +616,11 @@
 - 晨雾视作与默认同样的内置壁纸族：`WyuGlass.Card` 有效主题 `wallpaper != Custom → Default`；纯色 demo 卡分支同样覆盖 Default+Mist；MainActivity路由与Theme根 `wallpaper != Custom` 都走旧通透档（home0，其它路由DefaultGlassDiffusion.5），Theme根默认壁纸/Mist均0；Settings主题卡仍只对Custom显示（Default/Mist不显示）。所有内置壁纸普通 Card 为 demo纯色，其它玻璃控件通透档。自定义照片+保存主题的原逻辑不变。
 - `SettingsScreen.WallpaperTile` 删除选中时右上角叠的圆形主色底+Check图标块；保留选中高亮描边、主色文字和RadioButton语义。未改壁纸选择逻辑。
 - 最终 assembleRelease成功，zipalign -P16 OK，install -r成功 lastUpdateTime19:34:50 pid23778 crash空。`wyu-mist-20261218-1934.apk` 7,038,831B sha256 `90294ca32a97c49758e371e8c6f30e99f9f9758e7c751abe95d0a4778c089b0c`。仅构建安装启动，用户自验。前节 e8ab28f 是本次改动基线。
+
+
+## 49. 晨雾卡片恢复原纯色玻璃，不再套默认壁纸的 demo 纯色卡（19:36，产物 `wyu-mistglass-20261218-1936.apk`）
+
+- 用户：“晨雾的纯色玻璃也要恢复”。上一节把晨雾与默认壁纸都送进 demo纯色 `WyuSolidDefaultCard`，晨雾失去原来的纯色玻璃观感。
+- 修改 `WyuGlass.Card` 的纯色 demo 分支条件：`wallpaper != Custom` → **仅 `wallpaper == WyuWallpaper.Default`**。默认壁纸普通卡仍是无 GlassSurface 的 demo 白/#1C1C1E 纯色卡；晨雾则继续走原 `solidGlass` 路径：有效主题仍强制 Default（忽略存的主题、不显示主题设置），`solidColor=wallpaper.glassStateColor(dark,customTint)` 取原晨雾玻璃代表色，`GlassSurface(RegularMedium, sampleBackdrop=false, navigationSurfaceColor=solidColor…)` 呈现原纯色玻璃（无背景采样）。`forceSolidGlass` 的 sheet卡仍走原不透明纯色玻璃。
+- 晨雾壁纸渐变、强制默认主题、路由/Theme根通透档（home0/其它.5）和其它控件通透档均不变；自定义照片及 Clear/SoftGlass 的实时玻璃逻辑未动。
+- assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime19:36:20 pid25339 crash空。`wyu-mistglass-20261218-1936.apk` 7,038,831B sha256 `c533903e62eab0207fe8b359a0a37e13c478a9c1eb671296fe9ab0962f61e1ab`。仅构建安装启动，用户自验。基线 db2edae 后只改 WyuGlass.kt。

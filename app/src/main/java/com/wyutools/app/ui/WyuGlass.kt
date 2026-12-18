@@ -316,10 +316,10 @@ fun Card(
         )
         return
     }
-    // 默认/晨雾等内置壁纸固定默认主题：普通页面卡片直接画 demo 的纯色卡片，
-    // 完全不创建 GlassSurface、不采样。sheet 里 forceSolidGlass 用的卡片沿用纯色玻璃，
-    // 保留深色 sheet 上与不透明背景的层级对比。
-    if (cardTheme == WyuCardTheme.Default && wallpaper != WyuWallpaper.Custom &&
+    // 只有 demo 风格「默认」壁纸的普通卡片直接画纯色、完全不创建 GlassSurface。
+    // 「晨雾」虽然同样固定默认主题，但保留原来的纯色玻璃：继续走下面 solidGlass 的
+    // GlassSurface(RegularMedium, sampleBackdrop=false, 晨雾玻璃代表色)。
+    if (cardTheme == WyuCardTheme.Default && wallpaper == WyuWallpaper.Default &&
         liveBackdrop == null && onLongPress == null && !forceSolidGlass
     ) {
         WyuSolidDefaultCard(
