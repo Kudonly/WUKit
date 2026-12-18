@@ -18,10 +18,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,10 +29,8 @@ import androidx.compose.ui.unit.sp
 import com.wyutools.app.academics.PhysicalGroup
 import com.wyutools.app.academics.PhysicalItem
 import com.wyutools.app.academics.PhysicalTest
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
-import io.github.neoruaa.glasmio.glass.LocalControlLensBackdrop
-import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
-import io.github.neoruaa.glasmio.glass.rememberSheetBackdropRenderer
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
@@ -67,46 +61,54 @@ internal fun PhysicalDetailSheet(
         skipPartiallyExpanded = false,
         initialValue = GlasmioSheetValue.Medium,
     )
-    // 与库内 largeBackground 同一阈值：展开进度过半后 sheet 背景转为不透明纯色，
-    // 里面的体测卡片也同步回退为纯色玻璃；收回半展开档再恢复高斯玻璃。
-    val sheetExpanded by remember(sheetState) {
-        derivedStateOf { sheetState.expansionProgress > 0.5f }
-    }
-    GlasmioBottomSheet(
-        visible = visible,
-        skipPartiallyExpanded = false,
-        sheetState = sheetState,
-        onDismissRequest = onDismiss,
-        backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
-        topBarBlurProgress = edgeProgress,
-        topBar = {
-            GlasmioSheetTopToolbar(
-                title = "体测",
-                actions = {
-                    GlasmioSheetToolbarButton(
-                        onClick = onRefresh,
-                        enabled = !refreshing,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "刷新",
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    GlasmioSheetToolbarButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "关闭",
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                },
-            )
-        },
+    // 半展开(50%)和完全展开统一：sheet 外壳不再走液态玻璃。只在 GlasmioBottomSheet
+    // 自身作用域内把 reduceTransparency 置 true，让库走 opaqueSheet 路径（不透明
+    // systemBackground，不采样 backdrop）。顶栏/内容恢复原 appearance，工具栏保持
+    // 完全展开时的玻璃钮外观；卡片统一强制纯色玻璃，跟随不透明的 sheet 背景。
+    val originalGlassAppearance = LocalGlassAppearance.current
+    CompositionLocalProvider(
+        LocalGlassAppearance provides originalGlassAppearance.copy(reduceTransparency = true),
     ) {
+        GlasmioBottomSheet(
+            visible = visible,
+            skipPartiallyExpanded = false,
+            sheetState = sheetState,
+            onDismissRequest = onDismiss,
+            backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+            topBarBlurProgress = edgeProgress,
+            topBar = {
+                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                    GlasmioSheetTopToolbar(
+                        title = "体测",
+                        actions = {
+                            GlasmioSheetToolbarButton(
+                                onClick = onRefresh,
+                                enabled = !refreshing,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = "刷新",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            GlasmioSheetToolbarButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "关闭",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+        ) {
         if (test == null) return@GlasmioBottomSheet
-        // sheet 是独立窗口，里面的按钮一律走纯色玻璃（含自定义壁纸）。
-        CompositionLocalProvider(LocalWyuSolidButtons provides true) {
+        // 按钮保持纯色，内容恢复原 appearance（工具栏按钮走原来的玻璃外观）。
+        CompositionLocalProvider(
+            LocalWyuSolidButtons provides true,
+            LocalGlassAppearance provides originalGlassAppearance,
+        ) {
             val sheetPadding = LocalGlasmioSheetContentPadding.current
             LazyColumn(
                 state = listState,
@@ -126,11 +128,11 @@ internal fun PhysicalDetailSheet(
                     color = WyuColorScheme.current.onSurfaceVariantSummary,
                     modifier = Modifier.padding(start = 12.dp, bottom = 10.dp),
                 )
-                PhysicalSummaryCard(test, forceSolidGlass = sheetExpanded)
+                PhysicalSummaryCard(test)
                 Spacer(Modifier.height(10.dp))
             }
             items(test.groups, key = { it.title }) { group ->
-                PhysicalGroupCard(group, forceSolidGlass = sheetExpanded)
+                PhysicalGroupCard(group)
                 Spacer(Modifier.height(10.dp))
             }
             test.remark?.takeIf { it.isNotBlank() }?.let { remark ->
@@ -155,31 +157,22 @@ internal fun PhysicalDetailSheet(
             }
             }
         }
+        }
     }
 }
 
 /** 顶部双栏：总分（强调色）/ 等级。 */
 @Composable
-private fun PhysicalSummaryCard(test: PhysicalTest, forceSolidGlass: Boolean) {
+private fun PhysicalSummaryCard(test: PhysicalTest) {
     val primary = WyuColorScheme.current.primary
     val failing = test.total?.toDoubleOrNull()?.let { it < 60 } == true
     val totalTint = if (failing) WyuColorScheme.current.error else primary
-    // 性能模式开启：背景取 sheet 自己导出的表面层，经高斯模糊低分辨率缓存
-    // 再交给玻璃材质；关闭时 liveBackdrop=null，恢复原来的实时玻璃路径。
-    val performanceMode by WyuAppearance.performanceMode.collectAsState()
-    val cardBackdrop = if (performanceMode && !forceSolidGlass) {
-        val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
-        val cardBlur = rememberWyuDiffusionBlurDp()
-        rememberSheetBackdropRenderer(sheetBackdrop, cardBlur)
-    } else {
-        null
-    }
+    // sheet 外壳在半展开/全展开都是不透明纯色；卡片不再做高斯模糊，固定纯色玻璃。
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
         samplePageContent = false,
-        liveBackdrop = cardBackdrop,
-        forceSolidGlass = forceSolidGlass,
+        forceSolidGlass = true,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -223,21 +216,12 @@ private fun PhysicalSummaryCard(test: PhysicalTest, forceSolidGlass: Boolean) {
 
 /** 一个分组一张卡：蓝色组名 + 组内各项。 */
 @Composable
-private fun PhysicalGroupCard(group: PhysicalGroup, forceSolidGlass: Boolean) {
-    val performanceMode by WyuAppearance.performanceMode.collectAsState()
-    val cardBackdrop = if (performanceMode && !forceSolidGlass) {
-        val sheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
-        val cardBlur = rememberWyuDiffusionBlurDp()
-        rememberSheetBackdropRenderer(sheetBackdrop, cardBlur)
-    } else {
-        null
-    }
+private fun PhysicalGroupCard(group: PhysicalGroup) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
         samplePageContent = false,
-        liveBackdrop = cardBackdrop,
-        forceSolidGlass = forceSolidGlass,
+        forceSolidGlass = true,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 15.dp),
     ) {
         Text(

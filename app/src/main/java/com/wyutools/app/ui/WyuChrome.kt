@@ -283,9 +283,12 @@ fun WyuPageScaffold(
     val backgroundBackdrop = rememberLayerBackdrop()
     val bodyBackdrop = rememberLayerBackdrop()
     // 菜单玻璃的实时页面源：复用已录好的两层，不重新遍历页面内容；1/4 栅格
-    // 缓存由库在源绘制时刷新。菜单未采样时不会绘制这两份快照。
-    val popupBackgroundBackdrop = rememberRasterizedBackdrop(backgroundBackdrop)
-    val popupBodyBackdrop = rememberRasterizedBackdrop(bodyBackdrop)
+    // 缓存只在有弹出菜单展开时挂 OnPreDraw 监听并逐帧刷新。没有菜单时 enabled=false，
+    // rememberRasterizedBackdrop 摘掉两条查看器，页面滚动不再为空闲菜单计数。
+    val popupCapture = remember { WyuPopupCapture() }
+    val popupCaptureActive = popupCapture.activeMenus > 0
+    val popupBackgroundBackdrop = rememberRasterizedBackdrop(backgroundBackdrop, enabled = popupCaptureActive)
+    val popupBodyBackdrop = rememberRasterizedBackdrop(bodyBackdrop, enabled = popupCaptureActive)
     val popupMenuBackdrop = rememberCombinedBackdrop(popupBackgroundBackdrop, popupBodyBackdrop)
     // Root host backdrop = the window wallpaper. During a morph capture the
     // page background layer is deliberately left empty (so the captured page
@@ -344,6 +347,7 @@ fun WyuPageScaffold(
             LocalOverscrollFactory provides WyuNoOpOverscrollFactory,
             LocalWyuCollapseBoost provides { pull.collapseBoost },
             LocalWyuPopupMenuBackdrop provides popupMenuBackdrop,
+            LocalWyuPopupCapture provides popupCapture,
             LocalWyuBlurCardBackdrop provides blurCardBackdrop,
         ) {
             SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->

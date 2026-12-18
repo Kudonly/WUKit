@@ -231,8 +231,8 @@ private const val CompactGlassBlurRadius = 30f
  * that should sit as Gaussian-blurred glass over the sheet surface instead of
  * being flat colour fills. Leaving it null preserves every existing card path.
  * [forceSolidGlass] returns a card to the solid-colour glass recipe even on a
- * custom wallpaper; the physical-test sheet turns it on once the sheet has
- * expanded past its opaque-background threshold.
+ * custom wallpaper; the physical-test sheet keeps it on because its sheet
+ * surface is opaque at every detent.
  *
  * On custom wallpaper, non-home pages provide [LocalWyuBlurCardBackdrop] (a
  * one-off 1/8 Gaussian-blurred copy of the wallpaper). Cards there bypass the

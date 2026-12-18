@@ -393,3 +393,21 @@
 - **需求**：深色模式下刚回退的纯色卡片要和深色背景区分。问题在 `WyuGlass.Card` 的深色 `baseContainer = scheme.surfaceContainer`；展开后 sheet 背景是不透明深灰，同档容器色对比太低。
 - **改法**：仅 `dark && forceSolidGlass` 时 `baseContainer = scheme.surfaceContainerHigh`（Material 深色 tone 更高一档，fallback 方案中约 #2C2C2E vs #242424；动态取色同样高一级），保持同色系同时拉开与深色 sheet 背景的明度差。普通深色 Card（预设壁纸的壁纸同源 glassStateColor、自定义实时/模糊卡、普通 surfaceContainer 底）不变；浅色仍 Color.White。`customTint` 判定仍排除 `scheme.surfaceContainer`，默认 `CardDefaults.defaultColors()` 的暗色值不会被误判为自定义 tint。
 - **验证**：仅 assembleRelease / zipalign -P16 / install -r / 启动检查。最终 `wyu-darkcard-20261218-1438.apk` 7,038,599 字节 sha256 `f7bb2e48946a9878d119d18d46a0fdc2afdb0dfe7f37d9a7061dba162744b66c`，lastUpdateTime14:38:22，pid556，crash buffer 空。用户自验，没有自行切深色截图。
+
+
+## 33. 路径3：所有 sheet 在 50% 档也取消玻璃（含体测卡片纯色）；路径4：菜单实时采样按需启动（14:47，产物 `wyu-opaque-lazy-20261218-1447.apk`）
+
+### 路径3：sheet 50% 档与完全展开统一为不透明纯色
+- 用户明确："做路径 3，取消 sheets 50% 状态下的玻璃效果包括里面的卡片，跟完全展开一致"。查库公开 API 没有 glassFraction 参数；`GlasmioBottomSheet` 依据 `LocalGlassAppearance.reduceTransparency` 决定 `opaqueSheet`。因此只在两个 `GlasmioBottomSheet` 调用的外层局部提供 `LocalGlassAppearance provides original.copy(reduceTransparency=true)`，让库走 `opaqueSheet` 的 systemBackground 实色路径（不采样 backdrop，不透明），**所有档位**生效而非仅 Large。
+- 只让 sheet 外壳看到 reduced appearance：`topBar` 和 content 内重新 `LocalGlassAppearance provides originalGlassAppearance`，工具栏按钮/内容控件保持原样（等价于原来完全展开时的外观）。`LocalWyuSolidButtons provides true` 仍保留在 content 内，sheet 内按钮继续纯色。体测和电费充值两个 `GlasmioBottomSheet` 都套用（全工程只有这两处）。电费 sheet 内容用的是半透明 `Surface`（本来就没有模糊），保持和完全展开时一致；未额外改成 `WyuGlass.Card`。
+- **体测卡片**：`PhysicalDetailSheet` 删除 `sheetExpanded` derivedState/参数，不再使用 `rememberSheetBackdropRenderer`、`LocalControlLensBackdrop`；`PhysicalSummaryCard`/`PhysicalGroupCard` 固定 `forceSolidGlass=true`、不传 liveBackdrop。即半展开50%与全展开均纯色玻璃，性能模式开关不再影响体测 sheet 卡片（它与之前“性能关=原实时、开=高斯”的旧行为不同，本次需求覆盖旧行为）。深色仍走上一轮 `forceSolidGlass` 的 surfaceContainerHigh 提亮；浅色白底。
+- 移除不再用到的 collectAsState/derivedStateOf/remember 等 import。`WyuGlass.Card` 的 `forceSolidGlass` 现用于体测所有档位；其它页面卡片逻辑不变。
+
+### 路径4：弹出菜单实时采样快照按需启动
+- 新文件 `ui/WyuPopupCapture.kt`：`WyuPopupCapture`（`activeMenus` mutableIntStateOf、retain/release） + `LocalWyuPopupCapture` + `@Composable WyuPopupCaptureRetention(active)`（DisposableEffect：active=true 时 retain，离场/变 false release）。另有 `WyuPopUpButton<T>`，复制 GlasmioPopUpButton 0.1.7 的相同 UI/交互（强调色文字+chevron+GlasmioMenu+菜单项），但把 `expanded` 状态显式保留并调用 retention，使设置/电费的下拉菜单也能释放缓存。两个 call site 从 GlasmioPopUpButton 换成 WyuPopUpButton，删除旧 import；纯外观逻辑照旧。
+- `WyuTopBarMoreMenu` 顶部调用 `WyuPopupCaptureRetention(show)`。
+- `WyuPageScaffold`：`val popupCapture = remember { WyuPopupCapture() }; val popupCaptureActive = popupCapture.activeMenus > 0`；`rememberRasterizedBackdrop(backgroundBackdrop, enabled=popupCaptureActive)` 与 body 同理；`LocalWyuPopupCapture provides popupCapture` 加到已有 CompositionLocalProvider。菜单全关时库的 DisposableEffect 不挂 OnPreDraw 监听，两个低分辨率缓存对象仍存在但不逐帧计数/绘制；有菜单展开时 retain→activeMenus>0→重组启用监听；全部关闭或页面销毁后 release→enabled=false 摘监听。仍保留1/4实时低采样源和原菜单视觉；没做1/8降档。
+- 注意首次打开菜单时 retain 在组合后触发父级重组，理论上刚开始的极短一帧可能仍用未刷新缓存；以后若用户反馈菜单第一帧不跟手，可考虑提前保留或在 onExpandedChange 回调用。关闭动画期间 show/expanded 立即 false 会停止刷新，关闭动画的短暂帧用最后快照。
+
+### 验证
+- 按用户要求只做构建、zipalign、安装、启动检查，未自己开 sheet/菜单截图验收。WSL `:app:assembleRelease` 成功（在仅调整源码注释前编译，之后只改注释未改字节码行为）；`wyu-opaque-lazy-20261218-1447.apk` 7,038,599 字节，sha256 `23a32e6d46ab50845335ccd693c60898cb1774190138c99896ec9fc93d17ba2e`；adb install -r 成功，lastUpdateTime 14:47:34，pid12358，crash buffer 空。

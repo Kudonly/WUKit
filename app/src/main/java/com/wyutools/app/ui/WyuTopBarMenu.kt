@@ -36,6 +36,7 @@ internal fun WyuTopBarMoreMenu(
     menuAnchor: GlasmioMenuAnchorState,
     entries: List<DropdownEntry>,
 ) {
+    WyuPopupCaptureRetention(show)
     val menuItems = remember(entries) {
         buildList {
             var first = true

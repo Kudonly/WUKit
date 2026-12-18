@@ -70,7 +70,6 @@ import io.github.neoruaa.glasmio.core.DefaultGlassDiffusion
 import io.github.neoruaa.glasmio.core.normalizeGlassDiffusion
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported
-import io.github.neoruaa.glasmio.ui.GlasmioPopUpButton
 import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import io.github.neoruaa.glasmio.ui.GlasmioSliderTrackConfiguration
 import kotlin.math.abs
@@ -967,7 +966,8 @@ private fun CustomBrightnessCard(
 }
 
 /**
- * 设置里的「当前值 + 弹出菜单」：直接用 demo 同款 [GlasmioPopUpButton]，
+ * 设置里的「当前值 + 弹出菜单」：外观沿用 Glasmio 的 PopUp 样式，由 [WyuPopUpButton]
+ * 额外登记菜单展开状态，让页面实时采样快照只在菜单打开时运行。
  * 强调色文字 + 上下双箭头，点开从按钮形变出玻璃菜单。
  */
 @Composable
@@ -977,7 +977,7 @@ private fun <T> SettingDropdown(
     optionLabel: (T) -> String,
     onSelect: (T) -> Unit,
 ) {
-    GlasmioPopUpButton(
+    WyuPopUpButton(
         selected = current,
         items = options,
         onSelected = onSelect,

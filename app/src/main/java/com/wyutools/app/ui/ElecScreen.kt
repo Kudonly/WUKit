@@ -28,9 +28,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
-import io.github.neoruaa.glasmio.ui.GlasmioPopUpButton
 import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
 import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
@@ -694,7 +694,7 @@ private fun DormEditorDialog(
 
 /**
  * 范围切换。只显示当前范围，候选收进卡片行尾的 pop-up button 菜单里
- * （与 demo 的 GlasmioPopUpButton 一致）。
+ * （外观与 GlasmioPopUpButton 一致，WyuPopUpButton 会登记按需菜单采样）。
  */
 @Composable
 private fun RechargePeriodMenu(
@@ -702,7 +702,7 @@ private fun RechargePeriodMenu(
     enabled: Boolean,
     onSelect: (ElecPeriod) -> Unit,
 ) {
-    GlasmioPopUpButton(
+    WyuPopUpButton(
         selected = current,
         items = ElecPeriod.entries,
         onSelected = onSelect,
@@ -862,31 +862,42 @@ private fun RechargeDialog(
         skipPartiallyExpanded = false,
         initialValue = GlasmioSheetValue.Medium,
     )
-    GlasmioBottomSheet(
-        visible = visible,
-        skipPartiallyExpanded = false,
-        sheetState = sheetState,
-        onDismissRequest = onDismiss,
-        backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
-        topBarBlurProgress = edgeProgress.value,
-        topBar = {
-            GlasmioSheetTopToolbar(
-                title = sheetTitle,
-                actions = {
-                    GlasmioSheetToolbarButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "关闭",
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                },
-            )
-        },
+    // 与体测 sheet 一致：50% 档就使用不透明纯色外壳，不做液态玻璃；工具栏按钮恢复
+    // 原始 appearance，内容中的按钮仍由 LocalWyuSolidButtons 固定为纯色玻璃。
+    val originalGlassAppearance = LocalGlassAppearance.current
+    CompositionLocalProvider(
+        LocalGlassAppearance provides originalGlassAppearance.copy(reduceTransparency = true),
     ) {
+        GlasmioBottomSheet(
+            visible = visible,
+            skipPartiallyExpanded = false,
+            sheetState = sheetState,
+            onDismissRequest = onDismiss,
+            backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+            topBarBlurProgress = edgeProgress.value,
+            topBar = {
+                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                    GlasmioSheetTopToolbar(
+                        title = sheetTitle,
+                        actions = {
+                            GlasmioSheetToolbarButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "关闭",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+        ) {
         // sheet 是独立窗口，里面的按钮一律走纯色玻璃（含自定义壁纸），
         // 避免跨窗口实时采样出诡异颜色。
-        CompositionLocalProvider(LocalWyuSolidButtons provides true) {
+        CompositionLocalProvider(
+            LocalWyuSolidButtons provides true,
+            LocalGlassAppearance provides originalGlassAppearance,
+        ) {
             val sheetPadding = LocalGlasmioSheetContentPadding.current
             Column(
                 modifier = Modifier
@@ -927,6 +938,7 @@ private fun RechargeDialog(
                 }
             }
             }
+        }
         }
     }
 }
