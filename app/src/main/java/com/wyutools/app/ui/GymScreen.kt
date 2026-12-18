@@ -38,8 +38,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1288,15 +1287,16 @@ private fun BookingDialog(
             )
         }
         Spacer(Modifier.height(12.dp))
-        // 用页面同款玻璃输入框：miuix 原生 TextField 是实心 secondaryContainer
-        // 色块，弹窗里显得跟别处的输入框不是一套东西。
-        val phoneState = rememberTextFieldState(phone)
-        GlassTextField(
-            state = phoneState,
-            label = "手机号",
+        GlasmioTextField(
+            value = phone,
+            onValueChange = { raw ->
+                if (raw.length <= 11 && raw.all(Char::isDigit)) {
+                    phone = raw
+                    phoneError = null
+                }
+            },
+            placeholder = "手机号",
             enabled = !booking,
-            inputTransformation = GymPhoneFilter,
-            onValueChange = { phone = it; phoneError = null },
             modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Phone,
@@ -1499,9 +1499,4 @@ private fun datePrimaryLabel(date: LocalDate): String {
         today.plusDays(1) -> "明天"
         else -> weekdayLabel(date)
     }
-}
-
-/** 手机号：11 位以内纯数字，越界或非数字的输入整次回退。 */
-private val GymPhoneFilter = InputTransformation {
-    if (length > 11 || asCharSequence().any { !it.isDigit() }) revertAllChanges()
 }

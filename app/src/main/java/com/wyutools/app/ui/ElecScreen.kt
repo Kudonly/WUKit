@@ -6,13 +6,10 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,9 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,20 +49,17 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -348,29 +341,27 @@ private fun QueryCard(ui: ElecUiState, vm: ElecViewModel) {
             style = WyuType.title3,
         )
         Spacer(Modifier.height(16.dp))
-        val buildingState = rememberTextFieldState(ui.building)
-        val roomState = rememberTextFieldState(ui.room)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            GlassTextField(
-                state = buildingState,
-                label = "楼栋",
+            GlasmioTextField(
+                value = ui.building,
+                onValueChange = vm::setBuilding,
+                placeholder = "楼栋",
                 enabled = !ui.loading,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Next,
                 ),
-                onValueChange = vm::setBuilding,
                 modifier = Modifier.weight(1f),
             )
-            GlassTextField(
-                state = roomState,
-                label = "房间号",
+            GlasmioTextField(
+                value = ui.room,
+                onValueChange = vm::setRoom,
+                placeholder = "房间号",
                 enabled = !ui.loading,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Done,
                 ),
-                onValueChange = vm::setRoom,
                 modifier = Modifier.weight(1.4f),
             )
         }
@@ -630,8 +621,6 @@ private fun DormEditorDialog(
 ) {
     var draftBuilding by remember(show) { mutableStateOf(building) }
     var draftRoom by remember(show) { mutableStateOf(room) }
-    val draftBuildingState = rememberTextFieldState(building)
-    val draftRoomState = rememberTextFieldState(room)
     val canSave = draftBuilding.isNotBlank() && draftRoom.isNotBlank()
     WyuOverlayDialog(
         show = show,
@@ -646,29 +635,33 @@ private fun DormEditorDialog(
             )
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassTextField(
-                    state = draftBuildingState,
-                    label = "楼栋",
-                    inputTransformation = ElecDigitFilter,
-                    onValueChange = { draftBuilding = it },
+                GlasmioTextField(
+                    value = draftBuilding,
+                    onValueChange = { raw ->
+                        draftBuilding = raw.filter(Char::isDigit)
+                    },
+                    placeholder = "楼栋",
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Next,
                     ),
                     modifier = Modifier.weight(1f),
                 )
-                GlassTextField(
-                    state = draftRoomState,
-                    label = "房间号",
-                    inputTransformation = ElecDigitFilter,
-                    onValueChange = { draftRoom = it },
+                GlasmioTextField(
+                    value = draftRoom,
+                    onValueChange = { raw ->
+                        draftRoom = raw.filter(Char::isDigit)
+                    },
+                    placeholder = "房间号",
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Done,
                     ),
-                    onKeyboardAction = KeyboardActionHandler {
-                        if (canSave) onConfirm(draftBuilding, draftRoom)
-                    },
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (canSave) onConfirm(draftBuilding, draftRoom)
+                        },
+                    ),
                     modifier = Modifier.weight(1.4f),
                 )
             }
@@ -919,12 +912,6 @@ private fun RechargeAmountContent(
     vm: ElecViewModel,
     onDismiss: () -> Unit,
 ) {
-    val amountState = rememberTextFieldState(ui.rechargeAmount)
-    LaunchedEffect(ui.rechargeAmount) {
-        if (amountState.text.toString() != ui.rechargeAmount) {
-            amountState.edit { replace(0, length, ui.rechargeAmount) }
-        }
-    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -955,19 +942,22 @@ private fun RechargeAmountContent(
         }
     }
     Spacer(Modifier.height(20.dp))
-    GlassTextField(
-        state = amountState,
-        label = "充值金额（元）",
-        inputTransformation = ElecAmountFilter,
-        onValueChange = vm::setRechargeAmount,
+    GlasmioTextField(
+        value = ui.rechargeAmount,
+        onValueChange = { raw ->
+            normalizeRechargeAmount(raw)?.let(vm::setRechargeAmount)
+        },
+        placeholder = "充值金额（元）",
+        modifier = Modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Decimal,
             imeAction = ImeAction.Done,
         ),
-        onKeyboardAction = KeyboardActionHandler {
-            if (ui.rechargeAmount.isNotBlank()) vm.createRechargeOrder()
-        },
-        modifier = Modifier.fillMaxWidth(),
+        keyboardActions = KeyboardActions(
+            onDone = {
+                if (ui.rechargeAmount.isNotBlank()) vm.createRechargeOrder()
+            },
+        ),
     )
     Spacer(Modifier.height(6.dp))
     Text(
@@ -1776,21 +1766,3 @@ private fun InfoRow(
     }
 }
 
-
-/** 只留数字：宿舍楼栋/房间号。 */
-private val ElecDigitFilter = InputTransformation {
-    val text = asCharSequence()
-    if (text.any { !it.isDigit() }) {
-        replace(0, length, text.filter { it.isDigit() }.toString())
-    }
-}
-
-/** 充值金额：过滤非法字符、限制整数 4 位小数 2 位；非法输入整次回退。 */
-private val ElecAmountFilter = InputTransformation {
-    val text = asCharSequence().toString()
-    val normalized = normalizeRechargeAmount(text)
-    when {
-        normalized == null -> revertAllChanges()
-        normalized != text -> replace(0, length, normalized)
-    }
-}

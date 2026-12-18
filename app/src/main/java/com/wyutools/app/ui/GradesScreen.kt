@@ -2,7 +2,6 @@ package com.wyutools.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,7 +60,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import kotlinx.coroutines.launch
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /**
  * 成绩：按学期分组的课程卡片，点开是单科「成绩分析单」。
@@ -870,11 +868,11 @@ fun GpaScreen(
             showRefresh = true,
             onRefresh = { vm.refreshGpa() },
         ) {
-            AcademicGlyph(Icons.Outlined.CloudOff, primary = false)
-            Spacer(Modifier.height(20.dp))
-            AcademicTitle("绩点加载失败")
-            Spacer(Modifier.height(8.dp))
-            AcademicBody(ui.error ?: "平均绩点加载失败，请稍后重试。", error = true)
+            AcademicUnavailable(
+                title = "绩点加载失败",
+                message = ui.error ?: "平均绩点加载失败，请稍后重试。",
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

@@ -52,16 +52,11 @@ fun PhysicalDetailScreen(
 
     if (test == null) {
         AcademicStatePage("体测", onBack) {
-            AcademicGlyph(Icons.Outlined.CloudOff, primary = false)
-            Spacer(Modifier.height(20.dp))
-            AcademicTitle("没有找到这一学年的体测")
-            Spacer(Modifier.height(8.dp))
-            AcademicBody("返回列表后重新打开一次，或下拉刷新体测成绩。")
-            Spacer(Modifier.height(20.dp))
-            ActionChip(
-                text = "刷新",
-                onClick = { vm.refreshPhysical() },
-                primary = true,
+            AcademicUnavailable(
+                title = "没有找到这一学年的体测",
+                message = "返回列表后重新打开一次，或下拉刷新体测成绩。",
+                modifier = Modifier.fillMaxWidth(),
+                action = "刷新" to { vm.refreshPhysical() },
             )
         }
         return

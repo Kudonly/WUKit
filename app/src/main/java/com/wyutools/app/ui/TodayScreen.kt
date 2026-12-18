@@ -20,8 +20,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,7 +40,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wyutools.app.auth.AuthViewModel
@@ -424,10 +423,6 @@ private fun TodayCourseStateCard(
     }
 }
 
-// 待办输入框的内边距：左右保持 16dp，竖向收窄到 11dp（默认 16dp），
-// 同一行的添加按钮相应放大到 46dp。
-private val TodoFieldInsideMargin = DpSize(16.dp, 11.dp)
-
 /**
  * Today's checklist: one input on top, then the lines themselves.
  *
@@ -470,22 +465,13 @@ private fun TodayTodoCard(
         }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val todoState = rememberTextFieldState(draft)
-            // 添加待办后 draft 被清空，把 state 一起清掉。
-            LaunchedEffect(draft) {
-                if (todoState.text.toString() != draft) {
-                    todoState.edit { replace(0, length, draft) }
-                }
-            }
-            GlassTextField(
-                state = todoState,
-                label = "写点今天要做的事",
-                modifier = Modifier.weight(1f),
-                // 竖向内边距比默认小一档：输入框的底色薄一点，不抢待办列表的版面。
-                insideMargin = TodoFieldInsideMargin,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                onKeyboardAction = KeyboardActionHandler { onAdd() },
+            GlasmioTextField(
+                value = draft,
                 onValueChange = onDraftChange,
+                modifier = Modifier.weight(1f),
+                placeholder = "写点今天要做的事",
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onAdd() }),
             )
             Spacer(Modifier.width(14.dp))
             Button(

@@ -68,7 +68,6 @@ internal fun WyuTopBarMoreMenu(
         onDismissRequest = onDismiss,
         anchor = anchorRect,
         items = menuItems,
-        style = WyuMenuStyle.Glass,
         minWidth = 120.dp,
         maxWidth = 280.dp,
     )

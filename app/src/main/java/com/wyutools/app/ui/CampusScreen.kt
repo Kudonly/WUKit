@@ -28,8 +28,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -633,8 +633,6 @@ private fun AccountEditorDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    val nameState = rememberTextFieldState("")
-    val passwordState = rememberTextFieldState("")
 
     // Fill on entry only. Resetting while the exit animation runs would blank the
     // fields the user is still looking at.
@@ -642,8 +640,6 @@ private fun AccountEditorDialog(
         if (!visible) return@LaunchedEffect
         name = initial?.account.orEmpty()
         password = initial?.password.orEmpty()
-        nameState.setTextAndPlaceCursorAtEnd(name)
-        passwordState.setTextAndPlaceCursorAtEnd(password)
     }
 
     val canSave = name.isNotBlank()
@@ -655,25 +651,27 @@ private fun AccountEditorDialog(
         onDismissFinished = onDismissFinished,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            GlassTextField(
-                state = nameState,
-                label = "宽带账号",
+            GlasmioTextField(
+                value = name,
+                onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = "宽带账号",
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Next,
                 ),
-                onValueChange = { name = it },
             )
             Spacer(Modifier.height(12.dp))
-            GlassTextField(
-                state = passwordState,
-                label = "宽带密码",
-                secure = true,
+            GlasmioTextField(
+                value = password,
+                onValueChange = { password = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = "宽带密码",
+                visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Done,
                 ),
-                onValueChange = { password = it },
             )
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,7 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -204,25 +205,6 @@ fun LxtScreen(
 @Composable
 private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
     var passwordVisible by remember { mutableStateOf(false) }
-    val accountState = rememberTextFieldState(ui.account)
-    val passwordState = rememberTextFieldState(ui.password)
-    val captchaState = rememberTextFieldState(ui.captchaCode)
-    // 刷新验证码 / 登录失败会清 VM 侧字符串，同步回输入框。
-    LaunchedEffect(ui.account) {
-        if (accountState.text.toString() != ui.account) {
-            accountState.edit { replace(0, length, ui.account) }
-        }
-    }
-    LaunchedEffect(ui.password) {
-        if (passwordState.text.toString() != ui.password) {
-            passwordState.edit { replace(0, length, ui.password) }
-        }
-    }
-    LaunchedEffect(ui.captchaCode) {
-        if (captchaState.text.toString() != ui.captchaCode) {
-            captchaState.edit { replace(0, length, ui.captchaCode) }
-        }
-    }
     val rememberToggle = hapticClick(enabled = !ui.loginBusy) {
         vm.setRememberPassword(!ui.rememberPassword)
     }
@@ -256,21 +238,25 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
             }
         }
         Spacer(Modifier.height(20.dp))
-        GlassTextField(
-            state = accountState,
-            label = "学号 / 手机号",
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        GlasmioTextField(
+            value = ui.account,
             onValueChange = vm::setAccount,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = "学号 / 手机号",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
         )
         Spacer(Modifier.height(12.dp))
-        GlassTextField(
-            state = passwordState,
-            label = "密码",
-            secure = !passwordVisible,
-            modifier = Modifier.fillMaxWidth(),
+        GlasmioTextField(
+            value = ui.password,
             onValueChange = vm::setPassword,
-            trailingIcon = {
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = "密码",
+            visualTransformation = if (passwordVisible) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            trailing = {
                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                     Icon(
                         imageVector = if (passwordVisible) {
@@ -305,12 +291,12 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
         }
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GlassTextField(
-                state = captchaState,
-                label = "验证码",
-                modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            GlasmioTextField(
+                value = ui.captchaCode,
                 onValueChange = vm::setCaptchaCode,
+                modifier = Modifier.weight(1f),
+                placeholder = "验证码",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
             Spacer(Modifier.width(12.dp))
             val captchaBitmap = ui.captchaBitmap

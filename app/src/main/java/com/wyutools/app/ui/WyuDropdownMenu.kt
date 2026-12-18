@@ -1,8 +1,6 @@
 package com.wyutools.app.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.ui.GlasmioMenu
@@ -49,8 +46,6 @@ data class WyuMenuItem(
     val dividerBefore: Boolean = false,
     val onClick: () -> Unit,
 )
-
-enum class WyuMenuStyle { Dropdown, Glass }
 
 /** Trigger for [WyuDropdownMenu]: current value plus chevrons. */
 @Composable
@@ -116,8 +111,6 @@ internal fun WyuAnchoredMenuPopup(
     modifier: Modifier = Modifier,
     minWidth: Dp = 140.dp,
     maxWidth: Dp = 320.dp,
-    style: WyuMenuStyle = WyuMenuStyle.Dropdown,
-    @Suppress("UNUSED_PARAMETER") backdrop: Any? = null,
 ) {
     // CJK glyphs are about 1.75x a Latin digit at the menu title size; add the
     // row inset and the checkmark gutter so labels never ellipsize.

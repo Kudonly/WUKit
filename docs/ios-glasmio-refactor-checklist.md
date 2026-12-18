@@ -227,3 +227,11 @@
 - **路由空壳清理**：`WyuRoutePage` 去掉 route/currentRoute/stackRoutes/startSharp/reveal/activeOverride 六个空参数，20 处调用同步简化；`LxtBindDestination` 同样去掉四个死参数，删除 MainActivity 中对应死变量。
 - **SF Pro 补齐**：新增 `sf_pro_text_medium.otf`、`sf_pro_italic.ttf`、`sf_pro_text_semibolditalic.otf`、`sf_pro_text_bolditalic.otf`，`Theme.kt` 注册 Normal/Italic 及 Medium/SemiBold/Bold 字重（Medium 不再借用 Semibold）。字体来自 sahibjotsaggu/San-Francisco-Pro-Fonts，源为 Apple Developer Fonts。
 - **构建校验**：release 通过，APK 86MB；`zipalign -c -P 16 -v 4` 三个 arm64 .so 全部 `(OK)`。设备无线调试仍离线，未装机回归。
+
+
+## 12. 进度快照（2026-12-18 08:48，产物 `wyu-textfield-20261218-0848.apk`）
+
+- **文本输入框全面 Glasmio 化**：删除 `WyuGlass.kt` 自绘 `GlassTextField`（BasicTextField + 自绘底）与 `WyuPasswordMask`，15 处调用（AuthLogin / Campus / Elec / Lxt / Gym / Today）全部改用 `GlasmioTextField`；`TextFieldState` + `LaunchedEffect` 同步逻辑改为受控 String；密码显隐改 `PasswordVisualTransformation`；删除 `ElecDigitFilter` / `ElecAmountFilter` / `GymPhoneFilter` 三个 `InputTransformation`，过滤逻辑内联到 `onValueChange`（数字剔除 / `normalizeRechargeAmount` 校验 / 11 位纯数字校验）；`onKeyboardAction` 改 `keyboardActions = KeyboardActions(onDone = ...)`。
+- **教务状态页统一**：`AcademicUi` 新增 `AcademicUnavailable`（包 `GlasmioContentUnavailableView` + `GlasmioContentUnavailableAction`），`AcademicErrorPage`、未登录引导、绩点加载失败、体测缺失学年四处改用；删除 `AcademicGlyph` / `AcademicTitle` 死代码。
+- **菜单兼容层收敛**：删除 `WyuMenuStyle`、`WyuAnchoredMenuPopup` 的 `style` / `backdrop` 死参数及调用点。
+- **构建校验**：release 通过，APK 89.6MB，`zipalign -c -P 16 -v 4` 三个 arm64 `.so` 全部 `(OK)`；设备无线调试仍离线，未装机回归（真机需确认输入框视觉、光标/输入法、过滤行为与密码圆点）。

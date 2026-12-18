@@ -16,8 +16,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,8 +48,6 @@ fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
     val collapseFraction = rememberWyuCollapseFraction(scrollState)
     var username by remember { mutableStateOf(vm.savedUsername) }
     var password by remember { mutableStateOf(vm.savedPassword) }
-    val usernameState = rememberTextFieldState(vm.savedUsername)
-    val passwordState = rememberTextFieldState(vm.savedPassword)
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var rememberPassword by rememberSaveable {
         mutableStateOf(vm.savedPassword.isNotEmpty())
@@ -134,23 +134,27 @@ fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(28.dp))
 
-            GlassTextField(
-                state = usernameState,
-                label = "学号",
+            GlasmioTextField(
+                value = username,
+                onValueChange = { username = it.trim() },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = "学号",
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Text,
                     imeAction = ImeAction.Next,
                 ),
-                onValueChange = { username = it.trim() },
-                modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
-            GlassTextField(
-                state = passwordState,
-                label = "密码",
-                secure = !passwordVisible,
+            GlasmioTextField(
+                value = password,
                 onValueChange = { password = it },
-                trailingIcon = {
+                placeholder = "密码",
+                visualTransformation = if (passwordVisible) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                trailing = {
                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
                         Icon(
                             imageVector = if (passwordVisible) {
@@ -167,9 +171,11 @@ fun AuthLoginScreen(vm: AuthViewModel, onBack: () -> Unit) {
                     keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Done,
                 ),
-                onKeyboardAction = KeyboardActionHandler {
-                    if (canSubmit) vm.login(username, password, rememberPassword)
-                },
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (canSubmit) vm.login(username, password, rememberPassword)
+                    },
+                ),
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(

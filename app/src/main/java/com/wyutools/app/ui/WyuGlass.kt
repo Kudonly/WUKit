@@ -2,40 +2,21 @@ package com.wyutools.app.ui
 
 import android.os.Build
 import android.view.RoundedCorner
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.OutputTransformation
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
@@ -43,11 +24,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -369,85 +348,8 @@ private fun ButtonColors.frosted(alpha: Float): ButtonColors = copy(
 private fun Color.glassTint(alpha: Float): Color =
     if (this.alpha >= 0.99f) copy(alpha = alpha) else this
 
-private const val InputBlurRadius = 46f
-
 /** 弹窗、弹出菜单的模糊度固定档： overlays 不跟随设置里的模糊档位。 */
 internal const val PopupGlassBlurPercent = 22
 
-/**
- * Glass input field: blurs whatever surface sits behind it (the page backdrop
- * on screens, the dialog-registered page layer inside popups) and falls back
- * to a quiet wash without one. 现在只有这一个重载：文本由 [TextFieldState]
- * 持有，[onValueChange] 把变化转成 String 供 ViewModel 同步。
- *
- * @param secure 显示为圆点（新 foundation API 没有 SecureTextField，
- *   用输出变换混淆；露出明文时由调用方传 false）。
- */
-@Composable
-fun GlassTextField(
-    state: TextFieldState,
-    label: String,
-    modifier: Modifier = Modifier,
-    insideMargin: DpSize = DpSize(16.dp, 14.dp),
-    enabled: Boolean = true,
-    secure: Boolean = false,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    onKeyboardAction: KeyboardActionHandler? = null,
-    leadingIcon: (@Composable () -> Unit)? = null,
-    trailingIcon: (@Composable () -> Unit)? = null,
-    inputTransformation: InputTransformation? = null,
-    onValueChange: ((String) -> Unit)? = null,
-) {
-    // ViewModel 仍以 String 持有文本：state 一变就转出去（初始值也会发一次）。
-    val listener = rememberUpdatedState(onValueChange)
-    LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }.collect { listener.value?.invoke(it) }
-    }
-    val scheme = WyuColorScheme.current
-    val shape = remember { ContinuousRoundedRectangle(16.dp) }
-    BasicTextField(
-        state = state,
-        modifier = modifier,
-        enabled = enabled,
-        inputTransformation = inputTransformation,
-        outputTransformation = if (secure) WyuPasswordMask else null,
-        textStyle = WyuType.body1.copy(color = scheme.onSurface),
-        keyboardOptions = keyboardOptions,
-        onKeyboardAction = onKeyboardAction,
-        lineLimits = TextFieldLineLimits.SingleLine,
-        decorator = TextFieldDecorator { innerTextField ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(scheme.surfaceContainer.copy(alpha = 0.55f))
-                    .border(0.5.dp, scheme.outline.copy(alpha = 0.45f), shape)
-                    .padding(horizontal = insideMargin.width, vertical = insideMargin.height),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (leadingIcon != null) {
-                    leadingIcon()
-                    androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    if (state.text.isEmpty()) {
-                        Text(
-                            text = label,
-                            style = WyuType.body1,
-                            color = scheme.onSurfaceVariantSummary,
-                        )
-                    }
-                    innerTextField()
-                }
-                if (trailingIcon != null) trailingIcon()
-            }
-        },
-    )
-}
-
-/** 密码混淆：foundation 新 API 没有 SecureTextField，用输出变换画圆点。 */
-private val WyuPasswordMask = OutputTransformation {
-    if (length > 0) replace(0, length, "\u2022".repeat(length))
-}
 
 

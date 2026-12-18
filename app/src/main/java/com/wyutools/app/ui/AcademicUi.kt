@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -24,11 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 // Uses the shared Button from WyuGlass.kt so the haptic tick and glass
 // surface style apply here too.
 import androidx.compose.material3.Text
+import io.github.neoruaa.glasmio.scaffold.GlasmioContentUnavailableAction
 import io.github.neoruaa.glasmio.scaffold.GlasmioContentUnavailableConfiguration
 import io.github.neoruaa.glasmio.scaffold.GlasmioContentUnavailableView
 
@@ -85,44 +83,6 @@ internal fun AcademicStatePage(
 }
 
 @Composable
-internal fun AcademicGlyph(icon: ImageVector, primary: Boolean) {
-    Box(
-        modifier = Modifier
-            .size(72.dp)
-            .clip(CircleShape)
-            .background(
-                if (primary) {
-                    WyuColorScheme.current.primaryContainer
-                } else {
-                    WyuColorScheme.current.errorContainer
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (primary) {
-                WyuColorScheme.current.onPrimaryContainer
-            } else {
-                WyuColorScheme.current.onErrorContainer
-            },
-            modifier = Modifier.size(34.dp),
-        )
-    }
-}
-
-@Composable
-internal fun AcademicTitle(text: String) {
-    Text(
-        text = text,
-        style = WyuType.title2,
-        fontWeight = FontWeight.SemiBold,
-        textAlign = TextAlign.Center,
-    )
-}
-
-@Composable
 internal fun AcademicBody(text: String, error: Boolean = false) {
     Text(
         text = text,
@@ -133,6 +93,33 @@ internal fun AcademicBody(text: String, error: Boolean = false) {
             WyuColorScheme.current.onSurfaceVariantSummary
         },
         textAlign = TextAlign.Center,
+    )
+}
+
+/**
+ * 统一的不可用状态（错误 / 空态）：图形、标题、说明全部交给
+ * [GlasmioContentUnavailableView]，可选的行动按钮走它的 `button` 槽。
+ */
+@Composable
+internal fun AcademicUnavailable(
+    title: String,
+    message: String,
+    systemName: String = "icloud.slash",
+    modifier: Modifier = Modifier,
+    action: Pair<String, () -> Unit>? = null,
+) {
+    val config = GlasmioContentUnavailableConfiguration(
+        title,
+        message,
+        systemName,
+        null,
+        action?.let { GlasmioContentUnavailableAction(it.first, it.second) },
+        null,
+        false,
+    )
+    GlasmioContentUnavailableView(
+        configuration = config,
+        modifier = modifier,
     )
 }
 
@@ -165,15 +152,12 @@ internal fun AcademicErrorPage(
         showRefresh = onRefresh != null,
         onRefresh = onRefresh,
     ) {
-        AcademicGlyph(Icons.Outlined.CloudOff, primary = false)
-        Spacer(Modifier.height(20.dp))
-        AcademicTitle(heading)
-        Spacer(Modifier.height(8.dp))
-        AcademicBody(message, error = true)
-        if (onRetry != null) {
-            Spacer(Modifier.height(20.dp))
-            ActionChip(text = "重试", onClick = onRetry, primary = true)
-        }
+        AcademicUnavailable(
+            title = heading,
+            message = message,
+            modifier = Modifier.fillMaxWidth(),
+            action = onRetry?.let { "重试" to it },
+        )
     }
 }
 
@@ -186,11 +170,12 @@ internal fun AcademicLoginPrompt(
     error: String?,
     onLogin: () -> Unit,
 ) {
-    AcademicGlyph(icon, primary = true)
-    Spacer(Modifier.height(20.dp))
-    AcademicTitle(title)
-    Spacer(Modifier.height(8.dp))
-    AcademicBody(body)
+    AcademicUnavailable(
+        title = title,
+        message = body,
+        systemName = icon.systemName,
+        modifier = Modifier.fillMaxWidth(),
+    )
     if (error != null) {
         Spacer(Modifier.height(14.dp))
         Box(
