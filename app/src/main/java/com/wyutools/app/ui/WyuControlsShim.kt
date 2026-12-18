@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator as M3CircularProgressIndicator
+import io.github.neoruaa.glasmio.scaffold.GlasmioProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,11 +118,9 @@ fun CircularProgressIndicator(
     } else {
         colors.foregroundColor
     }
-    M3CircularProgressIndicator(
-        modifier = modifier.size(size),
-        color = color,
-        strokeWidth = strokeWidth,
-    )
+    // iOS-style ticking ring from Glasmio; strokeWidth is kept for call-site
+    // compatibility and has no effect on the font-backed indicator.
+    GlasmioProgressIndicator(modifier = modifier, color = color, size = size)
 }
 
 @Composable

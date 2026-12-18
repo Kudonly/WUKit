@@ -37,7 +37,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.auth.JxglStatus
 import com.wyutools.app.auth.SsoApi
-import androidx.compose.material3.LinearProgressIndicator
+import io.github.neoruaa.glasmio.scaffold.GlasmioProgressIndicator
 import androidx.compose.material3.Text
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -127,7 +127,12 @@ fun JxglWebScreen(
                 .padding(top = contentTop),
         ) {
             if (loading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GlasmioProgressIndicator(size = 22.dp)
+                }
             }
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 AndroidView(

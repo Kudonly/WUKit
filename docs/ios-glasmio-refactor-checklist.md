@@ -219,3 +219,11 @@
 ### 10.1 补丁：玻璃滑条不再被胶囊裁切（08:25，包 `wyu-tabs-top-20261218-0825.apk`）
 - 原因：`GlassSurface` 的 `drawBackdrop` 会把 `drawContent()` 放进 `withForegroundClip`（按胶囊形状 clipPath），嵌套在里面的 `GlasmioSegmentedControl` 抬起/拖动的玻璃透镜会被胶囊轮廓裁掉。
 - 修法：`WyuFloatingTabs` 改成 `Box { GlassSurface(matchParentSize) {}; GlasmioSegmentedControl(...) }`，胶囊背景只当底层兄弟节点，控件及其透镜在最上层，不受胶囊裁剪。
+
+
+## 11. 进度快照（2026-12-18 08:32，产物 ）
+
+- **剩余控件继续 Glasmio 化**： 改为 （iOS 刻度环）； 的 M3  换为居中的 Glasmio 环； 用 。
+- **路由空壳清理**： 去掉 route/currentRoute/stackRoutes/startSharp/reveal/activeOverride 六个空参数，20 处调用同步简化； 同样去掉四个死参数，删除MainActivity 中对应死变量。
+- **SF Pro 补齐**：新增 、、、， 注册 Normal/Italic 及 Medium/SemiBold/Bold 字重（Medium 不再借用 Semibold）。字体来自 sahibjotsaggu/San-Francisco-Pro-Fonts，源为 Apple Developer Fonts。
+- **构建校验**：release 通过，APK 86MB； 三个 arm64 .so 全部 。设备无线调试仍离线，未装机回归。

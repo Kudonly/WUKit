@@ -150,7 +150,6 @@ fun WyuApp(
     val context = LocalContext.current
     val app = context.applicationContext as WyuApplication
     val backStack = remember { mutableStateListOf(initialRoute) }
-    val currentRoute = backStack.lastOrNull()
     val motion = remember { GlasmioNavHeaderMotion(initialRoute) }
     val authVm = app.authViewModel
     // A double tap must not push the same destination twice while the first
@@ -176,9 +175,6 @@ fun WyuApp(
         backStack.add(route)
     }
     val openTool: (String) -> Unit = { route -> openSubpage(route) }
-    val stackRoutes: List<String> = backStack
-    val pageStartsSharp = false
-    val pageRevealSharp = false
     Box(Modifier.fillMaxSize()) {
         GlasmioNavDisplay(
             backStack = backStack,
@@ -192,13 +188,7 @@ fun WyuApp(
                 // Stay sharp while a morph is on screen: the return overlay
                 // already crossfades to a sharp home, so the live page under it
                 // must not be mid-unblur when the overlay comes off.
-                WyuRoutePage(
-                    route = "home",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     HomeScreen(
                         authVm = authVm,
                         scheduleVm = app.scheduleViewModel,
@@ -212,13 +202,7 @@ fun WyuApp(
                 }
             }
                     ROUTE_TODAY -> {
-                WyuRoutePage(
-                    route = ROUTE_TODAY,
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     TodayScreen(
                         vm = app.scheduleViewModel,
                         authVm = authVm,
@@ -228,13 +212,7 @@ fun WyuApp(
                 }
             }
                     "schedule" -> {
-                WyuRoutePage(
-                    route = "schedule",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     ScheduleScreen(
                         vm = app.scheduleViewModel,
                         authVm = authVm,
@@ -244,13 +222,7 @@ fun WyuApp(
                 }
             }
                     "settings" -> {
-                WyuRoutePage(
-                    route = "settings",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     SettingsScreen(
                         authVm = authVm,
                         onBack = { closeTool(ROUTE_SETTINGS) },
@@ -258,24 +230,12 @@ fun WyuApp(
                 }
             }
                     ROUTE_COMMON -> {
-                WyuRoutePage(
-                    route = ROUTE_COMMON,
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     CommonCardsScreen(onBack = { closeTool(ROUTE_COMMON) })
                 }
             }
                     ROUTE_CAMPUS -> {
-                WyuRoutePage(
-                    route = ROUTE_CAMPUS,
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     CampusScreen(
                         vm = app.campusViewModel,
                         onBack = { closeTool(ROUTE_CAMPUS) },
@@ -284,12 +244,7 @@ fun WyuApp(
                 }
             }
                     ROUTE_CAMPUS_ACCOUNTS -> {
-                WyuRoutePage(
-                    route = ROUTE_CAMPUS_ACCOUNTS,
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     CampusAccountsScreen(
                         vm = app.campusViewModel,
                         onBack = goBack,
@@ -297,13 +252,7 @@ fun WyuApp(
                 }
             }
                     ROUTE_EXAM -> {
-                WyuRoutePage(
-                    route = ROUTE_EXAM,
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     ExamScreen(
                         vm = app.examViewModel,
                         authVm = authVm,
@@ -313,13 +262,7 @@ fun WyuApp(
                 }
             }
                     ROUTE_GRADES -> {
-                WyuRoutePage(
-                    route = ROUTE_GRADES,
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     GradesScreen(
                         vm = app.academicsViewModel,
                         authVm = authVm,
@@ -329,13 +272,7 @@ fun WyuApp(
                 }
             }
                     ROUTE_GPA -> {
-                WyuRoutePage(
-                    route = ROUTE_GPA,
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     GpaScreen(
                         vm = app.academicsViewModel,
                         authVm = authVm,
@@ -345,13 +282,7 @@ fun WyuApp(
                 }
             }
                     ROUTE_EVAL -> {
-                WyuRoutePage(
-                    route = ROUTE_EVAL,
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     EvalScreen(
                         vm = app.academicsViewModel,
                         authVm = authVm,
@@ -361,13 +292,7 @@ fun WyuApp(
                 }
             }
                     ROUTE_PHYSICAL -> {
-                WyuRoutePage(
-                    route = ROUTE_PHYSICAL,
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     PhysicalScreen(
                         vm = app.academicsViewModel,
                         authVm = authVm,
@@ -382,12 +307,7 @@ fun WyuApp(
                 }
             }
                     ROUTE_PHYSICAL_DETAIL -> {
-                WyuRoutePage(
-                    route = ROUTE_PHYSICAL_DETAIL,
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     PhysicalDetailScreen(
                         vm = app.academicsViewModel,
                         onBack = goBack,
@@ -395,12 +315,7 @@ fun WyuApp(
                 }
             }
                     "me/login" -> {
-                WyuRoutePage(
-                    route = "me/login",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     AuthLoginScreen(
                         vm = authVm,
                         onBack = goBack,
@@ -408,12 +323,7 @@ fun WyuApp(
                 }
             }
                     "me/jxgl" -> {
-                WyuRoutePage(
-                    route = "me/jxgl",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     JxglWebScreen(
                         vm = authVm,
                         onBack = goBack,
@@ -423,13 +333,7 @@ fun WyuApp(
             }
                     "lxt" -> {
                 val lxtVm = remember { app.lxtViewModel }
-                WyuRoutePage(
-                    route = "lxt",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     LxtScreen(
                         vm = lxtVm,
                         onBack = { closeTool(ROUTE_LXT) },
@@ -441,10 +345,6 @@ fun WyuApp(
                     "lxt/bind" -> {
                 val lxtVm = remember { app.lxtViewModel }
                 LxtBindDestination(
-                    route = "lxt/bind",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
                     vm = lxtVm,
                     level = 0,
                     forValve = false,
@@ -456,10 +356,6 @@ fun WyuApp(
                     "lxt/bind/1" -> {
                 val lxtVm = remember { app.lxtViewModel }
                 LxtBindDestination(
-                    route = "lxt/bind/1",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
                     vm = lxtVm,
                     level = 1,
                     forValve = false,
@@ -474,10 +370,6 @@ fun WyuApp(
                     "lxt/bind/2" -> {
                 val lxtVm = remember { app.lxtViewModel }
                 LxtBindDestination(
-                    route = "lxt/bind/2",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
                     vm = lxtVm,
                     level = 2,
                     forValve = false,
@@ -492,10 +384,6 @@ fun WyuApp(
                     "lxt/bind/3" -> {
                 val lxtVm = remember { app.lxtViewModel }
                 LxtBindDestination(
-                    route = "lxt/bind/3",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
                     vm = lxtVm,
                     level = 3,
                     forValve = false,
@@ -510,10 +398,6 @@ fun WyuApp(
                     "lxt/valve" -> {
                 val lxtVm = remember { app.lxtViewModel }
                 LxtBindDestination(
-                    route = "lxt/valve",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
                     vm = lxtVm,
                     level = 0,
                     forValve = true,
@@ -525,10 +409,6 @@ fun WyuApp(
                     "lxt/valve/1" -> {
                 val lxtVm = remember { app.lxtViewModel }
                 LxtBindDestination(
-                    route = "lxt/valve/1",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
                     vm = lxtVm,
                     level = 1,
                     forValve = true,
@@ -543,10 +423,6 @@ fun WyuApp(
                     "lxt/valve/2" -> {
                 val lxtVm = remember { app.lxtViewModel }
                 LxtBindDestination(
-                    route = "lxt/valve/2",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
                     vm = lxtVm,
                     level = 2,
                     forValve = true,
@@ -561,10 +437,6 @@ fun WyuApp(
                     "lxt/valve/3" -> {
                 val lxtVm = remember { app.lxtViewModel }
                 LxtBindDestination(
-                    route = "lxt/valve/3",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    reveal = pageRevealSharp,
                     vm = lxtVm,
                     level = 3,
                     forValve = true,
@@ -578,13 +450,7 @@ fun WyuApp(
             }
                     "elec" -> {
                 val elecVm = remember { app.elecViewModel }
-                WyuRoutePage(
-                    route = "elec",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     ElecScreen(
                         vm = elecVm,
                         onBack = { closeTool(ROUTE_ELEC) },
@@ -593,13 +459,7 @@ fun WyuApp(
             }
                     "gym" -> {
                 val gymVm = remember { app.gymViewModel }
-                WyuRoutePage(
-                    route = "gym",
-                    currentRoute = currentRoute,
-                    stackRoutes = stackRoutes,
-                    startSharp = pageStartsSharp,
-                    reveal = pageRevealSharp,
-                ) {
+                WyuRoutePage {
                     GymScreen(
                         vm = gymVm,
                         authVm = authVm,
@@ -621,10 +481,6 @@ fun WyuApp(
  */
 @Composable
 private fun LxtBindDestination(
-    route: String,
-    currentRoute: String?,
-    stackRoutes: List<String>,
-    reveal: Boolean,
     vm: LxtViewModel,
     level: Int,
     forValve: Boolean,
@@ -632,12 +488,7 @@ private fun LxtBindDestination(
     onNext: (Int) -> Unit,
     onDone: () -> Unit,
 ) {
-    WyuRoutePage(
-        route = route,
-        currentRoute = currentRoute,
-        stackRoutes = stackRoutes,
-        reveal = reveal,
-    ) {
+    WyuRoutePage {
         LxtBindScreen(
             vm = vm,
             onBack = onBack,
@@ -655,15 +506,7 @@ private fun LxtBindDestination(
  * full size the moment they enter the stack.
  */
 @Composable
-private fun WyuRoutePage(
-    route: String,
-    currentRoute: String?,
-    stackRoutes: List<String>,
-    startSharp: Boolean = false,
-    reveal: Boolean = false,
-    activeOverride: Boolean = false,
-    content: @Composable () -> Unit,
-) {
+private fun WyuRoutePage(content: @Composable () -> Unit) {
     content()
 }
 

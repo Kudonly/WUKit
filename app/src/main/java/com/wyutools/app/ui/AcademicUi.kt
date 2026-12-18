@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 // Uses the shared Button from WyuGlass.kt so the haptic tick and glass
 // surface style apply here too.
 import androidx.compose.material3.Text
+import io.github.neoruaa.glasmio.scaffold.GlasmioContentUnavailableConfiguration
+import io.github.neoruaa.glasmio.scaffold.GlasmioContentUnavailableView
 
 /**
  * 成绩 / 绩点 / 体测 / 教评四个页面共用的外壳与小控件。
@@ -137,7 +139,9 @@ internal fun AcademicBody(text: String, error: Boolean = false) {
 /** 加载中：四页同一个「顶栏 + 返回 + 转圈」页。 */
 @Composable
 internal fun AcademicLoadingPage(title: String, onBack: () -> Unit) {
-    AcademicStatePage(title, onBack) { CircularProgressIndicator() }
+    AcademicStatePage(title, onBack) {
+        GlasmioContentUnavailableView(GlasmioContentUnavailableConfiguration.loading())
+    }
 }
 
 /**

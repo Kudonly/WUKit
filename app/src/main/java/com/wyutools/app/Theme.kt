@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
@@ -41,9 +42,12 @@ import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 /** SF Pro Text bundled with the app; CJK glyphs fall back to the system font. */
 private val WyuFontFamily = FontFamily(
     Font(R.font.sf_pro_text_regular, FontWeight.Normal),
-    Font(R.font.sf_pro_text_semibold, FontWeight.Medium),
+    Font(R.font.sf_pro_italic, FontWeight.Normal, FontStyle.Italic),
+    Font(R.font.sf_pro_text_medium, FontWeight.Medium),
     Font(R.font.sf_pro_text_semibold, FontWeight.SemiBold),
     Font(R.font.sf_pro_text_bold, FontWeight.Bold),
+    Font(R.font.sf_pro_text_semibolditalic, FontWeight.SemiBold, FontStyle.Italic),
+    Font(R.font.sf_pro_text_bolditalic, FontWeight.Bold, FontStyle.Italic),
 )
 
 @Composable
