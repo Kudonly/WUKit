@@ -69,7 +69,9 @@ internal fun WyuTopBarMoreMenu(
     val separatorCount = menuItems.count { it.dividerBefore }
     // 菜单在独立 Popup 窗口里渲染；必须给根宿主登记的 LayerBackdrop，
     // 页面 combined backdrop 跨窗口采样不到，玻璃会整块消失。
-    val backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current
+    val backdrop = LocalWyuPopupMenuBackdrop.current
+        ?: LocalWyuWindowLayerBackdrop.current
+        ?: LocalBlurBackdrop.current
     GlasmioMenu(
         expanded = show,
         onExpandedChange = { if (!it) onDismiss() },

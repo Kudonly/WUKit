@@ -949,7 +949,9 @@ private fun <T> SettingDropdown(
         items = options,
         onSelected = onSelect,
         label = { optionLabel(it) },
-        backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+        backdrop = LocalWyuPopupMenuBackdrop.current
+            ?: LocalWyuWindowLayerBackdrop.current
+            ?: LocalBlurBackdrop.current,
     )
 }
 

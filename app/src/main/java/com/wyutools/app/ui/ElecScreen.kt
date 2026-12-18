@@ -708,7 +708,9 @@ private fun RechargePeriodMenu(
         onSelected = onSelect,
         label = { it.label },
         enabled = enabled,
-        backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+        backdrop = LocalWyuPopupMenuBackdrop.current
+            ?: LocalWyuWindowLayerBackdrop.current
+            ?: LocalBlurBackdrop.current,
     )
 }
 

@@ -74,12 +74,16 @@ import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.glasmioMenuAnchor
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
-import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCanvasBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
+import io.github.neoruaa.glasmio.glass.rememberRasterizedBackdrop
+import androidx.compose.ui.graphics.vector.ImageVector as ComposeImageVector
+import androidx.compose.ui.text.style.TextAlign
+import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.icons.GlasmioIconResolver
+import io.github.neoruaa.glasmio.icons.LocalGlasmioIconResolver
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -194,6 +198,18 @@ internal val LocalWyuCollapseBoost = staticCompositionLocalOf<() -> Float> { { 0
  */
 val LocalWyuWindowLayerBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
+/**
+ * 弹出菜单专用的实时页面源（仅在 [WyuPageScaffold] 内有效）。
+ *
+ * 菜单浮在页面之上时，玻璃要透出被盖住的页面实时内容，而不是根宿主里那份
+ * 只有壁纸的 [LocalWyuWindowLayerBackdrop]。这里把页面已经录好的壁纸层与
+ * body 层各交给 Glasmio 的 rememberRasterizedBackdrop：它用 OnPreDraw 跟随
+ * 源层变化，并把源图栅格化到 1/4 边长的缓存层，菜单玻璃再采样这份低分辨率
+ * 实时快照。两路都是跨窗口坐标映射，所以 Popup 独立窗口也能正确对齐。
+ * 只用于弹出菜单；bottom sheet 仍走根窗口层。
+ */
+val LocalWyuPopupMenuBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
 @Composable
 fun WyuPageScaffold(
     progress: () -> Float,
@@ -257,6 +273,11 @@ fun WyuPageScaffold(
     // the content keep the window wallpaper backdrop and never sample themselves.
     val backgroundBackdrop = rememberLayerBackdrop()
     val bodyBackdrop = rememberLayerBackdrop()
+    // 菜单玻璃的实时页面源：复用已录好的两层，不重新遍历页面内容；1/4 栅格
+    // 缓存由库在源绘制时刷新。菜单未采样时不会绘制这两份快照。
+    val popupBackgroundBackdrop = rememberRasterizedBackdrop(backgroundBackdrop)
+    val popupBodyBackdrop = rememberRasterizedBackdrop(bodyBackdrop)
+    val popupMenuBackdrop = rememberCombinedBackdrop(popupBackgroundBackdrop, popupBodyBackdrop)
     // Root host backdrop = the window wallpaper. During a morph capture the
     // page background layer is deliberately left empty (so the captured page
     // bitmap comes out transparent); chrome glass inside that capture must
@@ -313,6 +334,7 @@ fun WyuPageScaffold(
         CompositionLocalProvider(
             LocalOverscrollFactory provides WyuNoOpOverscrollFactory,
             LocalWyuCollapseBoost provides { pull.collapseBoost },
+            LocalWyuPopupMenuBackdrop provides popupMenuBackdrop,
         ) {
             SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
                 val topPlaceables = subcompose("wyu-top-bar") {
@@ -835,7 +857,39 @@ fun WyuTopBarIconButton(
 }
 
 
-/** Slim glass segmented control backed by Glasmio. */
+/**
+ * 顶栏继续复用底栏的 GlasmioNavigationBar 玻璃、选中胶囊、透镜弹性与拖拽手势，
+ * 但底栏组件写死了「图标 + 文字」。顶栏不要图标：把库内内容的 content 色调成透明，
+ * 并把它的 SfIcon 解析成空矢量（仍保留布局，供库计算选中几何），再在同一个 Box
+ * 上层用等分 Row 画纯文字标签。下层的点击、语义与选中透镜完全保留。
+ */
+private val WyuEmptyComposeGlyph: ComposeImageVector =
+    ComposeImageVector.Builder(
+        name = "WyuEmptyGlyph",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).build()
+
+private val WyuInvisibleIconResolver = GlasmioIconResolver { WyuEmptyComposeGlyph }
+
+/** 58dp 的底栏纵向压到约 36dp（0.62×），选中胶囊随库的 dp 几何一起变细。 */
+private const val WyuTopTabsDensityScale = 0.62f
+
+/** 与库内部 4dp 的 NavigationBarContentInset 等比例，标签中心对正选中胶囊。 */
+private val WyuTopTabsLabelInset = 4.dp * WyuTopTabsDensityScale
+
+/**
+ * Thin, text-only liquid-glass tabs for the top of a page.
+ *
+ * The outer material, selected-item lens and draggable indicator are the same
+ * [GlasmioNavigationBar] used by [WyuNavigatorBar]. [WyuTopTabsDensityScale]
+ * only shrinks the library's dp geometry (58dp -> about 36dp) and fonts inside
+ * are hidden; the visible labels are drawn at their own 13sp on top, so they
+ * stay readable in a thinner capsule. The backdrop is the same live page
+ * backdrop as the bottom bar.
+ */
 @Composable
 fun WyuFloatingTabs(
     options: List<String>,
@@ -847,43 +901,65 @@ fun WyuFloatingTabs(
 ) {
     if (options.isEmpty()) return
     val items = remember(options) {
-        options.mapIndexed { index, label -> index to label }
+        options.mapIndexed { index, label ->
+            GlasmioTabItem(key = index, label = label, symbol = SfSymbol.Star)
+        }
     }
     val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
-    // 预设壁纸：外胶囊与纯色按钮同源，不再每帧采页面；按压/拖动时库的透镜
-    // 只取这份同色本地填充（rememberCanvasBackdrop），不采整页 combined 层。
-    // 自定义照片两项均为 null，继续走原来的实时玻璃路径。
-    val solidCapsuleTint = wyuSolidButtonColor(
-        tint = WyuColorScheme.current.surfaceContainer,
-        strength = 0.55f,
-    )
-    val solidCapsuleBackdrop = if (solidCapsuleTint != null) {
-        rememberCanvasBackdrop(solidCapsuleTint)
-    } else {
-        null
-    }
-    // The segmented control paints a translucent flat track meant to sit on a bar
-    // or sheet. Floating tabs hover directly over the page, so wrap them in a real
-    // glass capsule: labels stay legible on any wallpaper and the pressed lens
-    // samples the capsule through the control's backdrop.
-    Box(modifier = modifier.fillMaxWidth()) {
-        // The capsule is a sibling behind the control, not a wrapper: GlassSurface
-        // clips its content to the shape, which would cut off the control's lifted
-        // glass lens as it stretches past the capsule while dragging.
-        GlassSurface(
-            modifier = Modifier.matchParentSize(),
-            shape = RoundedCornerShape(percent = 50),
-            navigationSurfaceColor = solidCapsuleTint,
-            sampleBackdrop = solidCapsuleTint == null,
-        ) {}
-        GlasmioSegmentedControl(
-            items = items,
-            selected = safeIndex,
-            onSelected = onSelect,
-            modifier = Modifier.fillMaxWidth(),
-            backdrop = solidCapsuleBackdrop ?: LocalGlassBackdrop.current,
-            height = 38.dp,
+    // The bar always rests expanded; the compact endpoint is only an API input.
+    val compactProgress = remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val tabDensity = remember(density) {
+        Density(
+            density = density.density * WyuTopTabsDensityScale,
+            fontScale = density.fontScale / WyuTopTabsDensityScale,
         )
+    }
+    val glassColors = LocalGlassColors.current
+    val scheme = WyuColorScheme.current
+    Box(modifier = modifier.fillMaxWidth()) {
+        CompositionLocalProvider(
+            LocalDensity provides tabDensity,
+            LocalGlasmioIconResolver provides WyuInvisibleIconResolver,
+            LocalGlassColors provides glassColors.copy(content = Color.Transparent),
+        ) {
+            GlasmioNavigationBar(
+                items = items,
+                selectedKey = safeIndex,
+                onSelected = onSelect,
+                onReselect = null,
+                onExpand = {},
+                compactProgress = compactProgress,
+                compactSize = 48.dp,
+                modifier = Modifier.fillMaxWidth(),
+                backdrop = LocalGlassBackdrop.current,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(horizontal = WyuTopTabsLabelInset)
+                .clearAndSetSemantics {},
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            options.forEachIndexed { index, label ->
+                val selected = index == safeIndex
+                val labelColor by animateColorAsState(
+                    targetValue = if (selected) scheme.primary else scheme.onSurface.copy(alpha = 0.86f),
+                    animationSpec = tween(180),
+                    label = "topTabLabelColor",
+                )
+                Text(
+                    text = label,
+                    color = labelColor,
+                    style = TextStyle(fontSize = 13.sp, lineHeight = 16.sp),
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }
 
