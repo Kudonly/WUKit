@@ -98,6 +98,7 @@ fun SettingsScreen(
     val glassDiffusion by WyuAppearance.glassDiffusion.collectAsState()
     val hdrEffects by WyuAppearance.hdrEffects.collectAsState()
     val performanceMode by WyuAppearance.performanceMode.collectAsState()
+    val translucentCardTransparency by WyuAppearance.translucentCardTransparency.collectAsState()
     val shaderEffectsSupported = remember { isRuntimeShaderSupported() }
     var palettePickerOpen by remember { mutableStateOf(false) }
     // Exactly the seed the theme derives from, so the picker previews the
@@ -229,14 +230,14 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
             ) {
                 Row(
                     modifier = Modifier.padding(
-                        start = 20.dp,
+                        start = 16.dp,
                         end = 14.dp,
-                        top = 20.dp,
-                        bottom = 20.dp,
+                        top = 14.dp,
+                        bottom = 14.dp,
                     ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -266,9 +267,9 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "通透度",
@@ -317,31 +318,59 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "性能模式",
-                            style = WyuType.headline2,
-                            fontWeight = FontWeight.SemiBold,
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "性能模式",
+                                style = WyuType.headline2,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = "二级页面卡片使用半透明底色，降低实时玻璃开销；关闭后恢复原来的实时玻璃",
+                                style = WyuType.footnote1,
+                                color = WyuColorScheme.current.onSurfaceVariantSummary,
+                            )
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        Switch(
+                            checked = performanceMode,
+                            onCheckedChange = { enabled ->
+                                WyuAppearance.setPerformanceMode(context, enabled)
+                            },
                         )
-                        Spacer(Modifier.height(3.dp))
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "二级页面卡片使用半透明底色，降低实时玻璃开销；关闭后恢复原来的实时玻璃",
+                            text = "卡片透明度",
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "${(translucentCardTransparency * 100f).roundToInt()}%",
                             style = WyuType.footnote1,
                             color = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
                     }
-                    Spacer(Modifier.width(16.dp))
-                    Switch(
-                        checked = performanceMode,
-                        onCheckedChange = { enabled ->
-                            WyuAppearance.setPerformanceMode(context, enabled)
+                    Slider(
+                        value = translucentCardTransparency,
+                        onValueChange = { value ->
+                            WyuAppearance.setTranslucentCardTransparency(context, value)
                         },
+                        enabled = performanceMode,
+                        valueRange = WyuAppearance.TranslucentCardTransparencyMin..
+                            WyuAppearance.TranslucentCardTransparencyMax,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "数值越高，壁纸透出越多；底色参考通透玻璃的平均取色并提亮",
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -351,10 +380,10 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -389,9 +418,9 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     // 拖动中只改这里，松手才写进 Appearance：字号一变整页都要重新
                     // 排版，实时生效会让滑条自己跟着跳，手指像拖不动。
                     var dragScale by remember { mutableStateOf<Float?>(null) }
@@ -463,10 +492,10 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -495,11 +524,11 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
                 pressFeedbackType = PressFeedbackType.Sink,
                 onClick = { palettePickerOpen = true },
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -544,12 +573,12 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
                 pressFeedbackType = PressFeedbackType.Sink,
                 onClick = ::checkUpdate,
             ) {
                 Row(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -586,12 +615,12 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
                 pressFeedbackType = PressFeedbackType.Sink,
                 onClick = { openLink(GitHubUrl) },
             ) {
                 Row(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -915,9 +944,9 @@ private fun CustomBrightnessCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "背景亮度",
@@ -1028,7 +1057,7 @@ private fun WallpaperPicker(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

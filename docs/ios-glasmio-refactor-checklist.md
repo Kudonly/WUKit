@@ -481,3 +481,24 @@
 
 ### 验证
 - WSL `:app:assembleRelease` 成功；zipalign -P16 OK；install -r 成功。`wyu-clear3-20261218-1520.apk` 7,022,215字节 sha256 `5a319bfe54a578568bbd073eb60593f0a760d9ece586b99437f89d89afa29394`；lastUpdateTime15:20:59 pid13867 crash buffer空。用户自验，未截图/操作设置。
+
+
+## 39. 修正卡片密度/首页强制通透失效；半透明卡透明度可调并按通透玻璃平均色提亮（15:28，产物 `wyu-density-clear-20261218-1528.apk`）
+
+用户反馈：“卡片排版完全没变，为什么「我」与「设置」的卡片这么大，内容的四周间距大，内容密度低，要改的跟其他界面一样；首页三页大卡片强制通透完全不生效；半透明卡片给出透明度调节，然后取色参考通透玻璃的平均取色浅一点”。上一节理解错了两点，本轮修正：
+
+### 「我」/设置卡片真正变紧凑
+- 上轮把内边距从压缩后的12/14反向设成20，导致卡片更大，方向错误。本轮按其他主页面常见尺寸改为：**页面左右卡片外边距/列表 padding 20→16dp**（含 Settings WallpaperPicker 滚动条与 Me 外层 Column），**卡片内容内边距统一 horizontal16dp、vertical14dp**（Me 登录/资料/Info、Settings theme/通透度/性能/HDR/字号/演示/取色/更新/GitHub/亮度全部）。Settings 深浅色 Row start16/end14（保留右侧下拉空间），top/bottom14。卡片之间的 Spacer12 与 Me outer spacedBy14、Me 分隔线vertical14保留。较上轮每边显著收紧，不再用20dp大留白。
+- Settings 性能模式卡改为 Column：原 Row（标题+说明+Switch）下方增加“卡片透明度”行、Slider 和解释。Slider 仅性能模式开启时 enabled；取值范围 15%–70%，默认32%（即底色alpha68%）。文字“数值越高，壁纸透出越多；底色参考通透玻璃的平均取色并提亮”。
+
+### 首页三页大卡片强制通透真正生效
+- 根因：上轮仅把 `effectiveGlassDiffusion` 设为0，但 `WyuGlass.Card` 仍用 `NavigationGlassMaterial.RegularMedium`，其自带 faceFill/亮度 roll-off/饱和度等仍显得着色/厚；且预设壁纸下 `solidGlass=true` 根本不走玻璃材质，所以“完全不生效”。
+- 修正 `WyuGlass.Card`：`homeForceClear = LocalWyuMorphRoute.current == "home"`（常用/更多/我共用 home）；home 且无 liveBackdrop 时 `material = NavigationGlassMaterial.Clear`（真正 Clear 配方：faceFill=0、rollOff=0、仅清透折射/饱和度），其它页仍 RegularMedium。`solidGlass` 对 home 强制 false（除 forceSolid/live 特例），**即使预设壁纸，首页大卡也走实时 Clear 玻璃**，不再被 solidColor 纯色路径截走。`exportCardLens` 对预设 home 且无 glassChildren 仍不导出，保持轻量。非 home 预设仍纯色；性能模式仍不影响 home。
+- 颜色/通透度：home 仍 effective diffusion0；无需 clearance 之外的色调整。
+
+### 半透明卡透明度持久化 + 壁纸平均取色提亮
+- `WyuAppearance` 新 `translucentCardTransparency: StateFlow<Float>`；prefs key `translucent_card_transparency`，默认0.32，范围 `TranslucentCardTransparencyMin=0.15f .. Max=0.70f`。`ensureLoaded` coerce读回；新 `setTranslucentCardTransparency(context,value)` coerce/存/即时更新 StateFlow，不重建 Activity。`WyuTranslucentGlassCard` collectAsState，`tintAlpha=(1f-transparency).coerceIn(0.10f,0.95f)`，拖动实时生效；显式 tint 的彩色卡也遵循同一透明度。
+- **取色**：`WyuGlassFallback.kt` 新增 `wyuAverageWallpaperColor`：对当前自定义壁纸 ImageBitmap 以最多约48×48均匀取点求RGB平均（作为通透玻璃看到的综合平均色近似）；先叠当前主题亮度对应的压暗量 `wyuCustomWallpaperDim`，再 `wyuLightenedGlassTint` 向白提亮：深色 lift=.40、浅色=.55，保留壁纸色相但底色比原通透平均色浅。`computedTint=remember(customWallpaper,dark,brightnessLight,brightnessDark)`，普通卡使用它；显式 `tint` 彩色卡优先保留指定色；自定义图不可读时回退原 light近白/dark surfaceContainer。两个廉价 drawRect保持：半透明提亮底色 + 原顶部柔光；无高斯、无backdrop、无描边。
+
+### 验证
+- WSL assembleRelease成功；zipalign -P16 OK；install -r成功。`wyu-density-clear-20261218-1528.apk` 7,022,215B sha256 `dc882ac9f90bb23675121f35248dcc5061919ebfc80dd0dd5760a01bc0386ed2`；lastUpdateTime15:28:33 pid21637 crash空。仅构建/安装/启动，用户自验，未截图。此次明确修正上轮无效项：Clear材质 + 预设壁纸不截断 + 更小边距。

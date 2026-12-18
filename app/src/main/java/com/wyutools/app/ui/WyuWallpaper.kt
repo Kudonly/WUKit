@@ -321,6 +321,8 @@ object WyuAppearance {
     private const val KeyHdrEffects = "hdr_effects"
     private const val KeyPerformanceMode = "performance_mode"
     private const val DefaultPerformanceMode = true
+    private const val KeyTranslucentCardTransparency = "translucent_card_transparency"
+    private const val DefaultTranslucentCardTransparency = 0.32f
     private const val KeyMonetSeed = "monet_seed"
     private const val KeyPaletteScheme = "monet_palette_scheme"
     private const val CustomFileName = "custom_wallpaper.jpg"
@@ -384,6 +386,12 @@ object WyuAppearance {
     private val _performanceMode = MutableStateFlow(DefaultPerformanceMode)
     val performanceMode: StateFlow<Boolean> = _performanceMode.asStateFlow()
 
+    /** 半透明卡片的透明度（0=不透明，1=完全透明）；默认 32%，即底色不透明度 68%。 */
+    const val TranslucentCardTransparencyMin = 0.15f
+    const val TranslucentCardTransparencyMax = 0.70f
+    private val _translucentCardTransparency = MutableStateFlow(DefaultTranslucentCardTransparency)
+    val translucentCardTransparency: StateFlow<Float> = _translucentCardTransparency.asStateFlow()
+
     private val _monetSeed = MutableStateFlow<Int?>(null)
     val monetSeed: StateFlow<Int?> = _monetSeed.asStateFlow()
 
@@ -418,6 +426,9 @@ object WyuAppearance {
         )
         _hdrEffects.value = loaded.getBoolean(KeyHdrEffects, false)
         _performanceMode.value = loaded.getBoolean(KeyPerformanceMode, DefaultPerformanceMode)
+        _translucentCardTransparency.value = loaded
+            .getFloat(KeyTranslucentCardTransparency, DefaultTranslucentCardTransparency)
+            .coerceIn(TranslucentCardTransparencyMin, TranslucentCardTransparencyMax)
         _monetSeed.value = loaded.getInt(KeyMonetSeed, 0).takeIf { it != 0 }
         _paletteScheme.value = WyuPaletteScheme.fromStored(loaded.getString(KeyPaletteScheme, null))
         val saved = WyuWallpaper.entries
@@ -506,6 +517,15 @@ object WyuAppearance {
         if (_performanceMode.value == enabled) return
         _performanceMode.value = enabled
         prefs?.edit()?.putBoolean(KeyPerformanceMode, enabled)?.apply()
+    }
+
+    /** 调整性能模式半透明卡片的透明度；立即生效，无需重建 Activity。 */
+    fun setTranslucentCardTransparency(context: Context, value: Float) {
+        ensureLoaded(context)
+        val clamped = value.coerceIn(TranslucentCardTransparencyMin, TranslucentCardTransparencyMax)
+        if (_translucentCardTransparency.value == clamped) return
+        _translucentCardTransparency.value = clamped
+        prefs?.edit()?.putFloat(KeyTranslucentCardTransparency, clamped)?.apply()
     }
 
     /** 取色方案；独立于卡片表面主题，切换主题后仍然保留。 */

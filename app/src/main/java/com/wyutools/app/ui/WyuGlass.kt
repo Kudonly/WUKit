@@ -236,10 +236,12 @@ private const val CompactGlassBlurRadius = 30f
  *
  * On custom wallpaper, non-home pages with performance mode on provide
  * [LocalWyuTranslucentCards]. Cards there bypass the live lens entirely and
- * draw a cheap semi-transparent theme tint directly over the wallpaper through
- * [WyuTranslucentGlassCard]; home keeps the real-time glass, preset wallpapers
- * keep their even cheaper solid colour, and bottom-sheet cards keep their own
- * opaque solid treatment.
+ * draw a cheap semi-transparent tint (sampled from the wallpaper average and
+ * lightened) directly over the wallpaper through [WyuTranslucentGlassCard].
+ * All three home tabs always use the live Clear glass material — even when the
+ * global diffusion is tinted and even on preset wallpapers — so large cards
+ * match the small controls. Other preset-wallpaper cards keep their cheap solid
+ * colour, and bottom-sheet cards keep their opaque solid treatment.
  */
 @Composable
 fun Card(
@@ -271,11 +273,14 @@ fun Card(
     val customTint = colors.color.takeIf {
         it.alpha > 0.01f && it != baseContainer && it != scheme.surfaceContainer
     }
-    // 预设壁纸是静态渐变，实时采样玻璃不划算：改用按玻璃态算出的纯色。
-    // 自定义照片仍然逐帧采样，保留照片透出来的玻璃观感。
+    // 首页（常用/更多/我）所有大卡片强制走 Clear 材质：只靠 diffusion=0 的
+    // RegularMedium 仍带有 faceFill/提亮，视觉上并不等于小控件的通透玻璃。
+    // 首页也不再因预设壁纸走静态纯色，统一实时采样，保证 Clear 玻璃在大卡上可见。
+    val homeForceClear = LocalWyuMorphRoute.current == "home"
     val wallpaper = LocalWyuWallpaper.current
-    val solidGlass = liveBackdrop == null &&
-        (forceSolidGlass || wallpaper != WyuWallpaper.Custom)
+    val solidGlass = liveBackdrop == null && (
+        forceSolidGlass || (wallpaper != WyuWallpaper.Custom && !homeForceClear)
+    )
     // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
     // 不再读通透度 LocalGlassAppearance：调通透度不会触发每张卡片重算颜色。
     val solidColor = remember(dark, wallpaper, customTint, solidGlass) {
@@ -317,7 +322,11 @@ fun Card(
         GlassSurface(
             modifier = modifier,
             shape = shape,
-            material = NavigationGlassMaterial.RegularMedium,
+            material = if (homeForceClear && liveBackdrop == null) {
+                NavigationGlassMaterial.Clear
+            } else {
+                NavigationGlassMaterial.RegularMedium
+            },
             backdrop = liveBackdrop ?: LocalGlassBackdrop.current,
             navigationSurfaceColor = if (solidGlass) {
                 solidColor ?: customTint ?: baseContainer
