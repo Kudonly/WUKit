@@ -411,3 +411,15 @@
 
 ### 验证
 - 按用户要求只做构建、zipalign、安装、启动检查，未自己开 sheet/菜单截图验收。WSL `:app:assembleRelease` 成功（在仅调整源码注释前编译，之后只改注释未改字节码行为）；`wyu-opaque-lazy-20261218-1447.apk` 7,038,599 字节，sha256 `23a32e6d46ab50845335ccd693c60898cb1774190138c99896ec9fc93d17ba2e`；adb install -r 成功，lastUpdateTime 14:47:34，pid12358，crash buffer 空。
+
+
+## 34. 通透度改两档（通透/着色）+ 通透档按路由生效（14:59，产物 `wyu-diff2-20261218-1459.apk`）
+
+- **设置模型**：`WyuAppearance` 的 `glassDiffusion` 仍存 Float，但现在只存两档：`GlassDiffusionClear=0f`、`GlassDiffusionTinted=1f`；`0.5` 只是“通透档下二级页”的内部有效值。`_glassDiffusion` 初始从 `DefaultGlassDiffusion(.5)` 改成 `GlassDiffusionTinted`；`ensureLoaded` 用 `snapGlassDiffusion`：旧值 `<0.5` 归通透0，`>=0.5`（含旧“默认”0.5）归着色1；`setGlassDiffusion` 同样吸附到0/1保存。`isGlassTinted(value)` 判定阈值 `>= DefaultGlassDiffusion`。用户原先存0（通透）保持通透。
+- **按路由生效**：新增 `WyuAppearance.effectiveGlassDiffusion(selected, isHome)`：
+  - 着色档：所有页面 = `1f`（着色）。
+  - 通透档：`home` = `0f`（强制通透）；其余二级页面 = `DefaultGlassDiffusion=0.5f`（统一默认）。
+  MainActivity `WyuRoutePage` 每个 NavEntry 内 `collectAsState(glassDiffusion)`，算 effective 后 `CompositionLocalProvider(LocalGlassAppearance provides pageGlassAppearance)`；`pageGlassAppearance` 由当前 `LocalGlassAppearance` remember 并 copy 其余字段、仅替换 glassDiffusion。这样推拉转场两页各自值不串，home 内底栏/顶部玻璃/顶栏钮/菜单/弹窗都继承该页值；进入二级页自动 default，回 home 自动 clear（着色档全都1）。全局 GlasmioTheme appearance 仍用原始选中值0/1，路由覆盖负责分档。
+- **高斯回退联动**：`WyuGlassFallback.rememberWyuDiffusionBlurDp()` 改读 `LocalGlassAppearance.current.glassDiffusion`（不再直接 collect 全局偏好），所以通透档二级页有效.5→`wyuDiffusionBlurDp`=20dp（静态预模糊盒半径按density算），着色档1→32dp；8dp 下限现在只在直接调用 helper 的其他场景有意义。体测 sheet 已纯色无高斯，不受影响。`performanceMode` 关时仍回原实时玻璃，但原实时的通透度也按路由 effective。
+- **设置 UI**：删除三档 `GlasmioSlider`+刻度（依赖 DefaultGlassDiffusion/normalize/GlasmioSlider*/abs 的 import 清理）。卡片标题右侧 `glassDiffusionLabel` 改成只返回“通透/着色”；说明改为“两档调节：通透更清透，着色更接近磨砂玻璃”；选项用 `WyuFloatingTabs(options=listOf("通透","着色"), selectedIndex=isTinted?1:0)`；下方动态说明：着色→“当前：全部页面使用着色玻璃”，通透→“当前：首页强制通透，其余二级页面统一使用默认通透度”。
+- **验证**：按用户要求只 assembleRelease / zipalign -P16 / install -r / 启动/pid/crash 检查，未自行切档截图。`wyu-diff2-20261218-1459.apk` 7,038,599 字节 sha256 `9b38628a0a46046de0a564604659de28f9aae3b5e8ec4e4128b28ebbcb894109`；lastUpdateTime14:59:17，pid21495，crash buffer 空。着色档“全页统一1”是对需求中未明说的着色档按自然语义实现；若用户希望 home 永远通透需再调。

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.core.LocalGlassContentColor
 import io.github.neoruaa.glasmio.core.normalizeGlassDiffusion
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -78,10 +79,12 @@ internal fun wyuDiffusionBlurDp(diffusion: Float): Dp {
     return (BlurMinDp + (BlurMaxDp - BlurMinDp) * d).dp
 }
 
-/** 供高斯回退卡片读取当前通透度；拖动滑条时按值重组，不需要重启 Activity。 */
+/** 供高斯回退卡片读取本页实际通透度；切换两档或路由变化时按值重组，不需要重启 Activity。 */
 @Composable
 internal fun rememberWyuDiffusionBlurDp(): Dp {
-    val diffusion by WyuAppearance.glassDiffusion.collectAsState()
+    // 读页面自己的 LocalGlassAppearance，而不是全局偏好：通透档二级页被路由
+    // 覆盖成默认 0.5，因此模糊固定为 20dp；着色档为 1，模糊 32dp。
+    val diffusion = LocalGlassAppearance.current.glassDiffusion
     return remember(diffusion) { wyuDiffusionBlurDp(diffusion) }
 }
 

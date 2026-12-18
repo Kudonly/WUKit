@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -115,6 +116,8 @@ import com.wyutools.app.ui.TodayScreen
 import com.wyutools.app.ui.WyuLaunchSplash
 import com.wyutools.app.ui.WyuMotion
 import com.wyutools.app.ui.WyuNavEnterMillis
+import io.github.neoruaa.glasmio.core.GlassAppearance
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.core.swipeBackExcluded
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavDisplay
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavHeaderMotion
@@ -1573,12 +1576,30 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
     // （课表翻周、横向 chips、体育馆 tab）不该顺带触发返回。二级子页
     // （登录、绑定、体测详情）不在集合里，右滑返回保留。
     val route = LocalWyuMorphRoute.current
-    Box(
-        Modifier
-            .fillMaxSize()
-            .swipeBackExcluded(route != null && route in wyuSwipeBackBlockedRoutes),
-    ) {
-        content()
+    // 通透度两档按路由生效：通透档 home 强制通透、其余页面用默认；着色档全页一致。
+    // 每个 NavEntry 各自覆盖 LocalGlassAppearance，推拉转场里两页不会互相串色。
+    val selectedDiffusion by WyuAppearance.glassDiffusion.collectAsState()
+    val pageGlassDiffusion = WyuAppearance.effectiveGlassDiffusion(
+        selectedDiffusion,
+        isHome = route == "home",
+    )
+    val baseGlassAppearance = LocalGlassAppearance.current
+    val pageGlassAppearance = remember(baseGlassAppearance, pageGlassDiffusion) {
+        GlassAppearance(
+            liquidGlassEnabled = baseGlassAppearance.liquidGlassEnabled,
+            reduceTransparency = baseGlassAppearance.reduceTransparency,
+            adaptiveColorScheme = baseGlassAppearance.adaptiveColorScheme,
+            glassDiffusion = pageGlassDiffusion,
+        )
+    }
+    CompositionLocalProvider(LocalGlassAppearance provides pageGlassAppearance) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .swipeBackExcluded(route != null && route in wyuSwipeBackBlockedRoutes),
+        ) {
+            content()
+        }
     }
 }
 

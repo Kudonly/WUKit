@@ -66,24 +66,12 @@ import com.wyutools.app.update.UpdateChecker
 import com.wyutools.app.update.UpdateResult
 import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
-import io.github.neoruaa.glasmio.core.DefaultGlassDiffusion
-import io.github.neoruaa.glasmio.core.normalizeGlassDiffusion
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported
-import io.github.neoruaa.glasmio.ui.GlasmioSlider
-import io.github.neoruaa.glasmio.ui.GlasmioSliderTrackConfiguration
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private fun glassDiffusionLabel(value: Float): String {
-    val d = normalizeGlassDiffusion(value)
-    return when {
-        abs(d - DefaultGlassDiffusion) < 0.025f -> "默认"
-        d <= 0.15f -> "通透"
-        d >= 0.85f -> "着色"
-        else -> "${(d * 100f).roundToInt()}%"
-    }
-}
+private fun glassDiffusionLabel(value: Float): String =
+    if (WyuAppearance.isGlassTinted(value)) "着色" else "通透"
 
 @Composable
 fun SettingsScreen(
@@ -295,46 +283,33 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = "越低越通透，越高越接近磨砂着色",
+                        text = "两档调节：通透更清透，着色更接近磨砂玻璃",
                         style = WyuType.footnote1,
                         color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
-                    Spacer(Modifier.height(8.dp))
-                    val diffusionTrack = remember {
-                        GlasmioSliderTrackConfiguration(
-                            ticks = listOf(
-                                GlasmioSliderTrackConfiguration.Tick(0f, "通透"),
-                                GlasmioSliderTrackConfiguration.Tick(DefaultGlassDiffusion, "默认"),
-                                GlasmioSliderTrackConfiguration.Tick(1f, "着色"),
-                            ),
-                            allowsTickValuesOnly = false,
-                        )
-                    }
-                    GlasmioSlider(
-                        value = normalizeGlassDiffusion(glassDiffusion),
-                        onValueChange = { value ->
-                            val snapped = if (abs(value - DefaultGlassDiffusion) < 0.02f) {
-                                DefaultGlassDiffusion
-                            } else {
-                                value
-                            }
-                            WyuAppearance.setGlassDiffusion(context, snapped)
+                    Spacer(Modifier.height(10.dp))
+                    WyuFloatingTabs(
+                        options = listOf("通透", "着色"),
+                        selectedIndex = if (WyuAppearance.isGlassTinted(glassDiffusion)) 1 else 0,
+                        onSelect = { index ->
+                            WyuAppearance.setGlassDiffusion(
+                                context,
+                                if (index == 0) WyuAppearance.GlassDiffusionClear
+                                else WyuAppearance.GlassDiffusionTinted,
+                            )
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        trackConfiguration = diffusionTrack,
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        for (label in listOf("通透", "默认", "着色")) {
-                            Text(
-                                text = label,
-                                style = WyuType.footnote2,
-                                color = WyuColorScheme.current.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (WyuAppearance.isGlassTinted(glassDiffusion)) {
+                            "当前：全部页面使用着色玻璃"
+                        } else {
+                            "当前：首页强制通透，其余二级页面统一使用默认通透度"
+                        },
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
