@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -177,19 +178,37 @@ internal object WyuMorphPageState {
         morphWindowProgress = 0f
     }
 
-    /** Route whose own copy is currently in flight.
-     *
-     *  The page keeps the slot — layout must never move when an element leaves —
-     *  but draws nothing in it, so the animated copy is the only one on screen.
-     *  Two things need that: the capture (the home layers are recorded for the
-     *  morph's backdrop, and a card baked into them would sit frozen under the
-     *  window for the whole flight), and the close's landing rebound, which
-     *  shrinks the window below the card it came from — without the hole, the
-     *  live card would show through that reveal as a second, overlapping copy.
-     *
-     *  Read it in draw scopes only (a `graphicsLayer` block), never in
-     *  composition: a capture sets it and records in the very same frame. */
-    var flyingRoute by mutableStateOf<String?>(null)
+    /** One or more routes whose own live card copy must stay hidden because a
+     *  returning window is landing on that slot. With several parallel sessions
+     *  the newest reservation is reported for compatibility with existing draw
+     *  sites; each session owns its reservation by id in [flyingSessions].
+     *  Read it in draw scopes only (a `graphicsLayer` block). */
+    val flyingRoute: String?
+        get() = flyingSessions.values.lastOrNull()
+
+    /** Session-owned reservations instead of one global String. A retiring
+     *  session releasing its route can never reveal the source card of a newer
+     *  session that is still using the same slot. */
+    private val flyingSessions = mutableStateMapOf<Long, String>()
+
+    fun holdFlying(owner: Long, route: String) {
+        flyingSessions[owner] = route
+    }
+
+    fun releaseFlying(owner: Long) {
+        flyingSessions.remove(owner)
+    }
+
+    fun replaceFlying(owners: List<Pair<Long, String>>) {
+        val next = owners.toMap()
+        val stale = flyingSessions.keys.filter { it !in next.keys }
+        stale.forEach(flyingSessions::remove)
+        next.forEach { (owner, route) -> flyingSessions[owner] = route }
+    }
+
+    fun clearFlying() {
+        flyingSessions.clear()
+    }
 
     /** Returns once no open morph is running, so refreshes never land mid-animation. */
     suspend fun awaitSettled() {

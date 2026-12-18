@@ -1000,14 +1000,19 @@ fun WyuFloatingTabs(
 
 /** 滑块形变后的姿态（在滑块自身像素尺寸下计算）。 */
 
+/** 全局动画默认速率：0.9 = 比原先 1.0 慢约 11%，时长按 1/speed 计算；
+ *  adb settings 的 wyu_motion_speed 仍可显式覆盖。 */
+const val WyuDefaultMotionSpeed = 0.9f
+
 object WyuMotion {
     /**
      * Live motion speed. Read inside composition, so a change re-runs whatever
      * computed a duration or a spring from it. Tune it from the shell with
-     * "settings put global wyu_motion_speed 0.3" (1 = normal, smaller
-     * = slower); [com.wyutools.app.MainActivity] mirrors the setting here live.
+     * "settings put global wyu_motion_speed 0.3" (smaller = slower);
+     * [com.wyutools.app.MainActivity] mirrors the setting here live. When the
+     * setting is absent the app now uses [WyuDefaultMotionSpeed] (a little slower).
      */
-    var speed by androidx.compose.runtime.mutableStateOf(1f)
+    var speed by androidx.compose.runtime.mutableStateOf(WyuDefaultMotionSpeed)
 }
 
 val WyuMotionSpeed: Float get() = WyuMotion.speed

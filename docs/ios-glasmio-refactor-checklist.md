@@ -666,3 +666,35 @@
 - 新 `cutOutMorphSource(capture, snapshot)`：用源卡片 `bounds`（根窗口坐标）外扩3px，在 content 的 ARGB_8888 可变拷贝上用 Android Canvas + PorterDuff CLEAR 将矩形擦透明；若是immutable则先 copy，copy失败返回null使捕获回退为无morph普通navPush。wallpaper层不擦。删除的那一小块原本只在卡片下面，返回/反转时 MorphBackdrop先画wallpaper再画content，透明处露出同一壁纸；等价于原“录制时隐藏源卡”的无卡背景。普通页面 content 保留。因现有布局卡间距足够，3px不会伤及邻近控件。矩形而非圆角：圆角外原本在卡片轮廓之外只有壁纸/阴影，擦掉后由同一壁纸层补齐，能同时清掉抗锯齿边缘；保留卡片阴影外溢的微小风险，用户自验边缘无残影。
 - **开合交接**：点击后首页仍画 live 卡；pageLayer捕获含源卡的当帧再局部清除。openJob准备好后同一状态写入 `cardMorph`+导航，下一帧 overlay 的MorphBackdrop不透明盖住live home，窗口起始图在源卡原位盖住live卡；不再需要额外ghost抢首帧。返回仍用原有 flyingRoute 在落地前隐藏live源卡，homeLayers.content已由上述擦除保证无重复原件，overshoot落地不双卡。取消/抢占路径删掉ghost清理但flyingRoute/suppress等仍原有清理。
 - **验证**：中途误替换掉 goBack/closeTool/preemptForInput 一段，编译报 unresolved 后从 HEAD 原样恢复（仅移除其中的ghostSnapshot=null），最终 assembleRelease成功；zipalign -P16 OK；install -r成功 lastUpdateTime20:01:44 pid27276 crash空。`wyu-noghost-20261218-2001.apk` 7,038,831B sha256 `df88780d6628bb113ec42cb200419a45e3835e72f6f2a84ec2c838423c85ae56`。只构建安装启动，用户自验打开/返回/打断视觉，特别是源卡边缘/阴影是否干净。基线2250f8d。
+
+
+## 53. 整体动画略放慢 + 第二阶段第一版：per-session 独立时钟/身份/资源（20:11，产物 `wyu-session2-20261218-2011.apk`）
+
+用户：“把整体动画速率减慢一点，开始per-session 并行独立动画的第二阶段”。
+
+### 整体速率
+- 新增 `WyuDefaultMotionSpeed = 0.9f`（`WyuChrome.kt`）：`WyuMotion.speed` 初值改为0.9；`MainActivity.applyMotionSpeed` 的缺省/回退也改为0.9。导航tween、CardMorph 弹簧等仍经 `WyuMotionSpeed`/`speedUpStiffness`，因此默认时长约为原来的 `1/0.9 ≈ 1.111`（慢约11%）。显式 `adb settings put global wyu_motion_speed` 仍覆盖。
+- 设备上原来已有持久值 `wyu_motion_speed=1`，会让新默认值不生效；安装后用 adb 将其设为 **0.9**，查询确认为0.9。MorphSettleTimeoutMillis 1400→1800 仅作每session等待/driver回收上限，不决定动画速度。
+
+### 第二阶段（已完成核心迁移；不是重写整个协调器）
+**目标**：去掉全局共享的两个 backdrop Animatable；每个视觉 session 自己拥有动画时钟，旧窗口继续自己的动画，新窗口不再 retarget/取消旧窗口；回调按稳定 session id 防陈旧写入；源槽隐藏按会话引用计数。
+
+- `CardMorph.kt`
+  - 原 `private object MorphBackdropState`（全局 `travel`/`wallpaper` Animatable、全局 Channel、全局 driver）→ **`internal class MorphBackdropTrack(initialTravel, initialWallpaper)`**：每个实例自己的 `travel/wallpaper Animatable`、Command Channel、`lastCommand`、`driverJob`；`launch(scope)` 在 Activity 的 rememberCoroutineScope 启动该实例私有 driver；`dispose()` 只取消该 driver；`isDisposed()`。`awaitAtRest`、新 `awaitIdle`（等本session自己的 OPEN/CLOSE 目标稳定）都只看本实例。删除 `MorphBackdropDriver` composable 和 MainActivity 全Activity唯一driver调用。旧的 `MorphBackdropState.*` 全部换成本overlay收到的 session 私有 `backdrop`。
+  - 新 **`internal class MorphSession(val id: Long, val backdrop: MorphBackdropTrack)`**。`CardMorphOverlay(..., session: MorphSession, ...)`、`CardReturnOverlay(..., session: MorphSession, ...)` 接收 session；内部 raw 窗口 Animatable 仍属 overlay（CardReturn raw remember改按 session.id）。
+  - 新session从“最新创建的 track”的当前 travel/wallpaper 值播种，之后完全不读写旧 track；打断/并发时旧track仍按自己的OPEN/CLOSE继续。新开/重开/被抢占转换都保持这一规则。
+- `MainActivity.kt`
+  - `CardMorph`/`CardReturn` 数据类新增 `session: MorphSession`。`newMorphSession()` 生成单调 id、new `MorphBackdropTrack(seed)`、`track.launch(scope)`，保存最新track只用于为下一新session取当前屏幕值。`retireMorphSession(session)` 等该session自己 `awaitIdle` 后 dispose（正常打开窗口已移除但backdrop仍可能收尾；绝不杀新session）。
+  - 创建点：正常open/layer成功后 new session；primary closeTool返回 new session（holdFlying该id）；preempt把未完成 opening 转成 CardReturn 时 **沿用 opening.session/id/track**；mark existing return retiring用copy保留session；retiringLayers各带各session。原生callback：
+    * CardMorphOverlay onCovered/onFinished/onCancelled/onHandedOff 都以 `session.id == cardMorph?.session?.id` 守卫；旧overlay不能清掉新cardMorph。onFinished/onCancelled后释放本session资源。
+    * CardReturnOverlay onTap/onHandedOff/onSwap/onReopened 读取 returnMorph并比 session.id；captured旧retiring通过live.retiring决定分支，旧回调不能清new。normal swap清理缓存并释放资源；retiring仅清自己；reopen等待后校验id，再正常结束。
+    * previews preempt returning：若旧return尚无page被drop，则retire其session；opening尚未有page被drop也retire；`retiringLayers>3` 逐出时 dispose 被逐出者 track。
+    * closeTool的 return capture协程在等待后校验session仍存在；capture失败释放flying并retire该session，避免泄漏。
+  - overlay渲染均包 `key(session.id)`（retiringLayers原来key(snapshot)改为session.id），相同卡片快照复用也不会串remember状态；旧`retiringLayers` key(snapshot)不能代表独立会话。
+  - **单一 backdrop 绘制者**：多session并行时，每个有自己不同相位的track，不能让所有retiring都整屏画backdrop（会叠不同缩放壁纸）。用活跃session id最大者（当下最新=cardMorph，或capture期间最新active returning）作为 `backdropOwnerId`；主return和retiringLayers的 `drawBackdrop = { ownerId == session.id }`；其余retiring保持自己的raw/window/私有clock继续，但只当背景、不重复画整屏。CardMorphOverlay本身仍是top。everCovered sticky继续防旧层重现。
+- `WyuMorphState.kt`：单 `var flyingRoute:String?` → snapshot `mutableStateMapOf<Long,String>` by session id；只读兼容 getter `flyingRoute` 返回最新route供ToolsScreen/MoreScreen alpha读取；新增 `holdFlying(id,route)`、`releaseFlying(id)`、`replaceFlying(owners)`、`clearFlying()`。settleMorphState用当前cardMorph+非retiring return列表replace；return create hold；handoff release自己的id；旧session释放不会露出新session仍占用的卡槽。等待/生命周期state未改。
+- **仍是协调层共享（有意保留）**：`cardMorph`/`returnMorph`两个入口slot + 有界 `retiringLayers` 列表、`WyuMorphPageState.contentProgress`/`morphWindowProgress`/windowToken（只当前top拥有页面缩放和mask）、openingOnly/returnSettling/morphSettled/capture flags、输入epoch。换句话说：动画时钟、窗口Animatable、身份、资源与backdrop已经per-session独立；协调器还不是统一 sessions list，页面级所有权仍只有一个top，这是正常显示所需。下一增量若要彻底统一可把这些slot合为ordered sessions list。
+
+### 验证
+- assembleRelease 多轮成功，最终 `git diff --check`通过；zipalign -P16 OK；install -r成功 lastUpdateTime20:11:17 pid4318 crash空；设备settings值0.9。`wyu-session2-20261218-2011.apk` 7,038,831B sha256 `0cc91c65b675ade088f8a88a947a505c6f53b27781b37b3ec37faaebc53bc2e1`。
+- 仅做编译/安装/启动和代码审查，未自行手势验收（按用户此前要求UI由用户自验）。高价值自验场景：开一半Back立刻点另一卡、返回一半再点卡、连续3次以上打断/同卡快速重开、retiring与new同时期间是否无双backdrop/双卡、所有收尾是否自然以及0.9速率手感。基线68df50a。

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -897,25 +898,26 @@ private fun DrawScope.drawPageInMask(
 }
 
 /**
- * The two backdrop clocks live outside every morph window.
+ * Stage 2: each [MorphSession] owns one of these backdrop tracks. The travel
+ * clock shrinks the home icons/cards, the wallpaper clock zooms the wallpaper
+ * behind them; both are private `Animatable`s driven by a private channel job
+ * in the Activity scope. A newer session is seeded from the values currently on
+ * screen and then evolves independently. An older/retiring session keeps its
+ * own values and animations to completion, so no finish, interrupt or preempt
+ * can retarget or cancel somebody else's motion.
  *
- * A window owns only its own card, its hole and its icon. The wallpaper zoom
- * and the shrink of the elements on top of it belong here instead, so
- * switching from one window to another never rebuilds them. Every retarget
- * starts from the value that is on screen *right now* and animates towards the
- * new target: nothing is stopped and nothing is snapped back to the resting
- * zoom. A BACK, a tap during a close or a quick switch between two cards
- * therefore reads as one continuous scale change rather than a jump back
- * to the default followed by a fresh animation.
- *
- * The clocks are separate so the wallpaper stays the slowest, and only the
- * icons are allowed to overshoot on the way home.
+ * The clocks stay separate so the wallpaper remains the slowest layer, and only
+ * the icons are allowed to overshoot on the way home.
  */
-private object MorphBackdropState {
-    /** 0 = home at rest, 1 = fully pulled in. These two values are the *only*
-     *  source of the backdrop's zoom and shrink, and they survive every window. */
-    val travel = Animatable(0f)
-    val wallpaper = Animatable(0f)
+internal class MorphBackdropTrack(
+    initialTravel: Float = 0f,
+    initialWallpaper: Float = 0f,
+) {
+    /** 0 = home at rest, 1 = fully pulled in. 每个 session 自己持有这两个值；
+     *  新窗口从交接时屏幕上的值开始，旧窗口继续用自己的值，互不改写。 */
+    val travel = Animatable(initialTravel)
+    val wallpaper = Animatable(initialWallpaper)
+    private var driverJob: Job? = null
 
     private enum class Command(val target: Float) { OPEN(1f), CLOSE(0f) }
 
@@ -937,14 +939,26 @@ private object MorphBackdropState {
         commands.trySend(command)
     }
 
+    /** Starts this session's private animation driver. The driver is parented
+     *  to the Activity scope, never to the window composable: a preempt removes
+     *  that composable while this window's close must keep moving. */
+    fun launch(scope: CoroutineScope) {
+        if (driverJob?.isActive == true) return
+        driverJob = scope.launch { runIn(this) }
+    }
+
+    fun dispose() {
+        driverJob?.cancel()
+        driverJob = null
+    }
+
+    fun isDisposed(): Boolean = driverJob?.isActive != true
+
     /**
-     * Runs in a composition that outlives every window ([MorphBackdropDriver]).
-     * Animatable.animateTo needs a MonotonicFrameClock, which only a
-     * composition-scoped context provides; a hand-built CoroutineScope has none
-     * and crashes. Keeping the driver at the activity level means a window
-     * being torn down — onFinished, an interrupt, a preempt — never cancels
-     * the animation halfway (the backdrop is slower than the window, so it used
-     * to be cut off well before it reached its target).
+     * A session's private driver runs in the Activity scope, not in its
+     * overlay. Animatable needs a MonotonicFrameClock from a composition scope;
+     * parenting it to the Activity also means removing/converting an overlay on
+     * finish, interrupt or preempt never cancels this clock halfway.
      */
     suspend fun runIn(scope: CoroutineScope) {
         while (true) {
@@ -996,9 +1010,9 @@ private object MorphBackdropState {
      * this used to allow. Timing out first cut the last few percent of the
      * zoom and part of the icon rebound off with a visible jump.
      *
-     * Still bounded: if a new window takes the clocks over in the meantime the
-     * wait must end instead of holding the old overlay (and its BackHandler)
-     * hostage.
+     * Still bounded so a slow frame clock can never keep the overlay / its
+     * BackHandler alive forever. This is this session's own clock: a newer
+     * session cannot retarget it.
      */
     suspend fun awaitAtRest(timeoutMillis: Long = MorphSettleTimeoutMillis) {
         withTimeoutOrNull(timeoutMillis) {
@@ -1007,23 +1021,36 @@ private object MorphBackdropState {
             }.first { it <= 0.002f }
         }
     }
-}
 
-/** Mounted once at the activity level: the backdrop's animation driver must
- *  never be tied to a window that can disappear between two taps. */
-@Composable
-fun MorphBackdropDriver() {
-    LaunchedEffect(Unit) {
-        MorphBackdropState.runIn(this)
+    /** Waits for this session's own last target (OPEN or CLOSE), not for any
+     *  other window's clocks. Used only to release its private driver safely. */
+    suspend fun awaitIdle(timeoutMillis: Long = MorphSettleTimeoutMillis) {
+        withTimeoutOrNull(timeoutMillis) {
+            snapshotFlow {
+                val command = lastCommand
+                val atHome = maxOf(abs(travel.value), abs(wallpaper.value)) <= 0.002f
+                val atOpen = maxOf(abs(1f - travel.value), abs(1f - wallpaper.value)) <= 0.002f
+                command == null || (command == Command.OPEN && atOpen) ||
+                    (command == Command.CLOSE && atHome)
+            }.first { it }
+        }
     }
 }
 
+/** One independently animated morph. The window owns its own spring
+ *  Animatable; this handle adds the stable identity and the private backdrop
+ *  clocks that survive when the opening overlay is converted into a return. */
+internal class MorphSession(
+    val id: Long,
+    val backdrop: MorphBackdropTrack,
+)
+
 private val MorphRetargetMaxSpeed: Float get() = 3f * WyuMotionSpeed
 
-/** Upper bound on [MorphBackdropState.awaitAtRest]. The wallpaper needs about
- *  a second on its own; the margin covers a slow frame clock, and a new window
- *  taking the clocks over ends the wait long before this. */
-private const val MorphSettleTimeoutMillis = 1400L
+/** Upper bound on [MorphBackdropTrack.awaitAtRest]/[MorphBackdropTrack.awaitIdle].
+ *  The slower default (0.9x) needs a little longer, and the margin covers a
+ *  slow frame clock. Every timeout is per-session, never a handoff to another. */
+private const val MorphSettleTimeoutMillis = 1800L
 
 /** Opening rates of the two independent clocks. Both are softer than the
  *  window (360) so the depth still trails the card; the wallpaper is the
@@ -1143,6 +1170,7 @@ private const val MorphInteractiveFrom = 0.985f
 @Composable
 internal fun CardMorphOverlay(
     snapshot: SharedCardSnapshot,
+    session: MorphSession,
     home: SharedHomeLayers,
     page: Bitmap?,
     /** The mask baked into [page]'s pixels, recorded on the same frame as it.
@@ -1164,6 +1192,7 @@ internal fun CardMorphOverlay(
      *  dissolve: the slot (and its title) may go back to the live element. */
     onHandedOff: () -> Unit = {},
 ) {
+    val backdrop = session.backdrop
     val expand = remember(snapshot, home) { Animatable(0f) }
     // A preempt removes this overlay outright, so it never needs a generation
     // guard. Keeping the normal writes means an incidental touch during an
@@ -1254,10 +1283,9 @@ internal fun CardMorphOverlay(
         animationSpec = tween(durationMillis = YieldFadeMillis),
         label = "cancelYield",
     )
-    // The backdrop clocks are global (MorphBackdropState). This window only
-    // redirects them, so an interrupt or a quick card switch continues the
-    // zoom and shrink from the values already on screen instead of
-    // rebuilding them at the resting scale.
+    // 本 session 独占 backdrop 的两个时钟；新 session 从交接时的屏幕值
+    // 初始化自己的时钟，旧 session 继续用自己的，不互相 retarget。
+    // 这个窗口只向自己的时钟发命令，所以打断/并行动画都能从当前值继续。
     LaunchedEffect(snapshot, home, cancelRequested) {
         if (!started[0]) {
             started[0] = true
@@ -1282,11 +1310,9 @@ internal fun CardMorphOverlay(
             // must be hit-testable while this reverse animation is still
             // playing, so a tap can start the next morph immediately.
             landed = true
-            // The backdrop is neither reseeded nor stopped: its three global
-            // clocks simply retarget to rest from exactly the pull on screen.
-            // A later card tap retargets them back to 1 just as continuously,
-            // so no frame ever drops to the default zoom and starts over.
-            MorphBackdropState.close()
+            // 只把本 session 的 backdrop 时钟从当前值反向到 0；旧窗口不触碰
+            // 任何更新 session 的状态/时钟。
+            backdrop.close()
             applyContent(1f)
             coroutineScope {
                 launch {
@@ -1298,10 +1324,9 @@ internal fun CardMorphOverlay(
                 }
                 // Keep the window up until the backdrop is home: otherwise the
                 // last pulled-in frame would be replaced by the sharp live home
-                // the moment the overlay detaches. If a new card is tapped in
-                // the meantime this overlay is simply removed and the shared
-                // clocks retarget to the new window without waiting.
-                launch { MorphBackdropState.awaitAtRest() }
+                // the moment the overlay detaches. This awaits only this
+                // session's own clock; a newer window has a separate track.
+                launch { backdrop.awaitAtRest() }
             }
             landed = true
             // 反向已经落回源元素：源槽当场交回 live，窗口从这一帧起停画，
@@ -1310,7 +1335,7 @@ internal fun CardMorphOverlay(
             handingOff = true
             endOnce()
         } else {
-            MorphBackdropState.open()
+            backdrop.open()
                 expand.animateOpen(1f) { settled ->
                     if (WyuMorphPageState.ownsWindow(windowToken)) {
                         WyuMorphPageState.morphWindowProgress = settled
@@ -1389,8 +1414,8 @@ internal fun CardMorphOverlay(
                 // this window is opening, being cancelled or replacing another
                 // one, these are the values already on screen and they keep
                 // moving from there — no reset to the resting scale.
-                strength = { MorphBackdropState.travel.value },
-                wallpaperStrength = { MorphBackdropState.wallpaper.value },
+                strength = { backdrop.travel.value },
+                wallpaperStrength = { backdrop.wallpaper.value },
             )
         }
         Canvas(Modifier.fillMaxSize()) {
@@ -1543,6 +1568,7 @@ internal fun CardMorphOverlay(
 @Composable
 internal fun CardReturnOverlay(
     snapshot: SharedCardSnapshot,
+    session: MorphSession,
     page: Bitmap?,
     /** The mask baked into [page]'s pixels; see [CardMorphOverlay]. */
     pageMask: PageMask?,
@@ -1564,14 +1590,15 @@ internal fun CardReturnOverlay(
     /** A parallel (retiring) close normally paints no backdrop, because the
      *  new window owns the screen. During the two layout frames between the
      *  preempt and the new window's creation, though, nothing else would paint
-     *  one at all — the live home would flash at its default zoom and the next
-     *  window would look like a replay from rest. Keeping this layer's backdrop
-     *  until the new window exists closes that gap: both read the same global
-     *  clocks, so the hand-over is a single continuous frame. */
+     *  one at all. Keeping this layer's own backdrop until the new window
+     *  exists closes that gap; the next session was seeded from this track's
+     *  current values, so the hand-over is one continuous frame without shared
+     *  mutable clocks. */
     drawBackdrop: () -> Boolean = { true },
 ) {
+    val backdrop = session.backdrop
     // Resume exactly where the interrupted open left off — no snap, no stop.
-    val raw = remember(snapshot, page) { Animatable(initialFraction.coerceIn(0f, 1f)) }
+    val raw = remember(session.id, page) { Animatable(initialFraction.coerceIn(0f, 1f)) }
     // Only the generation that owns the screen may drive the page content.
     // A retiring window keeps its own animation running in parallel but never
     // writes the shared scale/translation again.
@@ -1616,12 +1643,9 @@ internal fun CardReturnOverlay(
     if (retiring && newMorphOnScreen) {
         SideEffect { everCovered = true }
     }
-    // The backdrop clocks are global, so this close continues the very same
-    // zoom/shrink/defocus the previous window left on screen. A retiring
-    // parallel close does not retarget them at all — the new window owns them.
-    // No press epoch in the key: a new tap must NOT restart (and thereby stop)
-    // this animation. It keeps playing in parallel while the new morph starts
-    // on its own Animatable. Only a deliberate reopen redirects this window.
+    // 本窗口的关闭只驱动自己 session 的 backdrop/raw Animatable。被标记
+    // retiring 的窗口保持自己的轨迹收尾，不触碰新窗口的时钟。reopen 只重定向
+    // 本窗口，不重启别的动画；key 不含输入 epoch，所以新 tap 不会取消旧窗口。
     LaunchedEffect(snapshot, page, home, reopenRequested) {
         if (page == null) {
             // A parallel close whose snapshot never arrived has drawn nothing.
@@ -1630,26 +1654,18 @@ internal fun CardReturnOverlay(
             return@LaunchedEffect
         }
         if (reopenRequested && !retiring) {
-            // Re-opening after a partial close is an open, not a close. The
-            // global clocks just turn around from the pull on screen instead
-            // of being rebuilt at the resting scale.
-            MorphBackdropState.open()
+            // Re-opening after a partial close is an open, not a close. This
+            // session's own backdrop turns around from its current pull.
+            backdrop.open()
             raw.animateOpen(0f) { applyContent(1f - it) }
             // The page stayed composed underneath, so it can simply be handed back.
             onReopened()
         } else {
-            // The window goes home on the shared exit curve; the backdrop follows
-            // on its own, softer spring, so the wallpaper and icons settle a beat
-            // later instead of arriving with the card. The wallpaper outlasts both.
-            // All three have to finish before the overlay comes off, otherwise the
-            // last frame would differ from the live home underneath it.
-            // A retiring window is a parallel visual layer only: it must not
-            // retarget the shared clocks, which already belong to the new
-            // window opening on top of it.
-            // A retiring window is a parallel visual layer only: it must not
-            // retarget the shared clocks, which already belong to the new
-            // window opening on top of it.
-            if (!retiring) MorphBackdropState.close()
+            // 窗口沿 exit 曲线回家，本 session 的 backdrop 用自己的更软弹簧
+            // 尾随，壁纸最后停。非 retiring 必须三者都到静止后才卸 overlay。
+            // retiring 是从完整 opening 中途转来的话，它的私有时钟仍沿自己的
+            // 当前目标走；不再像全局时钟时代那样依赖新窗口接管。
+            if (!retiring) backdrop.close()
             coroutineScope {
                 launch {
                     // Underdamped: the window carries its momentum a little
@@ -1658,7 +1674,7 @@ internal fun CardReturnOverlay(
                 }
                 // Hold the window until the backdrop is home, so the swap
                 // happens under pixels that look unchanged.
-                launch { if (!retiring) MorphBackdropState.awaitAtRest() }
+                launch { if (!retiring) backdrop.awaitAtRest() }
             }
             applyContent(1f)
             landed = true
@@ -1669,9 +1685,8 @@ internal fun CardReturnOverlay(
                 onHandedOff()
                 handingOff = true
             }
-            // The window has landed, the backdrop is exactly home, so the swap
-            // happens under pixels that look unchanged. When retiring, the host
-            // only detaches this overlay — global state belongs to the new morph.
+            // 非 retiring：窗口落地且本时钟归位，在像素不变时 swap。retiring：
+            // host 只摘掉这一层及其私有资源，新 session 的状态完全不受影响。
             onSwap()
         }
     }
@@ -1764,8 +1779,8 @@ internal fun CardReturnOverlay(
                     // The two clocks the opening left behind, still running.
                     // Only `travel` is underdamped (icon rebound); the
                     // wallpaper stays critically damped. Neither restarts here.
-                    strength = { MorphBackdropState.travel.value },
-                    wallpaperStrength = { MorphBackdropState.wallpaper.value },
+                    strength = { backdrop.travel.value },
+                    wallpaperStrength = { backdrop.wallpaper.value },
                 )
             }
         }

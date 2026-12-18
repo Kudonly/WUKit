@@ -56,7 +56,8 @@ import com.wyutools.app.ui.activePageMask
 import com.wyutools.app.ui.CardReturnOverlay
 import com.wyutools.app.ui.LocalWyuMorphRoute
 import com.wyutools.app.ui.LocalWyuPageSliding
-import com.wyutools.app.ui.MorphBackdropDriver
+import com.wyutools.app.ui.MorphBackdropTrack
+import com.wyutools.app.ui.MorphSession
 import com.wyutools.app.ui.PageMask
 import com.wyutools.app.ui.SharedCardSnapshot
 import com.wyutools.app.ui.SharedHomeLayers
@@ -127,6 +128,7 @@ import com.wyutools.app.ui.SettingsScreen
 import com.wyutools.app.ui.TodayScreen
 import com.wyutools.app.ui.WyuLaunchSplash
 import com.wyutools.app.ui.WyuCardTheme
+import com.wyutools.app.ui.WyuDefaultMotionSpeed
 import com.wyutools.app.ui.WyuMotion
 import com.wyutools.app.ui.WyuNavEnterMillis
 import io.github.neoruaa.glasmio.core.DefaultGlassDiffusion
@@ -160,9 +162,13 @@ class MainActivity : ComponentActivity() {
 
     private fun applyMotionSpeed() {
         val value = runCatching {
-            Settings.Global.getFloat(contentResolver, MotionSpeedSettingKey, 1f)
-        }.getOrDefault(1f)
-        WyuMotion.speed = if (value in 0.1f..8f) value else 1f
+            Settings.Global.getFloat(
+                contentResolver,
+                MotionSpeedSettingKey,
+                WyuDefaultMotionSpeed,
+            )
+        }.getOrDefault(WyuDefaultMotionSpeed)
+        WyuMotion.speed = if (value in 0.1f..8f) value else WyuDefaultMotionSpeed
     }
 
     override fun onDestroy() {
@@ -313,6 +319,39 @@ fun WyuApp(
     var pagePrimeJob by remember { mutableStateOf<Job?>(null) }
     val openGen = remember { intArrayOf(0) }
     val scope = rememberCoroutineScope()
+
+    // ---------------------------------------------------------------------
+    // Per-session motion ownership (stage 2).
+    //
+    // A new visual session gets a fresh id and its own pair of backdrop
+    // Animatable clocks. It seeds those clocks from the values currently on
+    // screen, then never touches the old session again. The old window keeps
+    // its own clocks while it finishes/reverses in parallel; callbacks are
+    // checked by session id, never by a single mutable slot alone.
+    // ---------------------------------------------------------------------
+    val morphSessionSeq = remember { longArrayOf(0L) }
+    val latestMorphBackdrop = remember { arrayOfNulls<MorphBackdropTrack>(1) }
+    fun newMorphSession(): MorphSession {
+        val previous = latestMorphBackdrop[0]
+        val track = MorphBackdropTrack(
+            initialTravel = previous?.travel?.value ?: 0f,
+            initialWallpaper = previous?.wallpaper?.value ?: 0f,
+        )
+        track.launch(scope)
+        latestMorphBackdrop[0] = track
+        return MorphSession(++morphSessionSeq[0], track)
+    }
+    fun retireMorphSession(session: MorphSession) {
+        // The private driver may still be finishing its own tail after the
+        // visible overlay has gone (a normal opening leaves the backdrop
+        // settling behind the live page). Dispose only that session and only
+        // after its own target has arrived; a newer session is independent.
+        if (session.backdrop.isDisposed()) return
+        scope.launch {
+            session.backdrop.awaitIdle()
+            session.backdrop.dispose()
+        }
+    }
     fun settleMorphState() {
         // A retiring window is a parallel visual layer only: it must not claim
         // the source slot or the settled state of the new morph.
@@ -324,7 +363,12 @@ fun WyuApp(
         // The source slot stays empty for exactly as long as one of its copies
         // is in flight, and is handed back the frame the overlay comes off — the
         // window covers the slot at that instant, so the swap has nothing to show.
-        WyuMorphPageState.flyingRoute = cardMorph?.route ?: liveReturn?.route
+        WyuMorphPageState.replaceFlying(
+            listOfNotNull(
+                cardMorph?.let { it.session.id to it.route },
+                liveReturn?.let { it.session.id to it.route },
+            ),
+        )
         // NavHost transitions still treat a parallel close as "no slide".
         returnRunning.value = returnMorph != null
     }
@@ -445,7 +489,7 @@ fun WyuApp(
                 openJob?.cancel()
                 openJob = null
                 openPending.value = false
-                WyuMorphPageState.flyingRoute = null
+                WyuMorphPageState.clearFlying()
                 WyuMorphPageState.openingOnly = false
                 WyuMorphPageState.morphSettled = true
                 settleMorphState()
@@ -623,16 +667,19 @@ fun WyuApp(
             // overlay with its own copy of this card, and the window shrinks past
             // the card's rect before it settles — so the slot has to stay empty
             // until the window has landed on it.
-            WyuMorphPageState.flyingRoute = toolRoute
+            val session = newMorphSession()
             returnMorph = CardReturn(
+                session,
                 toolRoute,
                 snapshot,
                 null,
                 homeLayers[toolRoute],
                 style = morphStyles[toolRoute] ?: WyuMorphStyle.Tile,
             )
+            WyuMorphPageState.holdFlying(session.id, toolRoute)
             closeCaptureJob = scope.launch {
                 val page = recordNavHostPage()
+                val live = returnMorph?.takeIf { it.session.id == session.id } ?: return@launch
                 if (page != null) {
                     // The overlay paints the window from this snapshot from the
                     // first animation frame on, so the real page can leave the
@@ -640,7 +687,7 @@ fun WyuApp(
                     // whole return and is interactive the instant the window
                     // lands. Its state is saved so an interrupted return can
                     // re-navigate straight back into the same page.
-                    returnMorph = returnMorph?.copy(page = page.bitmap, pageMask = page.mask)
+                    returnMorph = live.copy(page = page.bitmap, pageMask = page.mask)
                     if (backStack.lastOrNull() == toolRoute) {
                         navPopTo(toolRoute, inclusive = true)
                     }
@@ -648,6 +695,8 @@ fun WyuApp(
                     returnMorph = null
                     returnRunning.value = false
                     WyuMorphPageState.returnSettling = false
+                    WyuMorphPageState.releaseFlying(session.id)
+                    retireMorphSession(session)
                     if (backStack.lastOrNull() == toolRoute) {
                         navPop()
                     }
@@ -686,13 +735,18 @@ fun WyuApp(
         if (opening == null && returning == null) return false
         var retiring = returning?.copy(retiring = true)
         // No snapshot means nothing was drawn yet; the overlay's own effect
-        // detaches such a parallel close immediately.
-        if (retiring?.page == null) retiring = null
+        // detaches such a parallel close immediately. Its private clocks must
+        // be retired here because no overlay will remain to own them.
+        if (retiring?.page == null) {
+            returning?.let { retireMorphSession(it.session) }
+            retiring = null
+        }
         if (opening != null) {
             cardMorph = null
             openCancel.value = false
             if (opening.page != null) {
                 val abandoned = CardReturn(
+                    session = opening.session,
                     route = opening.route,
                     snapshot = opening.snapshot,
                     page = opening.page,
@@ -717,8 +771,16 @@ fun WyuApp(
                         " frac=" + abandoned.initialFraction + " layers=" + retiringLayers.size)
                     // The leftovers are only ever a few frames of motion; keep
                     // the stack bounded so a manic tap spree cannot pile up.
-                    while (retiringLayers.size > 3) retiringLayers.removeAt(0)
+                    while (retiringLayers.size > 3) {
+                        val evicted = retiringLayers.removeAt(0)
+                        evicted.session.backdrop.dispose()
+                    }
                 }
+            } else {
+                // The capture never produced page pixels. Removing its overlay
+                // cancels the window spring; its private driver still needs a
+                // deterministic disposal instead of waiting on an idle channel.
+                retireMorphSession(opening.session)
             }
             // Home has to be the current destination so the new morph can
             // freeze its layers. This is a stack change, not an animation wait.
@@ -789,6 +851,7 @@ fun WyuApp(
                         homeLayers[toolRoute] = layers
                         openCancel.value = false
                         cardMorph = CardMorph(
+                            session = newMorphSession(),
                             toolRoute,
                             card,
                             layers,
@@ -850,7 +913,7 @@ fun WyuApp(
                         }
                     } else {
                         // No capture, no morph: hand the slot back at once.
-                        WyuMorphPageState.flyingRoute = null
+                        WyuMorphPageState.clearFlying()
                         WyuMorphPageState.morphSettled = true
                         navPush(toolRoute)
                     }
@@ -886,7 +949,6 @@ fun WyuApp(
                 }
             },
     ) {
-        MorphBackdropDriver()
         Box(
             Modifier
                 .fillMaxSize()
@@ -1262,204 +1324,248 @@ fun WyuApp(
             // reaches the same path (see [interruptOpening]).
             interruptOpening()
         }
+        // With per-session clocks several retiring windows can be on screen at
+        // once. Only the newest active session paints the full-screen backdrop;
+        // older sessions keep animating their own card/window underneath and
+        // must not paint a second, differently-timed wallpaper over the top.
+        // Session ids are monotonic, so the maximum is the current top visual.
+        val backdropOwnerId = (
+            listOfNotNull(cardMorph?.session, returnMorph?.takeIf { it.page != null }?.session) +
+                retiringLayers.map { it.session }
+            ).maxOfOrNull { it.id }
         cardMorph?.let { morph ->
-            CardMorphOverlay(
-                snapshot = morph.snapshot,
-                home = morph.home,
-                page = morph.page,
-                pageMask = morph.pageMask,
-                cancelRequested = openCancel.value,
-                style = morph.style,
-                route = morph.route,
-                modifier = Modifier.zIndex(MorphOpenZ),
-                suppressPageSettle = morph.suppressPageSettle,
-                onCovered = {
-                    // Fallback only: openTool already navigates in the same
-                    // frame the window is created, so the destination page is
-                    // live before this overlay draws its first frame.
-                    val top = backStack.lastOrNull()
-                    if (top != morph.route) {
-                        if (top == "home") {
-                            navPush(morph.route)
-                        } else {
-                            // A returning page is still on the stack; end the
-                            // stack at home -> new route.
-                            navPushFromHome(morph.route)
-                        }
-                    }
-                    WyuMorphPageState.morphSettled = true
-                },
-                onFinished = {
-                    openCancel.value = false
-                    cardMorph = null
-                    WyuMorphPageState.openingOnly = false
-                    WyuMorphPageState.morphSettled = true
-                    settleMorphState()
-                },
-                onCancelled = {
-                    // BACK already popped when the interrupt began; this is a
-                    // fallback for the rare case its snapshot capture failed.
-                    val popped = if (backStack.lastOrNull() == morph.route) {
-                        returnRunning.value = true
-                        navPop()
-                    } else {
-                        false
-                    }
-                    // Keep the overlay up until the page has actually left the
-                    // NavHost. Dropping it on a fixed frame count lifts it a
-                    // frame before home is composed, so the tool page shows up
-                    // once after the cancel animation has finished.
-                    scope.launch {
-                        if (popped) {
-                            val settled = withTimeoutOrNull(400) {
-                                snapshotFlow { backStack.toList() }.first { routes ->
-                                    routes.none { it == morph.route }
+            key(morph.session.id) {
+                CardMorphOverlay(
+                    snapshot = morph.snapshot,
+                    session = morph.session,
+                    home = morph.home,
+                    page = morph.page,
+                    pageMask = morph.pageMask,
+                    cancelRequested = openCancel.value,
+                    style = morph.style,
+                    route = morph.route,
+                    modifier = Modifier.zIndex(MorphOpenZ),
+                    suppressPageSettle = morph.suppressPageSettle,
+                    onCovered = {
+                        // Fallback only: openTool already navigates in the same
+                        // frame the window is created, so the destination page is
+                        // live before this overlay draws its first frame.
+                        if (cardMorph?.session?.id == morph.session.id) {
+                            val top = backStack.lastOrNull()
+                            if (top != morph.route) {
+                                if (top == "home") {
+                                    navPush(morph.route)
+                                } else {
+                                    // A returning page is still on the stack; end the
+                                    // stack at home -> new route.
+                                    navPushFromHome(morph.route)
                                 }
                             }
-                            if (settled == null) Log.w("WyuMorph", "cancel settle timed out")
+                            WyuMorphPageState.morphSettled = true
                         }
-                        withFrameNanos { }
-                        withFrameNanos { }
-                        // This coroutine outlives the overlay. Compare the
-                        // snapshot (stable across copy(page = ...)) instead of
-                        // the input epoch: an incidental press during the
-                        // interrupt must not strand the overlay forever, while
-                        // a newer morph must never be cleared by this one.
-                        if (cardMorph?.snapshot !== morph.snapshot ||
-                            openPending.value
-                        ) return@launch
-                        cardMorph = null
-                        openCancel.value = false
-                        WyuMorphPageState.openingOnly = false
-                        WyuMorphPageState.morphSettled = true
-                        settleMorphState()
-                        homeLayers.remove(morph.route)
-                    }
-                },
-                onHandedOff = {
-                    // The reverse has landed back on the source slot and the
-                    // overlay is dissolving: let the live element show through
-                    // underneath, with the shadow it draws itself.
-                    if (cardMorph?.snapshot === morph.snapshot) {
-                        WyuMorphPageState.flyingRoute = null
-                    }
-                },
-            )
+                    },
+                    onFinished = {
+                        // An old overlay can never clear a newer session's slot.
+                        if (cardMorph?.session?.id == morph.session.id) {
+                            openCancel.value = false
+                            cardMorph = null
+                            WyuMorphPageState.openingOnly = false
+                            WyuMorphPageState.morphSettled = true
+                            settleMorphState()
+                            retireMorphSession(morph.session)
+                        }
+                    },
+                    onCancelled = {
+                        if (cardMorph?.session?.id == morph.session.id) {
+                            // BACK already popped when the interrupt began; this is a
+                            // fallback for the rare case its snapshot capture failed.
+                            val popped = if (backStack.lastOrNull() == morph.route) {
+                                returnRunning.value = true
+                                navPop()
+                            } else {
+                                false
+                            }
+                            // Keep the overlay up until the page has actually left the
+                            // NavHost. Dropping it on a fixed frame count lifts it a
+                            // frame before home is composed, so the tool page shows up
+                            // once after the cancel animation has finished.
+                            scope.launch {
+                                if (popped) {
+                                    val settled = withTimeoutOrNull(400) {
+                                        snapshotFlow { backStack.toList() }.first { routes ->
+                                            routes.none { it == morph.route }
+                                        }
+                                    }
+                                    if (settled == null) Log.w("WyuMorph", "cancel settle timed out")
+                                }
+                                withFrameNanos { }
+                                withFrameNanos { }
+                                // Compare the session id, not a single slot or an input
+                                // epoch: a newer morph is never cleared by this coroutine,
+                                // while this cancelled session always gets to clean up.
+                                if (cardMorph?.session?.id != morph.session.id ||
+                                    openPending.value
+                                ) return@launch
+                                cardMorph = null
+                                openCancel.value = false
+                                WyuMorphPageState.openingOnly = false
+                                WyuMorphPageState.morphSettled = true
+                                settleMorphState()
+                                homeLayers.remove(morph.route)
+                                retireMorphSession(morph.session)
+                            }
+                        }
+                    },
+                    onHandedOff = {
+                        // The reverse has landed back on the source slot and the
+                        // overlay is dissolving: let the live element show through
+                        // underneath, with the shadow it draws itself.
+                        if (cardMorph?.session?.id == morph.session.id) {
+                            WyuMorphPageState.releaseFlying(morph.session.id)
+                        }
+                    },
+                )
+            }
         }
         returnMorph?.let { morph ->
-            CardReturnOverlay(
-                snapshot = morph.snapshot,
-                page = morph.page,
-                pageMask = morph.pageMask,
-                home = morph.home,
-                reopenRequested = returnReopen.value,
-                style = morph.style,
-                // A leftover window keeps playing its exit, but it is
-                // background: it sits *under* the new container's blurred
-                // backdrop instead of floating sharp on top of it. It owns no
-                // input at that layer (see CardReturnOverlay); only its moving
-                // window is painted, and only where the new window is not.
-                modifier = Modifier.zIndex(MorphReturnZ),
-                retiring = morph.retiring,
-                // While the next window is being captured there is no other
-                // layer painting the backdrop. Let this retiring close keep
-                // doing it until the new morph exists, so the wallpaper never
-                // flashes back to its default zoom between two cards.
-                drawBackdrop = { cardMorph == null },
-                initialFraction = morph.initialFraction,
-                onTap = { returnReopen.value = true },
-                onHandedOff = {
-                    // The window has landed pixel-for-pixel on the live home and
-                    // is about to dissolve: hand the source slot back so the
-                    // card (and the shadow it draws itself) eases in under it.
-                    val live = returnMorph
-                    if (cardMorph == null && live?.retiring != true &&
-                        live?.snapshot === morph.snapshot
-                    ) {
-                        WyuMorphPageState.flyingRoute = null
-                    }
-                },
-                onSwap = {
-                    // Read the live state, not the captured `morph`: a running
-                    // LaunchedEffect keeps the lambda it started with, and the
-                    // overlay may have been marked retiring afterwards.
-                    if (returnMorph?.retiring == true) {
-                        // Parallel close finished. Detach only this overlay:
-                        // the new morph owns the navigation, the title and the
-                        // source slot, so none of them may be touched here.
-                        returnMorph = null
-                        returnReopen.value = false
-                        if (cardMorph == null) settleMorphState()
-                    } else {
-                        // Normally already popped when the return started; this is
-                        // only a fallback. Home has had the full animation to
-                        // compose, so the overlay can come off immediately.
-                        if (backStack.lastOrNull() == morph.route) {
-                            navPop()
+            key(morph.session.id) {
+                CardReturnOverlay(
+                    snapshot = morph.snapshot,
+                    session = morph.session,
+                    page = morph.page,
+                    pageMask = morph.pageMask,
+                    home = morph.home,
+                    reopenRequested = returnReopen.value,
+                    style = morph.style,
+                    // A leftover window keeps playing its exit, but it is
+                    // background: it sits *under* the new container's blurred
+                    // backdrop instead of floating sharp on top of it. It owns no
+                    // input at that layer (see CardReturnOverlay); only its moving
+                    // window is painted, and only where the new window is not.
+                    modifier = Modifier.zIndex(MorphReturnZ),
+                    retiring = morph.retiring,
+                    // While the next window is being captured there is no other
+                    // layer painting the backdrop. Let this retiring close keep
+                    // doing it until the new morph exists, so the wallpaper never
+                    // flashes back to its default zoom between two cards.
+                    drawBackdrop = { backdropOwnerId == morph.session.id },
+                    initialFraction = morph.initialFraction,
+                    onTap = {
+                        if (returnMorph?.session?.id == morph.session.id) {
+                            returnReopen.value = true
                         }
-                        // The return finished without being reopened; its saved
-                        // page state would otherwise pile up, so drop it.
-                        returnMorph = null
-                        returnReopen.value = false
-                        settleMorphState()
-                        cardSnapshots.remove(morph.route)
-                        homeLayers.remove(morph.route)
-                        // Keep card taps waiting for a 50ms margin after the window
-                        // lands, so the next snapshot comes from the settled home.
-                        scope.launch {
-                            delay(50)
-                            WyuMorphPageState.returnSettling = false
+                    },
+                    onHandedOff = {
+                        // The window has landed pixel-for-pixel on the live home and
+                        // is about to dissolve: hand the source slot back so the
+                        // card (and the shadow it draws itself) eases in under it.
+                        val live = returnMorph
+                        if (cardMorph == null && live?.retiring != true &&
+                            live?.session?.id == morph.session.id
+                        ) {
+                            WyuMorphPageState.releaseFlying(morph.session.id)
                         }
-                    }
-                },
-                onReopened = {
-                    if (returnMorph?.retiring == true) {
-                        returnMorph = null
-                        returnReopen.value = false
-                    } else {
-                        // The page was popped when the return started; bring it
-                        // back with its saved state and only then lift the overlay.
-                        scope.launch {
-                            if (backStack.lastOrNull() != morph.route) {
-                                navPush(morph.route)
-                                val restored = withTimeoutOrNull(300) {
-                                    snapshotFlow { backStack.toList() }.first { routes ->
-                                        routes.any { it == morph.route }
-                                    }
-                                }
-                                if (restored == null) Log.w("WyuMorph", "reopen settle timed out")
+                    },
+                    onSwap = {
+                        // Read the live state, not captured `retiring`: this
+                        // overlay's session may have been marked retiring afterwards.
+                        val live = returnMorph?.takeIf { it.session.id == morph.session.id }
+                        if (live == null) {
+                            // A newer session owns returnMorph. This one is already
+                            // detached; only release its private motion resources.
+                            retireMorphSession(morph.session)
+                        } else if (live.retiring) {
+                            // Parallel close finished. Detach only this overlay:
+                            // the new morph owns the navigation, the title and the
+                            // source slot, so none of them may be touched here.
+                            returnMorph = null
+                            returnReopen.value = false
+                            WyuMorphPageState.releaseFlying(morph.session.id)
+                            if (cardMorph == null) settleMorphState()
+                            retireMorphSession(morph.session)
+                        } else {
+                            // Normally already popped when the return started; this is
+                            // only a fallback. Home has had the full animation to
+                            // compose, so the overlay can come off immediately.
+                            if (backStack.lastOrNull() == morph.route) {
+                                navPop()
                             }
-                            // A second BACK may have turned this very window
-                            // around while the page was being restored: it
-                            // belongs to the close again. Dropping it here would
-                            // put the page back on screen with no animation,
-                            // which is exactly the "my back press did nothing"
-                            // the reopen interrupt is meant to avoid.
-                            if (!returnReopen.value ||
-                                returnMorph?.snapshot !== morph.snapshot
-                            ) return@launch
-                            withFrameNanos { }
-                            withFrameNanos { }
-                            if (!returnReopen.value ||
-                                returnMorph?.snapshot !== morph.snapshot
-                            ) return@launch
+                            // The return finished without being reopened; its saved
+                            // page state would otherwise pile up, so drop it.
                             returnMorph = null
                             returnReopen.value = false
                             settleMorphState()
-                            delay(50)
-                            WyuMorphPageState.returnSettling = false
+                            cardSnapshots.remove(morph.route)
+                            homeLayers.remove(morph.route)
+                            retireMorphSession(morph.session)
+                            // Keep card taps waiting for a 50ms margin after the window
+                            // lands, so the next snapshot comes from the settled home.
+                            // Only the newest live state may clear the shared grace bit.
+                            scope.launch {
+                                delay(50)
+                                if (returnMorph == null && openJob == null) {
+                                    WyuMorphPageState.returnSettling = false
+                                }
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                    onReopened = {
+                        val live = returnMorph?.takeIf { it.session.id == morph.session.id }
+                        if (live?.retiring == true) {
+                            returnMorph = null
+                            returnReopen.value = false
+                            WyuMorphPageState.releaseFlying(morph.session.id)
+                            if (cardMorph == null) settleMorphState()
+                            retireMorphSession(morph.session)
+                        } else if (live != null) {
+                            // The page was popped when the return started; bring it
+                            // back with its saved state and only then lift the overlay.
+                            scope.launch {
+                                if (backStack.lastOrNull() != morph.route) {
+                                    navPush(morph.route)
+                                    val restored = withTimeoutOrNull(300) {
+                                        snapshotFlow { backStack.toList() }.first { routes ->
+                                            routes.any { it == morph.route }
+                                        }
+                                    }
+                                    if (restored == null) Log.w("WyuMorph", "reopen settle timed out")
+                                }
+                                // A second BACK may have turned this very window
+                                // around while the page was being restored: it
+                                // belongs to the close again. Dropping it here would
+                                // put the page back on screen with no animation,
+                                // which is exactly the "my back press did nothing"
+                                // the reopen interrupt is meant to avoid.
+                                if (!returnReopen.value ||
+                                    returnMorph?.session?.id != morph.session.id
+                                ) return@launch
+                                withFrameNanos { }
+                                withFrameNanos { }
+                                if (!returnReopen.value ||
+                                    returnMorph?.session?.id != morph.session.id
+                                ) return@launch
+                                returnMorph = null
+                                returnReopen.value = false
+                                settleMorphState()
+                                retireMorphSession(morph.session)
+                                delay(50)
+                                if (returnMorph == null && openJob == null) {
+                                    WyuMorphPageState.returnSettling = false
+                                }
+                            }
+                        }
+                    },
+                )
+            }
         }
         // Leftover windows from a rapid switch. They sit above the new morph so
         // their move stays visible until it ends, but they own nothing: no
         // navigation, no input, no shared clocks, no backdrop.
         retiringLayers.forEach { layer ->
-            key(layer.snapshot) {
+            key(layer.session.id) {
                 CardReturnOverlay(
                     snapshot = layer.snapshot,
+                    session = layer.session,
                     page = layer.page,
                     pageMask = layer.pageMask,
                     home = layer.home,
@@ -1470,13 +1576,20 @@ fun WyuApp(
                     initialFraction = layer.initialFraction,
                     onTap = {},
                     onSwap = {
-                        retiringLayers.remove(layer)
-                        Log.d("WyuMorph", "leftover closed " + layer.route)
+                        if (retiringLayers.remove(layer)) {
+                            layer.session.backdrop.dispose()
+                            Log.d("WyuMorph", "leftover closed " + layer.route)
+                        }
                     },
-                    onReopened = { retiringLayers.remove(layer) },
-                    // Painted only in the frames before the new window exists;
-                    // from then on the new morph owns every pixel of the screen.
-                    drawBackdrop = { cardMorph == null },
+                    onReopened = {
+                        if (retiringLayers.remove(layer)) {
+                            layer.session.backdrop.dispose()
+                        }
+                    },
+                    // Painted only while this is the newest active session
+                    // (the frames before the new window exists). Other retiring
+                    // layers keep their own geometry but paint no backdrop.
+                    drawBackdrop = { backdropOwnerId == layer.session.id },
                 )
             }
         }
@@ -1486,6 +1599,7 @@ fun WyuApp(
 private data class PageShot(val bitmap: Bitmap, val mask: PageMask?)
 
 private data class CardMorph(
+    val session: MorphSession,
     val route: String,
     val snapshot: SharedCardSnapshot,
     val home: SharedHomeLayers,
@@ -1496,6 +1610,7 @@ private data class CardMorph(
 )
 
 private data class CardReturn(
+    val session: MorphSession,
     val route: String,
     val snapshot: SharedCardSnapshot,
     val page: Bitmap?,
