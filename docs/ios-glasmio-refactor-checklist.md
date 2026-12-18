@@ -321,3 +321,16 @@
 - **输入框提示线到底部**：新增 `WyuGlass.TextField` 包装——局部 `LocalGlassColors` 把 separator 置透明去掉库画的顶部线，`drawBehind` 在底部补一条 20dp 内缩、0.5dp 线宽的同色线；全部 `GlasmioTextField` 调用点（Campus/Elec/Lxt/Today/AuthLogin/Gym，14 处）换成 `TextField`。
 - **曾做又撤销**：自定义壁纸 50% 档 sheet 改莫奈纯色 backdrop（`rememberCanvasBackdrop(surfaceContainer)`），用户放弃，已完整回退。
 - **验证**：`assembleRelease` 通过；APK `wyu-sheetbtn-20261218-1137.apk` 装机启动、crash buffer 为空，真机确认 sheet 打开停在 50%。
+
+
+## 24. 工具一级页屏蔽右滑返回（12:01，提交 `0a0d70a`）
+
+- `WyuRoutePage` 按 `LocalWyuMorphRoute.current` 用 `Modifier.swipeBackExcluded(...)` 包一层；`wyuSwipeBackBlockedRoutes` = 全部 `WyuTool` 一级页 + `ROUTE_COMMON` + `ROUTE_SETTINGS`。二级子页保留库的右滑返回。产物 `wyu-noswipe-20261218-1201.apk`，本次接续时单独提交。
+
+## 25. 玻璃性能优化第一批（12:31，产物 `wyu-perf-20261218-1231.apk`）
+
+- **顶栏渐进模糊零值停用**：`WyuPageScaffold` 新增 `topMaskAlpha` lambda 与 `topMaskActive by remember { derivedStateOf { topMaskAlpha() > 0f } }`；`WyuTopBarMask` 增加 `active` 形参并透传给 `progressiveBlurBackdrop`，不再写死 `active = true`。alpha 连续值仍只在 `graphicsLayer` 绘制期读取；`active=false` 时库把采样源换成 `emptyBackdrop()`，真正断开全宽渐进模糊输入。`maskBaseAlpha=1`（JxglWeb）与 `topBarBlur=false`（Schedule）行为不变。
+- **卡片透镜层按需创建**：`WyuGlass.Card` 新增 `glassChildren: Boolean = false`；只有 `wallpaper == Custom || glassChildren` 才 `rememberLayerBackdrop()` 并传 `exportedBackdrop`/覆盖 `LocalGlassBackdrop` + `LocalBlurBackdrop`。预设壁纸下返回 null，库不再每次绘制都 `recordLayer` 整张卡片；自定义照片保留原来的实时路径。审计：预设下 `WyuGlass.Button/TextButton/IconButton` 已 `sampleBackdrop=false`；`GlasmioPopUpButton` 两处显式传根窗口层；`GlasmioSlider` / `GlasmioSwitch` / `GlasmioTextField` 不读卡片透镜；`WyuFloatingTabs` 与 `WyuGlassPillButton` 只在 overlay/底栏，不在 Card 内。后续若在预设 Card 里直接放显式读 `LocalGlassBackdrop/LocalBlurBackdrop` 的控件，要传 `glassChildren = true`。
+- **背景录制复用**：`WyuPageScaffold` 背景层从 `.layerBackdrop(backgroundBackdrop)` 改为 `.layerBackdrop(backgroundBackdrop, reuseContent = true)`（与 bodyBackdrop 一致）。默认 `reuseContent=false` 每轮先 `drawContent()` 直绘一次壁纸、再 `recordLayer` 录一次；现在只录一份 display list 再 `drawLayer` 回放。该层只有 gradient/照片绘制、不含玻璃/子级读取；根 `GlasmioBackdropHost` 的采样层仍由库控制，未 fork 库、未移除页面背景层（页面推拉/morph 需要它随页面移动）。
+- **电费数值切换双 blur 收敛**：`ElecScreen.BlurredValue` 的新值只做 `alpha(progress)` 淡入，不再挂反向 `blur(8dp*(1-p))`；旧值保留原 `blur(8dp*p)` 淡出与 550ms hold / 420ms fade，过渡期最多一个 RenderEffect；静止时 `blur(0.dp)` 不建效果层。新值观感从「由模糊变清晰」变为「清晰淡入」，旧值曲线不变。
+- **验证**：WSL `:app:assembleRelease` 成功；zipalign `-c -P 16 -v 4` 三个 `.so` 全 OK；APK 7,022,215 字节，真机 `adb install -r` 成功（`192.168.1.190:33971`，lastUpdateTime 12:31:39）。已真机查看：晨雾深/浅色设置页卡片、HDR 开关、通透度滑块、主题下拉菜单均正常；自定义壁纸玻璃路径正常；考试页滚动时顶栏渐进模糊正常；考试卡片打开/收回的 morph 中间帧与落定帧无黑玻璃/缺背景；自定义测试后已恢复深色 + 晨雾。crash buffer 为空。`dumpsys gfxinfo` 首页脚本滚动基线/复测均 1 jank 帧（0.04%）、p90 18ms；该粗场景未体现可分辨差异，不等同于 Perfetto 帧级结论。

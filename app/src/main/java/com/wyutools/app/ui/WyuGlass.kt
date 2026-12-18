@@ -218,6 +218,12 @@ private const val CompactGlassBlurRadius = 30f
  * [samplePageContent] and a click are mutually exclusive. A surface that reads
  * the live page cannot also be recorded as part of that page — the glass would
  * end up sampling a layer that contains its own copy.
+ *
+ * [glassChildren] opts a preset-wallpaper card into exporting its surface for
+ * descendants that explicitly sample `LocalGlassBackdrop` / `LocalBlurBackdrop`.
+ * Preset cards and their wrapped buttons are solid glass now, so the exported
+ * surface layer is on demand there. Custom-wallpaper photos keep the live path
+ * and still export it, because their buttons and capsules sample the card face.
  */
 @Composable
 fun Card(
@@ -230,6 +236,7 @@ fun Card(
     @Suppress("UNUSED_PARAMETER") pressFeedbackType: PressFeedbackType = PressFeedbackType.None,
     @Suppress("UNUSED_PARAMETER") showIndication: Boolean = false,
     @Suppress("UNUSED_PARAMETER") holdDownState: Boolean = false,
+    glassChildren: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -255,7 +262,12 @@ fun Card(
     // exportedBackdrop 录的是卡片表面本身（onDrawBehind + backdrop + surface/front），
     // 不含 content，所以按钮采它不会自引用。GlassSurface 内部还会把它作为
     // LocalControlLensBackdrop 提供给 content，透镜采样同样落在卡片表面上。
-    val cardLensBackdrop = rememberLayerBackdrop()
+    //
+    // 预设壁纸下卡片和包装过的按钮都已纯色化，绝大多数卡片没有子控件再读这份
+    // 表面层；以前无条件导出会让库在每次绘制卡片时都 recordLayer 一整张卡片。
+    // 预设卡片改为显式声明 glassChildren 才建层；自定义照片保留原来的实时路径。
+    val exportCardLens = wallpaper == WyuWallpaper.Custom || glassChildren
+    val cardLensBackdrop = if (exportCardLens) rememberLayerBackdrop() else null
     CompositionLocalProvider(
         LocalContentColor provides colors.contentColor,
         LocalGlassContentColor provides colors.contentColor,
@@ -271,10 +283,14 @@ fun Card(
             contentAlignment = Alignment.TopStart,
             exportedBackdrop = cardLensBackdrop,
         ) {
-            CompositionLocalProvider(
-                LocalGlassBackdrop provides cardLensBackdrop,
-                LocalBlurBackdrop provides cardLensBackdrop,
-            ) {
+            if (cardLensBackdrop != null) {
+                CompositionLocalProvider(
+                    LocalGlassBackdrop provides cardLensBackdrop,
+                    LocalBlurBackdrop provides cardLensBackdrop,
+                ) {
+                    Column(modifier = Modifier.padding(insideMargin), content = content)
+                }
+            } else {
                 Column(modifier = Modifier.padding(insideMargin), content = content)
             }
         }

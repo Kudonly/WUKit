@@ -237,6 +237,19 @@ fun WyuPageScaffold(
             scope = scope,
         )
     }
+    // 顶栏渐变遮罩的 alpha 只在零与非零之间切换 active；具体渐变值仍在
+    // progressiveBlurBackdrop 的 graphicsLayer 里读取，滚动时只更新 alpha，
+    // 不会因为连续数值触发重组或重装滤镜。active=false 时库会把采样源换成
+    // emptyBackdrop，真正卸掉全宽渐进模糊的输入，而不只是把结果画成透明。
+    val topMaskAlpha = remember(currentProgress, pull, maskBaseAlpha) {
+        {
+            val p = maxOf(currentProgress.value(), pull.collapseBoost).coerceIn(0f, 1f)
+            (maskBaseAlpha + (1f - maskBaseAlpha) * p).coerceIn(0f, 1f)
+        }
+    }
+    val topMaskActive by remember(topMaskAlpha) {
+        derivedStateOf { topMaskAlpha() > 0f }
+    }
     // Two recorded layers: the page background (wallpaper/brush) and the scrolling
     // content. Page chrome glass (top bar buttons, floating tabs) samples their
     // combination so it frosts both wallpaper and scrolled content, while cards in
@@ -280,7 +293,10 @@ fun WyuPageScaffold(
         Box(
             Modifier
                 .matchParentSize()
-                .layerBackdrop(backgroundBackdrop)
+                // 与 bodyBackdrop 一样复用同一次录制：壁纸只在录 display list 时
+                // 执行一次，再直接回放，不再每轮先 drawContent 直绘一遍、又录一遍。
+                // 这一层只画壁纸（gradient / 自定义照片），不读取任何子级玻璃层。
+                .layerBackdrop(backgroundBackdrop, reuseContent = true)
                 .trackBackdropPosition(backgroundBackdrop)
                 .drawBehind {
                     // One morph capture frame records home with its wallpaper
@@ -338,11 +354,8 @@ fun WyuPageScaffold(
                 val maskPlaceables = subcompose("wyu-top-mask") {
                     WyuTopBarMask(
                         backdrop = chromeBackdrop,
-                        alpha = {
-                            val p = maxOf(currentProgress.value(), pull.collapseBoost)
-                                .coerceIn(0f, 1f)
-                            (maskBaseAlpha + (1f - maskBaseAlpha) * p).coerceIn(0f, 1f)
-                        },
+                        active = topMaskActive,
+                        alpha = topMaskAlpha,
                         blur = topBarBlur,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -401,6 +414,7 @@ private fun PageGlassBackdrop(
 @Composable
 private fun WyuTopBarMask(
     backdrop: Backdrop,
+    active: Boolean,
     alpha: () -> Float,
     blur: Boolean,
     modifier: Modifier = Modifier,
@@ -409,7 +423,7 @@ private fun WyuTopBarMask(
     Box(
         modifier.progressiveBlurBackdrop(
             backdrop = backdrop,
-            active = true,
+            active = active,
             alpha = alpha,
             maxRadius = 24.dp,
         ),

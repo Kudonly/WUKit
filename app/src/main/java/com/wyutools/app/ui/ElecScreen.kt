@@ -1699,6 +1699,11 @@ private fun RemainingSparkline(values: List<Float>, modifier: Modifier = Modifie
  * Holds the outgoing value briefly, then crossfades it with a Gaussian blur so
  * refreshed readings do not snap. Only the value itself is blurred; the card
  * surface and the static labels stay untouched.
+ *
+ * The outgoing value is the only one with a blur effect: it keeps the original
+ * `0 -> ElecValueBlurDp` defocus curve while fading out. The incoming value
+ * simply fades in sharp, so the transition owns at most one RenderEffect
+ * instead of blurring both texts in parallel.
  */
 @Composable
 private fun <T> BlurredValue(
@@ -1725,17 +1730,11 @@ private fun <T> BlurredValue(
         previous = null
     }
     Box(modifier = modifier.animateContentSize(tween(ElecValueFadeMillis))) {
-        Box(
-            modifier = Modifier
-                .alpha(progress.value)
-                .blur(
-                    radius = (ElecValueBlurDp * (1f - progress.value)).dp,
-                    edgeTreatment = BlurredEdgeTreatment.Unbounded,
-                ),
-        ) {
+        Box(modifier = Modifier.alpha(progress.value)) {
             content(current)
         }
         previous?.let { old ->
+            // progress=0 时 blur(0.dp) 不创建效果层；之后旧值一边模糊一边淡出。
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
