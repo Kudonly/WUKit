@@ -119,7 +119,7 @@ private fun LoggedOutContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(horizontal = 24.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -188,7 +188,7 @@ private fun LoggedOutContent(
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                 InfoRow(
                     icon = Icons.Outlined.School,
                     title = "教务系统",
@@ -246,7 +246,7 @@ private fun LoggedInContent(
             val dept = if (demoMode) DemoDept else condenseDept(profile.dept)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -289,7 +289,7 @@ private fun LoggedInContent(
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier

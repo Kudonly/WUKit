@@ -241,8 +241,8 @@ fun SettingsScreen(
                     modifier = Modifier.padding(
                         start = 20.dp,
                         end = 14.dp,
-                        top = 14.dp,
-                        bottom = 14.dp,
+                        top = 12.dp,
+                        bottom = 12.dp,
                     ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -273,7 +273,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "通透度",
@@ -337,7 +337,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                     // 拖动中只改这里，松手才写进 Appearance：字号一变整页都要重新
                     // 排版，实时生效会让滑条自己跟着跳，手指像拖不动。
                     var dragScale by remember { mutableStateOf<Float?>(null) }
@@ -412,7 +412,7 @@ fun SettingsScreen(
                     .padding(horizontal = 20.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -445,7 +445,7 @@ fun SettingsScreen(
                 pressFeedbackType = PressFeedbackType.Sink,
                 onClick = { palettePickerOpen = true },
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -495,7 +495,7 @@ fun SettingsScreen(
                 onClick = ::checkUpdate,
             ) {
                 Row(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -537,7 +537,7 @@ fun SettingsScreen(
                 onClick = { openLink(GitHubUrl) },
             ) {
                 Row(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -863,7 +863,7 @@ private fun CustomBrightnessCard(
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "背景亮度",

@@ -208,3 +208,10 @@
   - `ElecScreen` 充值弹窗由状态生成 title/summary（删除 `RechargeDialogHeader`），三种状态正文统一起点；成功态居中排版；`SliderCaptchaDialog` 标题/右上角刷新与关闭图标走统一头部，画布宽度 280→248 适配内容区。
 - **我的 / 设置卡片收窄**：两页卡片页边距 16dp→20dp（设置页壁纸横向选择器同步 20dp；`MeScreen` 两处空/登录态容器同步），卡片更接近旧版视觉宽度。
 - 编译 + release 构建通过，真机验证：成绩/绩点切换（选中拇指跟随正常）、成绩分析单、学术详情、课表设置、课程详情、洗澡修改宿舍、电费充值、电费宿舍信息、我的、设置。
+
+
+## 10. 进度快照（2026-12-18 08:15，WIP 包 `wyu-tabs-restore-20261218-0815.apk`）
+
+- **恢复 `GlasmioSegmentedControl` 玻璃胶囊切换条**：`WyuFloatingTabs` 去掉上节的自绘拇指，改回 `GlassSurface` 胶囊包 `GlasmioSegmentedControl`（`backdrop = LocalGlassBackdrop.current`，高 38dp），保留按压拉伸/拖动的玻璃透镜指示器。
+- **预约时段弹窗时间按钮去纯色**：`WyuDialogOption` 不再传 `Color.Transparent`（会被 `WyuGlass.Button` 判成 prominent 主色实心），恢复 `ButtonDefaults.buttonColors()` 的 Regular 玻璃底。
+- **我的 / 设置卡片压缩纵向高度**：两页卡片内边距由 20dp 统一降为 `horizontal = 20dp, vertical = 12dp`（我的页 14dp、未登录卡片 18/14dp，设置「深浅色模式」行上下 12dp，`CustomBrightnessCard` 上下 12dp）。

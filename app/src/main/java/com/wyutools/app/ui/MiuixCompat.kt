@@ -234,8 +234,6 @@ fun WyuDialogOption(
         minHeight = 50.dp,
         cornerRadius = 20.dp,
         colors = ButtonDefaults.buttonColors(
-            color = Color.Transparent,
-            disabledColor = Color.Transparent,
             contentColor = WyuColorScheme.current.onBackground,
             disabledContentColor = WyuColorScheme.current.onSurfaceVariantSummary
                 .copy(alpha = 0.5f),
