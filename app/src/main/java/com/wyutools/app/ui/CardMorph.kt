@@ -208,6 +208,30 @@ private fun DrawScope.drawCardSurface(image: ImageBitmap, rect: Rect, alpha: Flo
  * 它下面。底行整行保留（已由 [cornerFilled] 补成实色），两端圆角也拿到卡片
  * 自己的边缘色。
  */
+/**
+ * 卡片底部拉伸填充的范围：从卡片底边圆角的起点一直盖到窗口底边。
+ *
+ * 只从 content.bottom 开始铺时，卡片自己那两个底角的圆角弧线外侧、窗口
+ * 圆角内侧那一小块（月牙/三角）不属于卡片层，填充又没伸上来，就露出后面
+ * 的 live 首页/页面，看起来像缺了一角。把填充向上扩一个「缩放后的卡片
+ * 圆角」垫在卡片底下：卡片自己的圆角仍画在填充上面，弧线外的缺口被同色
+ * 底行填满。
+ */
+private fun morphCardCornerRadius(cardRadiusPx: Float, content: Rect, sourceWidth: Float): Float =
+    if (sourceWidth > 0f) cardRadiusPx * (content.width / sourceWidth) else cardRadiusPx
+
+private fun morphCardFootRect(
+    hole: MorphHole,
+    content: Rect,
+    cardRadiusPx: Float,
+    sourceWidth: Float,
+): Rect {
+    val corner = morphCardCornerRadius(cardRadiusPx, content, sourceWidth)
+        .coerceAtMost(content.height * 0.5f)
+    val top = (content.bottom - corner - 1f).coerceAtLeast(hole.rect.top)
+    return Rect(hole.rect.left, top, hole.rect.right, hole.rect.bottom)
+}
+
 private fun DrawScope.drawFoot(strip: ImageBitmap, rect: Rect, alpha: Float) {
     if (alpha <= 0f || strip.width <= 0 || rect.width <= 0f || rect.height <= 0.5f) return
     // 采样行是整行、已把圆角外补成实色（[cornerFilled]），所以横向拉满窗口
@@ -1609,20 +1633,26 @@ internal fun CardMorphOverlay(
                 val content = tileContentRect(hole.rect, lw, lh)
                 when (style) {
                     WyuMorphStyle.Card -> {
-                        if (layerArtwork > 0.001f) {
-                            clipPath(holePath) {
-                                drawLiveSurfaceAlpha(live, content, layerArtwork)
-                            }
-                        }
-                        val footTop = content.bottom
-                        val footRect = Rect(hole.rect.left, footTop, hole.rect.right, hole.rect.bottom)
-                        if (layerFoot > 0.001f && hole.rect.bottom - footTop > 0.5f) {
+                        // 填充先画、卡片后画：填充向上盖到卡片底角圆角的起点，
+                        // 圆角弧线外那小块缺口由底行颜色补上，卡片圆角压在它上面。
+                        val footRect = morphCardFootRect(hole, content, snapshot.radiusPx, lw)
+                        if (layerFoot > 0.001f && footRect.height > 0.5f) {
                             clipPath(holePath) {
                                 if (texture?.footStrip != null) {
-                                    // 原算法：cornerFilled 后的底边整行1px拉满 foot。
+                                    // 原算法：cornerFilled 后的底边整行1px拉伸。
                                     drawFoot(texture.footStrip, footRect, layerFoot)
-                                } else if (layerFoot > 0.001f) {
+                                } else {
                                     drawMorphSurfaceFill(footRect, snapshot.fillColors, layerFoot)
+                                }
+                            }
+                        }
+                        if (layerArtwork > 0.001f) {
+                            val liveRadius = morphCardCornerRadius(snapshot.radiusPx, content, lw)
+                            clipPath(holePath) {
+                                // 卡片自己的圆角形状裁掉 live 层角外那圈自带阴影，
+                                // 否则它会盖在底下的填充上，圆角外仍是一块灰。
+                                clipPath(squirclePath(content, liveRadius)) {
+                                    drawLiveSurfaceAlpha(live, content, layerArtwork)
                                 }
                             }
                         }
@@ -1924,17 +1954,21 @@ internal fun CardReturnOverlay(
                     val texture = live.fillTexture
                     when (style) {
                         WyuMorphStyle.Card -> {
-                            drawLiveSurface(live, content)
-                            val footTop = content.bottom
-                            val footRect = Rect(hole.rect.left, footTop, hole.rect.right, hole.rect.bottom)
-                            if (hole.rect.bottom - footTop > 0.5f) {
+                            // 与打开方向同规则：填充先铺到卡片底角圆角起点，卡片
+                            // 的 live 圆角压在上面，圆角弧线外的缺口不再是空的。
+                            val footRect = morphCardFootRect(hole, content, snapshot.radiusPx, lw)
+                            if (footRect.height > 0.5f) {
                                 if (texture?.footStrip != null) {
-                                    // 与旧实现相同的底行纹理拉伸：不透明满画，
-                                    // 页面快照最后画并以 pageAlpha 淡出。
                                     drawFoot(texture.footStrip, footRect, 1f)
                                 } else {
                                     drawMorphSurfaceFill(footRect, snapshot.fillColors, 1f)
                                 }
+                            }
+                            // 裁到卡片圆角内再画 live 层：层里圆角外那圈卡片阴影
+                            // 不能盖到填充上，不然填充铺好了角里还是灰的。
+                            val liveRadius = morphCardCornerRadius(snapshot.radiusPx, content, lw)
+                            clipPath(squirclePath(content, liveRadius)) {
+                                drawLiveSurface(live, content)
                             }
                         }
                         WyuMorphStyle.Tile -> {
