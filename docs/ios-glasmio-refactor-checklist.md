@@ -890,3 +890,12 @@
   - 打断打开反向：`CardMorphOverlay` 新增 `liveBackground = openCancel.value && backStack.lastOrNull() != morph.route`；cancel 已 pop 回 home 后不再画 captured `MorphBackdrop`（pop 前仍画，打开阶段要求 captured 背景）；`CardMorphOverlay` 基础打开路径不变。
 - 效果：正常返回、返回途中重开、打断打开三种路径背景都是真实 live home（卡片圆角/阴影/主题玻璃由 home 自己画），矩形洞和直角填充块不再存在；长按放大卡片的 capture 不再用于返回，超界残影消失；打开方向 captured 捕获/算法不变。
 - 验证：真机 `wyu_motion_speed=0.3/0.4` 录屏+逐帧抽帧看正常返回、打断打开、长按后启动返回三条路径：cutout 矩形消失、卡片四角无直角块、源卡无双影、背景卡片不偏移；crash buffer 空。`assembleRelease` 成功，`git diff --check` 通过。APK `wyu-livehome3-20261220-0040.apk` 已装机（设备 192.168.1.190:43165）。测完已把 `wyu_motion_speed` 恢复为 0.1。基线 18761f5。
+
+## 66. 修正 65：返回必须保持源槽隐藏（否则双卡），并恢复背景缩放回弹（00:47）
+
+用户对 65 反馈两条：①「相当于卡片下面一层又叠了一层卡片」——65 删了返回的 `holdFlying`/`replaceFlying` 分支，live 首页源槽一直画着源卡，同时窗口内 `drawLiveSurface` 也画同一张卡，两层叠在一起；②「退出动画背景缩放也给搞没了，给我恢复」——65 把 `CardReturnOverlay` 的 `applyContent` 锁死在 1，`contentProgress` 的 1→0→1 缩放回弹没了。
+
+- 修法（均只在返回路径）：
+  - `MainActivity.closeTool` 恢复 `WyuMorphPageState.holdFlying(session.id, toolRoute)`；`settleMorphState` 的 `replaceFlying` 恢复 `liveReturn?.let { it.session.id to it.route }`。源槽由 `flyingRoute` 在卡片展示处隐藏，窗口内池化 live surface 是唯一可见的卡片副本，落地 `onHandedOff` 时才 `releaseFlying` 交回源卡。
+  - `CardReturnOverlay` 恢复 `raw.animateExit(1f) { applyContent((1f - it).coerceIn(0f, 1f)) }`（尾部 `applyContent(1f)`），背景 live 首页重新跟随 exit 弹簧缩放/下沉回弹。65 担心的双影不成立：源槽是空的，缩放后的 live home 不会和窗口内的卡片叠影。
+- 验证：0.1/0.3 倍速录屏逐帧看正常返回（含「常用」首页）、长按放大启动返回、点开后立即打断三条路径：只有窗口内一张卡片、背景卡片随 `contentProgress` 下沉/缩放后回弹、源槽落地瞬间恢复、长按超界残影无、crash 空。`assembleRelease` 成功，install 成功；`wyu_motion_speed` 已恢复 1。APK `wyu-livehome5-20261220-0047.apk`。

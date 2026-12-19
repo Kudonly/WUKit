@@ -375,14 +375,15 @@ fun WyuApp(
             WyuMorphPageState.contentProgress = 1f
         }
         WyuMorphPageState.morphSettled = cardMorph == null
-        // The source slot stays empty only while an *opening* window is in
-        // flight: its destination page is covering home anyway. A returning
-        // window paints its own shrinking page while the live home — card,
-        // shadow and all — stays visible around it, so the slot is never
-        // hidden on the way home.
+        // The source slot stays empty for exactly as long as one of its copies
+        // is in flight, and is handed back the frame the return lands — the
+        // window covers the slot at that instant, so the swap has nothing to
+        // show. The background is the live home itself (other cards, shadow,
+        // wallpaper), never a captured bitmap that would need erasing.
         WyuMorphPageState.replaceFlying(
             listOfNotNull(
                 cardMorph?.let { it.session.id to it.route },
+                liveReturn?.let { it.session.id to it.route },
             ),
         )
         // Only the live (non-retiring) return owns NavHost pop transitions.
@@ -698,6 +699,10 @@ fun WyuApp(
                 null,
                 style = morphStyles[toolRoute] ?: WyuMorphStyle.Tile,
             )
+            // The return window paints its own copy of the card through the
+            // pooled live surface; the live slot underneath must stay empty or
+            // the two copies stack into a visible double card.
+            WyuMorphPageState.holdFlying(session.id, toolRoute)
             closeCaptureJob = scope.launch {
                 val page = recordNavHostPage()
                 val live = returnMorph?.takeIf { it.session.id == session.id } ?: return@launch

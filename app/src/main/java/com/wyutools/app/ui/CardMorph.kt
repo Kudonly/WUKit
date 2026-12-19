@@ -1714,9 +1714,11 @@ internal fun CardReturnOverlay(
             WyuMorphPageState.contentProgress = value
         }
     }
-    // The live home itself is the background for the whole return: the source
-    // card, its shadow and the wallpaper are the real composables underneath,
-    // never a captured bitmap that would have to be erased back out.
+    // The live home itself is the background for the whole return: the real
+    // wallpaper and neighbouring cards are the live composables underneath,
+    // never a captured bitmap that would have to be erased back out. Only the
+    // source slot is held empty (flyingRoute) while this window paints its own
+    // copy of the card — otherwise the card would appear twice.
     val pageImage = remember(page) { page?.asImageBitmap() }
     val target = rememberStartBounds(snapshot)
     val screenRadius = rememberScreenCornerRadiusPx()
@@ -1761,14 +1763,12 @@ internal fun CardReturnOverlay(
             // backdrop.close() 仍发一次，只为让这个 session 的私有时钟走到
             // 终态后可以正常 dispose（背景不再画 captured 层）。
             if (!retiring) backdrop.close()
-            // The live home stays at rest behind the window: its real cards
-            // are the background now, so scaling/shifting the page through
-            // contentProgress would misalign every card against the window's
-            // geometry (and stack a shifted live card under the same card
-            // drawn inside the window as a double image). The rebound is the
-            // window itself riding past the card and back on the exit spring.
-            applyContent(1f)
-            raw.animateExit(1f)
+            // Underdamped: the window carries its momentum a little past the
+            // card and the spring pulls it back through it. 真实 Home 的
+            // contentProgress 由同一个 exit 弹簧驱动（1→0 收拢，过冲到负再
+            // 回到 1），就是背景的缩放回弹；源槽在飞行期间是空的
+            // （flyingRoute），所以缩放后的 live home 不会和窗口内那张卡片叠影。
+            raw.animateExit(1f) { applyContent((1f - it).coerceIn(0f, 1f)) }
             applyContent(1f)
             landed = true
             if (!retiring) {
