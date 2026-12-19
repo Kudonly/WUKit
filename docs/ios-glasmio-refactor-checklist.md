@@ -877,3 +877,16 @@
 - **保留**：5f9bc74的A（normal opening不再用缩放page截图叠live destination；真实alpha live layer；原foot/column）、B（opening source seal，return每draw从真实Home record）、morph期间page-local glass源/homeCapturePending、全局去冻结、live surface/pool、原底部填充算法、去ghost/per-session/yield等。只撤C所涉代码，其它没有回退。
 - 说明：撤C后，当时用户报告的“回弹时四周略浅于壁纸的captured halo”可能仍存在（这正是C想修但失败的副作用）；这次优先恢复你指出的更严重回归：完整回弹和卡片不错位。若halo仍在，后续需在不改变真实Home contentProgress、不撤掉原捕获回弹的前提下单独调背景匹配，不能再提前露真实缩放中的Home。
 - 验证：assembleRelease成功，git diff --check通过；zipalign-P16 OK；install-r成功 lastUpdate21:10:32 pid19534 crash空。`wyu-returnrestore-20261218-2110.apk` 7,038,831B sha256 `828e61041b364593ceaee84aa14bfd3db3170343c710606b224e1b67049036bb`。设备speed当前1（用户侧设置，未改）。只编译安装启动/代码审查，用户自验正常退场回弹恢复且其它卡片位置正常。基线bd7d078。
+
+## 65. 返回改用 live 首页当背景，不画 home capture，根治自动画矩形洞/放大残影与圆角外直角填充（00:40，产物 `wyu-livehome3-20261220-0040.apk`）
+
+用户：先反馈「首页卡片返回时原来位置阴影覆盖不全导致观感异常 / 叠了一层没覆盖阴影的背景遮罩 / 直角变」，又反馈长按放大启动后返回「超出原位的部分被截取残影」，再指定「直接返回时用 live 首页当背景、不画 home capture 根治」；并圈出截图里卡片底部圆角外露出的方形填充块要求修掉。
+
+- 根因统一：返回 `CardReturnOverlay` 画的是捕获的 home 位图（`SharedHomeLayers` wallpaper+content），而 `cutOutMorphSource` 用 `bounds±3px` 的**直角矩形 CLEAR** 把源卡片从 content 里擦掉→返回落地段（或回弹缩过卡片时）洞的直角边/外扩 3px 从卡片圆角外露出=方角填充块/阴影不全；长按放大启动时卡片像素超出 bounds，擦除范围罩不住→残影。只要返回还在画捕获位图，就要靠几何去裁，裁不准。
+- 改法（MainActivity.kt + CardMorph.kt）：
+  - `CardReturn` 删 `home: SharedHomeLayers?`；`closeTool` 不再 `holdFlying(session.id, toolRoute)`、不传 home；`preemptForInput` 里 abandoned 的 CardReturn 删 `home=opening.home`；`settleMorphState` 的 `replaceFlying` 只保留 `cardMorph`（仅打开飞行时隐藏源卡），返回不再隐藏 live 源卡。
+  - `CardReturnOverlay` 删 `home` 参数、`wallpaperImage/contentImage` 以及外层 `clipPath(Difference){ MorphBackdrop(...) }` captured 背景整块；保留 Canvas：`dim` 遮罩、窗口内 live surface/foot、page snapshot 淡出、落地 `onHandedOff()+handingOff=true` 停画。删掉 `backdrop.awaitAtRest()` 等待（只保留 `backdrop.close()` 让本 session 私有 backdrop 时钟走到终态可 dispose），raw 到 1 就落地上 swap。
+  - live 首页在返回/重开期间保持 rest：`CardReturnOverlay` 不再用 `raw` 驱动 `contentProgress`（`raw.animateExit(1f)`、reopen `raw.animateOpen(0f)`，前后 `applyContent(1f)`）。若还原第63/64节那样 1→0→1 缩放，live home 真实卡片会缩小4%+下沉16dp，与窗口内 live surface 的 target 几何错位→源卡双影＋所有背景卡片错位（正是第64节回退的原因）。回弹改由窗口自身 exit spring 承担（过冲缩进卡片再回弹），背景真实卡片固定可见。
+  - 打断打开反向：`CardMorphOverlay` 新增 `liveBackground = openCancel.value && backStack.lastOrNull() != morph.route`；cancel 已 pop 回 home 后不再画 captured `MorphBackdrop`（pop 前仍画，打开阶段要求 captured 背景）；`CardMorphOverlay` 基础打开路径不变。
+- 效果：正常返回、返回途中重开、打断打开三种路径背景都是真实 live home（卡片圆角/阴影/主题玻璃由 home 自己画），矩形洞和直角填充块不再存在；长按放大卡片的 capture 不再用于返回，超界残影消失；打开方向 captured 捕获/算法不变。
+- 验证：真机 `wyu_motion_speed=0.3/0.4` 录屏+逐帧抽帧看正常返回、打断打开、长按后启动返回三条路径：cutout 矩形消失、卡片四角无直角块、源卡无双影、背景卡片不偏移；crash buffer 空。`assembleRelease` 成功，`git diff --check` 通过。APK `wyu-livehome3-20261220-0040.apk` 已装机（设备 192.168.1.190:43165）。测完已把 `wyu_motion_speed` 恢复为 0.1。基线 18761f5。

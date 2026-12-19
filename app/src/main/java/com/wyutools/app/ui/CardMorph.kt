@@ -1282,6 +1282,11 @@ internal fun CardMorphOverlay(
     /** A morph started by interrupting another one must not pull the page
      *  down and shrink it a second time. The page is already at rest. */
     suppressPageSettle: Boolean = false,
+    /** BACK interrupted this opening and the page has already left the host:
+     *  the live home is on screen underneath again, so the captured home
+     *  backdrop is dropped for the reverse move and the real home shows
+     *  around the shrinking window instead. */
+    liveBackground: Boolean = false,
     onCovered: () -> Unit,
     onFinished: () -> Unit,
     onCancelled: () -> Unit,
@@ -1499,16 +1504,18 @@ internal fun CardMorphOverlay(
                     }
                 },
         ) {
-            MorphBackdrop(
-                wallpaper = wallpaperImage,
-                content = contentImage,
-                // Both come from the window-independent clocks. Whether
-                // this window is opening, being cancelled or replacing another
-                // one, these are the values already on screen and they keep
-                // moving from there — no reset to the resting scale.
-                strength = { backdrop.travel.value },
-                wallpaperStrength = { backdrop.wallpaper.value },
-            )
+            if (!liveBackground) {
+                MorphBackdrop(
+                    wallpaper = wallpaperImage,
+                    content = contentImage,
+                    // Both come from the window-independent clocks. Whether
+                    // this window is opening, being cancelled or replacing another
+                    // one, these are the values already on screen and they keep
+                    // moving from there — no reset to the resting scale.
+                    strength = { backdrop.travel.value },
+                    wallpaperStrength = { backdrop.wallpaper.value },
+                )
+            }
         }
         Canvas(Modifier.fillMaxSize()) {
             // 落地那帧源槽已经交回 live 元素（图标/卡片）。窗口里若再画一遍
@@ -1645,9 +1652,12 @@ internal fun CardMorphOverlay(
 
 /**
  * Returns to the card: the window condenses the page snapshot back into the
- * originating card while the home backdrop grows, sharpens and undims from the
- * state the open morph left it in, so by the time the card lands the background
- * is already the live home.
+ * originating card while the **live home** stays underneath and becomes the
+ * background again — no captured home bitmap is painted on the way back.
+ *
+ * 返回全程背景就是真实的 live 首页：卡片、圆角、阴影、壁纸都由 home 自己
+ * 绘制。所以不存在「捕获位图把源卡片擦成矩形洞」那层东西，圆角下方不会
+ * 再露出直角填充块，长按放大过的卡片也不会有超出 bounds 的残影。
  *
  * The page itself has already left the host when the return starts: drawing
  * the window from the page snapshot lets home compose (and lay out) during the
@@ -1662,7 +1672,6 @@ internal fun CardReturnOverlay(
     page: Bitmap?,
     /** The mask baked into [page]'s pixels; see [CardMorphOverlay]. */
     pageMask: PageMask?,
-    home: SharedHomeLayers?,
     reopenRequested: Boolean,
     style: WyuMorphStyle,
     onTap: () -> Unit,
@@ -1705,9 +1714,9 @@ internal fun CardReturnOverlay(
             WyuMorphPageState.contentProgress = value
         }
     }
-    // The same persistent live layer used by the opening and the home card.
-    val wallpaperImage = remember(home?.wallpaper) { home?.wallpaper?.asImageBitmap() }
-    val contentImage = remember(home?.content) { home?.content?.asImageBitmap() }
+    // The live home itself is the background for the whole return: the source
+    // card, its shadow and the wallpaper are the real composables underneath,
+    // never a captured bitmap that would have to be erased back out.
     val pageImage = remember(page) { page?.asImageBitmap() }
     val target = rememberStartBounds(snapshot)
     val screenRadius = rememberScreenCornerRadiusPx()
@@ -1731,7 +1740,7 @@ internal fun CardReturnOverlay(
     // 本窗口的关闭只驱动自己 session 的 backdrop/raw Animatable。被标记
     // retiring 的窗口保持自己的轨迹收尾，不触碰新窗口的时钟。reopen 只重定向
     // 本窗口，不重启别的动画；key 不含输入 epoch，所以新 tap 不会取消旧窗口。
-    LaunchedEffect(snapshot, page, home, reopenRequested) {
+    LaunchedEffect(snapshot, page, reopenRequested) {
         if (page == null) {
             // A parallel close whose snapshot never arrived has drawn nothing.
             // Detach it at once so it cannot leave a stuck overlay behind.
@@ -1742,34 +1751,28 @@ internal fun CardReturnOverlay(
             // Re-opening after a partial close is an open, not a close. This
             // session's own backdrop turns around from its current pull.
             backdrop.open()
-            raw.animateOpen(0f) { applyContent(1f - it) }
+            // The live home stays at rest here as well; the window grows back
+            // over it without dragging the page around.
+            applyContent(1f)
+            raw.animateOpen(0f)
             // The page stayed composed underneath, so it can simply be handed back.
             onReopened()
         } else {
-            // 窗口沿 exit 曲线回家，本 session 的 backdrop 用自己的更软弹簧
-            // 尾随，壁纸最后停。非 retiring 必须三者都到静止后才卸 overlay。
-            // retiring 是从完整 opening 中途转来的话，它的私有时钟仍沿自己的
-            // 当前目标走；不再像全局时钟时代那样依赖新窗口接管。
+            // backdrop.close() 仍发一次，只为让这个 session 的私有时钟走到
+            // 终态后可以正常 dispose（背景不再画 captured 层）。
             if (!retiring) backdrop.close()
-            coroutineScope {
-                launch {
-                    // Underdamped: the window carries its momentum a little
-                    // past the card and the spring pulls it back through it.
-                    // 真实 Home 的contentProgress仍由exit弹簧驱动，但全程由
-                    // captured MorphBackdrop盖住；raw过1回落时捕获背景的travel
-                    // 弹簧继续原回弹。落地后才交回rest的真实Home。
-                    raw.animateExit(1f) { applyContent((1f - it).coerceIn(0f, 1f)) }
-                }
-                // Hold the window until the backdrop is home, so the swap
-                // happens under pixels that look unchanged.
-                launch { if (!retiring) backdrop.awaitAtRest() }
-            }
+            // The live home stays at rest behind the window: its real cards
+            // are the background now, so scaling/shifting the page through
+            // contentProgress would misalign every card against the window's
+            // geometry (and stack a shifted live card under the same card
+            // drawn inside the window as a double image). The rebound is the
+            // window itself riding past the card and back on the exit spring.
+            applyContent(1f)
+            raw.animateExit(1f)
             applyContent(1f)
             landed = true
             if (!retiring) {
-                // 源槽交回 live，同一帧窗口停画：窗口里露出的是 live 元素本身，
-                // 窗口外是同一画面的 home 捕获，overlay 下一帧直接卸掉。
-                // （不再有落地后的淡出——那段透明过渡里快照与 live 会叠在一起。）
+                // 落地：同一帧窗口停画，屏幕上留下的是 home 自己的真实卡片。
                 onHandedOff()
                 handingOff = true
             }
@@ -1779,13 +1782,13 @@ internal fun CardReturnOverlay(
         }
     }
 
-    // The home is a still capture for the whole return: nothing the live page
-    // does can be seen through it. When a tab switch begins underneath, the
-    // whole window stands down — capture, scrim and the card still flying home —
+    // The live home is the background for the whole return (no captured
+    // backdrop to fall back to). When a tab switch begins underneath, the
+    // whole window stands down — scrim and the card still flying home —
     // because a page that is already switching must not have a page-shaped
     // window sweeping across it. What is left of the move is invisible, so the
     // overlay detaches as soon as the fade is done instead of holding
-    // `returnSettling` (and the source card's hole) for a move nobody can see.
+    // `returnSettling` for a move nobody can see.
     LaunchedEffect(snapshot) {
         snapshotFlow { WyuMorphPageState.homePagerMoving }.first { it }
         yielded.value = true
@@ -1832,46 +1835,8 @@ internal fun CardReturnOverlay(
                     },
             )
         }
-        // The live page shows through the shrinking window, exactly as it does
-        // while opening; until the snapshot is ready nothing is covered.
-        // A retiring close is only its own window — no full-screen home
-        // capture — so the new morph (and its live destination page) shows
-        // through everywhere else from the first frame.
-        if (page != null && (!retiring || (!everCovered && !newMorphOnScreen))) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        // The cut-out follows the window's overshoot frame for
-                        // frame: if it kept the un-overshot rect, the dip past
-                        // the card would leave a ring that the backdrop no
-                        // longer covers.
-                        val hole = morphHole(
-                            progress = 1f - raw.value,
-                            start = target,
-                            width = size.width,
-                            height = size.height,
-                            startRadius = snapshot.radiusPx,
-                            screenRadius = screenRadius,
-                            style = style,
-                            allowOvershoot = true,
-                        )
-                        clipPath(squirclePath(hole.rect, hole.radius), ClipOp.Difference) {
-                            this@drawWithContent.drawContent()
-                        }
-                    },
-            ) {
-                MorphBackdrop(
-                    wallpaper = wallpaperImage,
-                    content = contentImage,
-                    // The two clocks the opening left behind, still running.
-                    // Only `travel` is underdamped (icon rebound); the
-                    // wallpaper stays critically damped. Neither restarts here.
-                    strength = { backdrop.travel.value },
-                    wallpaperStrength = { backdrop.wallpaper.value },
-                )
-            }
-        }
+        // 返回背景直接是 live 首页（真实卡片/阴影/壁纸），不再画捕获的
+        // home 位图。这样源槽无需擦除矩形，圆角外也永远不会出现直角填充块。
         Canvas(
             Modifier
                 .fillMaxSize(),

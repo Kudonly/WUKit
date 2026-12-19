@@ -375,13 +375,14 @@ fun WyuApp(
             WyuMorphPageState.contentProgress = 1f
         }
         WyuMorphPageState.morphSettled = cardMorph == null
-        // The source slot stays empty for exactly as long as one of its copies
-        // is in flight, and is handed back the frame the overlay comes off — the
-        // window covers the slot at that instant, so the swap has nothing to show.
+        // The source slot stays empty only while an *opening* window is in
+        // flight: its destination page is covering home anyway. A returning
+        // window paints its own shrinking page while the live home — card,
+        // shadow and all — stays visible around it, so the slot is never
+        // hidden on the way home.
         WyuMorphPageState.replaceFlying(
             listOfNotNull(
                 cardMorph?.let { it.session.id to it.route },
-                liveReturn?.let { it.session.id to it.route },
             ),
         )
         // Only the live (non-retiring) return owns NavHost pop transitions.
@@ -695,10 +696,8 @@ fun WyuApp(
                 toolRoute,
                 snapshot,
                 null,
-                homeLayers[toolRoute],
                 style = morphStyles[toolRoute] ?: WyuMorphStyle.Tile,
             )
-            WyuMorphPageState.holdFlying(session.id, toolRoute)
             closeCaptureJob = scope.launch {
                 val page = recordNavHostPage()
                 val live = returnMorph?.takeIf { it.session.id == session.id } ?: return@launch
@@ -792,7 +791,6 @@ fun WyuApp(
                     snapshot = opening.snapshot,
                     page = opening.page,
                     pageMask = opening.pageMask,
-                    home = opening.home,
                     style = opening.style,
                     retiring = true,
                     // The open's 0 -> 1 is the close's 1 -> 0: resume from the
@@ -1442,6 +1440,7 @@ fun WyuApp(
                     page = morph.page,
                     pageMask = morph.pageMask,
                     cancelRequested = openCancel.value,
+                    liveBackground = openCancel.value && backStack.lastOrNull() != morph.route,
                     style = morph.style,
                     route = morph.route,
                     modifier = Modifier.zIndex(MorphOpenZ),
@@ -1534,7 +1533,6 @@ fun WyuApp(
                     session = morph.session,
                     page = morph.page,
                     pageMask = morph.pageMask,
-                    home = morph.home,
                     reopenRequested = returnReopen.value,
                     style = morph.style,
                     // A leftover window keeps playing its exit, but it is
@@ -1669,7 +1667,6 @@ fun WyuApp(
                     session = layer.session,
                     page = layer.page,
                     pageMask = layer.pageMask,
-                    home = layer.home,
                     reopenRequested = false,
                     style = layer.style,
                     modifier = Modifier.zIndex(MorphReturnZ),
@@ -1717,7 +1714,6 @@ private data class CardReturn(
     val route: String,
     val snapshot: SharedCardSnapshot,
     val page: Bitmap?,
-    val home: SharedHomeLayers?,
     val pageMask: PageMask? = null,
     val style: WyuMorphStyle = WyuMorphStyle.Tile,
     val retiring: Boolean = false,
