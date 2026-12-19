@@ -1172,6 +1172,11 @@ private val MorphRetargetMaxSpeed: Float get() = 3f * WyuMotionSpeed
  *  slow frame clock. Every timeout is per-session, never a handoff to another. */
 private const val MorphSettleTimeoutMillis = 1800L
 
+/** 调试用的慢速（wyu_motion_speed < 1）要把等待时限同比放大，否则时钟还没
+ *  到静止就超时收尾，live 首页会从半途直接跳回静止。 */
+private fun homeBackdropSettleTimeout(): Long =
+    (MorphSettleTimeoutMillis / WyuMotionSpeed.coerceAtLeast(0.05f)).toLong()
+
 /** Opening rates of the two independent clocks. Both are softer than the
  *  window (250) so the depth still trails the card; the wallpaper is the
  *  slowest, keeping the rhythm of the close. */
@@ -1303,9 +1308,6 @@ internal fun CardMorphOverlay(
      *  route matches, so the rest of the stack keeps its own geometry. */
     route: String,
     modifier: Modifier = Modifier,
-    /** A morph started by interrupting another one must not pull the page
-     *  down and shrink it a second time. The page is already at rest. */
-    suppressPageSettle: Boolean = false,
     /** BACK interrupted this opening and the page has already left the host:
      *  the live home is on screen underneath again, so the captured home
      *  backdrop is dropped for the reverse move and the real home shows
@@ -1321,10 +1323,21 @@ internal fun CardMorphOverlay(
     val backdrop = session.backdrop
     val expand = remember(snapshot, home) { Animatable(0f) }
     // A preempt removes this overlay outright, so it never needs a generation
-    // guard. Keeping the normal writes means an incidental touch during an
-    // opening does not freeze the page half-way through its settle.
-    fun applyContent(value: Float) {
-        if (!suppressPageSettle) WyuMorphPageState.contentProgress = value
+    // guard.
+    // 反向（BACK 打断打开）时，home 已经回到 NavHost 里 live 可见：把本
+    // session 的 backdrop 时钟发布给首页，让壁纸缩放、内容收拢/淡入与回弹
+    // 由真实首页自己画（与正常返回同一套视觉，不再需要捕获位图）。
+    LaunchedEffect(session.id, cancelRequested) {
+        if (!cancelRequested) return@LaunchedEffect
+        WyuMorphPageState.claimHomeBackdrop(session.id)
+        try {
+            snapshotFlow { backdrop.travel.value to backdrop.wallpaper.value }
+                .collect { (travel, wallpaper) ->
+                    WyuMorphPageState.publishHomeBackdrop(session.id, travel, wallpaper)
+                }
+        } finally {
+            WyuMorphPageState.releaseHomeBackdrop(session.id)
+        }
     }
     // Survives effect restarts, so a reversal never re-runs the navigation step.
     val started = remember(snapshot, home) { booleanArrayOf(false) }
@@ -1359,7 +1372,7 @@ internal fun CardMorphOverlay(
     // and visibly snap into its mask. Side effects run after composition and
     // before draw, which is exactly the window needed. Clearing on dispose puts
     // the page back to 1:1 the moment this overlay leaves, even on a preempt.
-    // Ownership is a window token, not the input epoch: a stray touch during
+    // Ownership is a window token, not a touch: a stray touch during
     // this window's reverse must not silently take the mask away from it (that
     // froze the mask on the leaving page and stacked it on the parallel close).
     // A newer window claims the token on creation, and a preempt releases it
@@ -1424,7 +1437,6 @@ internal fun CardMorphOverlay(
         if (WyuMorphPageState.ownsWindow(windowToken)) {
             WyuMorphPageState.morphWindowProgress = expand.value
         }
-        applyContent(1f)
         if (cancelRequested) {
             // BACK has started the interrupt. From this exact frame the opening
             // is no longer modal: home is live in the NavHost and its cards
@@ -1434,7 +1446,6 @@ internal fun CardMorphOverlay(
             // 只把本 session 的 backdrop 时钟从当前值反向到 0；旧窗口不触碰
             // 任何更新 session 的状态/时钟。
             backdrop.close()
-            applyContent(1f)
             coroutineScope {
                 launch {
                     expand.animateExit(0f) {
@@ -1447,7 +1458,7 @@ internal fun CardMorphOverlay(
                 // last pulled-in frame would be replaced by the sharp live home
                 // the moment the overlay detaches. This awaits only this
                 // session's own clock; a newer window has a separate track.
-                launch { backdrop.awaitAtRest() }
+                launch { backdrop.awaitAtRest(homeBackdropSettleTimeout()) }
             }
             landed = true
             // 反向已经落回源元素：源槽当场交回 live，窗口从这一帧起停画，
@@ -1465,7 +1476,6 @@ internal fun CardMorphOverlay(
                 // inside the container while the spring finishes its tail.
                 if (!interactive && settled >= MorphInteractiveFrom) interactive = true
             }
-            applyContent(1f)
             onFinished()
         }
     }
@@ -1728,20 +1738,26 @@ internal fun CardReturnOverlay(
     val backdrop = session.backdrop
     // Resume exactly where the interrupted open left off — no snap, no stop.
     val raw = remember(session.id, page) { Animatable(initialFraction.coerceIn(0f, 1f)) }
-    // Only the generation that owns the screen may drive the page content.
-    // A retiring window keeps its own animation running in parallel but never
-    // writes the shared scale/translation again.
-    val epoch = remember(snapshot) { WyuMorphPageState.inputEpoch }
     // A tab switch started underneath this window takes the screen: the live
     // page is what the user is driving from then on. Painted capture and page
     // pull-back both belong to a home that is standing still, so they are given
     // up — sticky for the rest of this window, since a capture that came back
     // as the switch ended would jump to the zoom it was frozen at.
     val yielded = remember(snapshot) { mutableStateOf(false) }
-    fun applyContent(value: Float) {
-        if (yielded.value) return
-        if (!retiring && WyuMorphPageState.ownsContent(epoch)) {
-            WyuMorphPageState.contentProgress = value
+    // 返回期间把本 session 的 backdrop 时钟（travel/wallpaper）发布给 live
+    // 首页：壁纸按 wallpaper 缩放、内容按 travel 收拢并淡入，欠阻尼的 travel
+    // 带回弹。以前这套位移/回弹画在捕获的 home 位图上，现在直接作用在真实
+    // 首页，不再需要位图与擦除。并行收尾的旧窗口不发布。
+    LaunchedEffect(session.id, retiring) {
+        if (retiring) return@LaunchedEffect
+        WyuMorphPageState.claimHomeBackdrop(session.id)
+        try {
+            snapshotFlow { backdrop.travel.value to backdrop.wallpaper.value }
+                .collect { (travel, wallpaper) ->
+                    WyuMorphPageState.publishHomeBackdrop(session.id, travel, wallpaper)
+                }
+        } finally {
+            WyuMorphPageState.releaseHomeBackdrop(session.id)
         }
     }
     // The live home itself is the background for the whole return: the real
@@ -1771,7 +1787,7 @@ internal fun CardReturnOverlay(
     }
     // 本窗口的关闭只驱动自己 session 的 backdrop/raw Animatable。被标记
     // retiring 的窗口保持自己的轨迹收尾，不触碰新窗口的时钟。reopen 只重定向
-    // 本窗口，不重启别的动画；key 不含输入 epoch，所以新 tap 不会取消旧窗口。
+    // 本窗口，不重启别的动画；key 不含会话编号，所以新 tap 不会取消旧窗口。
     LaunchedEffect(snapshot, page, reopenRequested) {
         if (page == null) {
             // A parallel close whose snapshot never arrived has drawn nothing.
@@ -1783,28 +1799,24 @@ internal fun CardReturnOverlay(
             // Re-opening after a partial close is an open, not a close. This
             // session's own backdrop turns around from its current pull.
             backdrop.open()
-            // The live home stays at rest here as well; the window grows back
-            // over it without dragging the page around.
-            applyContent(1f)
             raw.animateOpen(0f)
             // The page stayed composed underneath, so it can simply be handed back.
             onReopened()
         } else {
-            // backdrop.close() 仍发一次，只为让这个 session 的私有时钟走到
-            // 终态后可以正常 dispose（背景不再画 captured 层）。
+            // backdrop.close() 让本 session 的壁纸/内容时钟回到静止：live 首页
+            // 跟着这两个时钟缩放并带回弹（见下面 home backdrop 发布协程）。
             if (!retiring) backdrop.close()
             // Underdamped: the window carries its momentum a little past the
-            // card and the spring pulls it back through it. 真实 Home 的
-            // contentProgress 由同一个 exit 弹簧驱动（1→0 收拢，过冲到负再
-            // 回到 1），就是背景的缩放回弹；源槽在飞行期间是空的
-            // （flyingRoute），所以缩放后的 live home 不会和窗口内那张卡片叠影。
-            raw.animateExit(1f) { applyContent((1f - it).coerceIn(0f, 1f)) }
-            applyContent(1f)
+            // card and the spring pulls it back through it.
+            raw.animateExit(1f)
             landed = true
             if (!retiring) {
                 // 落地：同一帧窗口停画，屏幕上留下的是 home 自己的真实卡片。
                 onHandedOff()
                 handingOff = true
+                // 窗口停画后 live 首页仍由 backdrop 时钟收尾（壁纸/内容的
+                // 缩放回弹比窗口慢一拍），等它真正静止再摘层，避免归零跳一下。
+                backdrop.awaitAtRest(homeBackdropSettleTimeout())
             }
             // 非 retiring：窗口落地且本时钟归位，在像素不变时 swap。retiring：
             // host 只摘掉这一层及其私有资源，新 session 的状态完全不受影响。
@@ -1822,9 +1834,6 @@ internal fun CardReturnOverlay(
     LaunchedEffect(snapshot) {
         snapshotFlow { WyuMorphPageState.homePagerMoving }.first { it }
         yielded.value = true
-        if (!retiring && WyuMorphPageState.ownsContent(epoch)) {
-            WyuMorphPageState.contentProgress = 1f
-        }
         Log.d("WyuMorph", "return hands the screen back to the page switch")
         delay(YieldFadeMillis.toLong() + 24L)
         onSwap()

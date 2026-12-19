@@ -226,6 +226,7 @@ fun WyuPageScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val morphRoute = LocalWyuMorphRoute.current
+    val isHomeRoute = morphRoute == "home"
     val surface = WyuColorScheme.current.surface
     val wallpaper = LocalWyuWallpaper.current
     val dark = LocalWyuDarkTheme.current
@@ -359,10 +360,20 @@ fun WyuPageScaffold(
                     // One morph capture frame records home with its wallpaper
                     // suppressed so the layers can be split apart.
                     if (WyuMorphPageState.suppressPageBackground) return@drawBehind
-                    when {
-                        pageBrush != null -> drawRect(brush = pageBrush)
-                        customWallpaper != null -> drawWyuImageCover(customWallpaper, customDim)
-                        else -> drawRect(surface)
+                    // 退出时 live 首页的壁纸跟随后台 wallpaper 时钟缩放：从
+                    // 打开后的 1.2 倍回落到 1 倍（只放大不缩，不会露边）。
+                    val pull = if (isHomeRoute) {
+                        WyuMorphPageState.homeWallpaper.coerceAtLeast(0f)
+                    } else {
+                        0f
+                    }
+                    val zoom = 1f + WyuMorphPageState.HomeWallpaperZoom * pull
+                    scale(zoom, zoom, pivot = center) {
+                        when {
+                            pageBrush != null -> drawRect(brush = pageBrush)
+                            customWallpaper != null -> drawWyuImageCover(customWallpaper, customDim)
+                            else -> drawRect(surface)
+                        }
                     }
                 },
         )
@@ -379,7 +390,22 @@ fun WyuPageScaffold(
             LocalGlassBackdrop provides if (sampledPageMoving) backgroundBackdrop else windowBackdrop,
             LocalBlurBackdrop provides if (sampledPageMoving) backgroundBackdrop else windowBlurBackdrop,
         ) {
-            SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+            SubcomposeLayout(
+                Modifier
+                    .fillMaxSize()
+                    // 退出（正常返回 / 打断打开）时 live 首页作为一个整体收拢：
+                    // 内容/顶栏/底栏按 travel 缩到 0.86 并淡入，欠阻尼的 travel
+                    // 弹过 0 时略微放大回弹——原来画在捕获位图上的背景缩放。
+                    .graphicsLayer {
+                        if (isHomeRoute) {
+                            val backdropPull = WyuMorphPageState.homeTravel
+                            val scale = 1f - WyuMorphPageState.HomeContentShrink * backdropPull
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = WyuMorphPageState.homeContentAlpha(backdropPull)
+                        }
+                    },
+            ) { constraints ->
                 val topPlaceables = subcompose("wyu-top-bar") {
                     PageGlassBackdrop(chromeBackdrop) {
                         Box(Modifier.fillMaxWidth()) { topBar() }
@@ -396,12 +422,7 @@ fun WyuPageScaffold(
                             .trackBackdropPosition(bodyBackdrop)
                             .nestedScroll(pull.connection)
                             .graphicsLayer {
-                                val morph = WyuMorphPageState.contentProgress
-                                translationY = pull.contentOffset +
-                                    (1f - morph) * WyuMorphPageState.ContentLift.toPx()
-                                val scale = 1f - WyuMorphPageState.ContentShrink * (1f - morph)
-                                scaleX = scale
-                                scaleY = scale
+                                translationY = pull.contentOffset
                             },
                     ) {
                         content(PaddingValues(top = topHeight.toDp()))

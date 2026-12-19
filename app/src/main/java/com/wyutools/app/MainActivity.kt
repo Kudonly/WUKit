@@ -371,9 +371,6 @@ fun WyuApp(
         // A retiring window is a parallel visual layer only: it must not claim
         // the source slot or the settled state of the new morph.
         val liveReturn = returnMorph?.takeUnless { it.retiring }
-        if (cardMorph == null && liveReturn == null) {
-            WyuMorphPageState.contentProgress = 1f
-        }
         WyuMorphPageState.morphSettled = cardMorph == null
         // The source slot stays empty for exactly as long as one of its copies
         // is in flight, and is handed back the frame the return lands — the
@@ -522,6 +519,10 @@ fun WyuApp(
         }
         if (openCancel.value) return
         openCancel.value = true
+        // 反向期间 home 回到 NavHost 里 live 可见，窗口自己还在画卡片副本：
+        // 和正常返回一样把源槽留空，否则 live 卡片与窗口内卡片叠成双卡。
+        // 落地时 onHandedOff 释放，中断/被接管时 settleMorphState 兜底清掉。
+        WyuMorphPageState.holdFlying(current.session.id, current.route)
         returnRunning.value = true
         // The interrupt is now the only thing that has happened, and every
         // later press must be able to open another card.
@@ -849,7 +850,6 @@ fun WyuApp(
         // between the two shows the home straight through. The new overlay
         // claims the token again on its first frame.
         WyuMorphPageState.invalidateWindows()
-        WyuMorphPageState.contentProgress = 1f
         WyuMorphPageState.returnSettling = false
         // Synchronous, so the very next DOWN is not mistaken for a press on a
         // pure opening (which must ignore everything except BACK).
@@ -903,11 +903,6 @@ fun WyuApp(
         // arrives while a snapshot is being recorded supersedes that job
         // instead of being silently dropped.
         if (card != null && activity != null) {
-                // Whether a live morph was on screen when this tap arrived.
-                // Read *before* cancelling anything, so the new window knows
-                // it must not sink and shrink the page a second time.
-                val interrupted = cardMorph != null ||
-                    returnMorph?.retiring == false || openJob?.isActive == true
                 val gen = ++openGen[0]
                 openJob?.cancel()
                 openPending.value = false
@@ -949,10 +944,6 @@ fun WyuApp(
                             card,
                             layers,
                             style = style,
-                            // A morph born from an interrupt starts on a
-                            // page that is already at rest; sinking it a
-                            // second time is the "drops and shrinks" bug.
-                            suppressPageSettle = interrupted,
                         )
                         // From here until BACK, this opening accepts no other
                         // operation. Set synchronously so the first frame is
@@ -1449,7 +1440,6 @@ fun WyuApp(
                     style = morph.style,
                     route = morph.route,
                     modifier = Modifier.zIndex(MorphOpenZ),
-                    suppressPageSettle = morph.suppressPageSettle,
                     onCovered = {
                         // Fallback only: openTool already navigates in the same
                         // frame the window is created, so the destination page is
@@ -1711,7 +1701,6 @@ private data class CardMorph(
     val page: Bitmap? = null,
     val pageMask: PageMask? = null,
     val style: WyuMorphStyle = WyuMorphStyle.Tile,
-    val suppressPageSettle: Boolean = false,
 )
 
 private data class CardReturn(

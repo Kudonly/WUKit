@@ -12,7 +12,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 
 /**
@@ -128,12 +127,46 @@ internal object WyuMorphPageState {
     /** False while the open morph runs; tool data refreshes wait until it lands. */
     var morphSettled by mutableStateOf(true)
 
-    /** 0 = page content slightly smaller and lower, 1 = settled. Both morph
-     *  directions drive it; read it only inside layer/draw scopes. */
-    var contentProgress by mutableFloatStateOf(1f)
+    /**
+     * 退出（正常返回 / 打断打开）时 live 首页跟随后台时钟的收拢进度：
+     * travel 驱动卡片等内容缩放与淡入，wallpaper 驱动壁纸缩放。0 = 静止，
+     * 1 = 完全收拢（打开完成后的状态）。由当前在屏的返回/反向窗口发布，
+     * 窗口结束即归零；首页只在自己的层/绘制闭包里读，不触发重组。
+     */
+    var homeTravel by mutableFloatStateOf(0f)
+        private set
+    var homeWallpaper by mutableFloatStateOf(0f)
+        private set
+    private var homeBackdropOwner = 0L
 
-    const val ContentShrink = 0.04f
-    val ContentLift = 16.dp
+    /** 旧方案画在捕获位图上的那套背景缩放/淡入参数，数值保持一致。 */
+    const val HomeContentShrink = 0.14f
+    const val HomeWallpaperZoom = 0.20f
+    private const val HomeContentFadeStart = 0.55f
+    private const val HomeContentFadeEnd = 1f
+
+    fun homeContentAlpha(pull: Float): Float {
+        val t = ((pull - HomeContentFadeStart) / (HomeContentFadeEnd - HomeContentFadeStart))
+            .coerceIn(0f, 1f)
+        return 1f - t * t * (3f - 2f * t)
+    }
+
+    fun claimHomeBackdrop(owner: Long) {
+        homeBackdropOwner = owner
+    }
+
+    fun publishHomeBackdrop(owner: Long, travel: Float, wallpaper: Float) {
+        if (homeBackdropOwner != owner) return
+        homeTravel = travel
+        homeWallpaper = wallpaper
+    }
+
+    fun releaseHomeBackdrop(owner: Long) {
+        if (homeBackdropOwner != owner) return
+        homeBackdropOwner = 0L
+        homeTravel = 0f
+        homeWallpaper = 0f
+    }
 
     /** While true the page scaffold skips its own wallpaper. A morph capture
      *  sets it for exactly one frame so the NavHost records the page content on
@@ -174,20 +207,12 @@ internal object WyuMorphPageState {
 
     /** A pure opening morph answers only to BACK. Every other press is
      *  deliberately ignored by [interruptMorph]: the destination page is still
-     *  settling, and bumping the generation / snapping [contentProgress] would
-     *  make it jump for a frame. Hit-testing is separate: CardMorphOverlay
-     *  passes presses inside the container through once the window is the live
-     *  page, so those taps must stay neutral here. Once BACK starts the
-     *  interrupt, this flips false and the very next press may open another
-     *  card. */
+     *  settling, so bumping the window state would make it jump for a frame.
+     *  Hit-testing is separate: CardMorphOverlay passes presses inside the
+     *  container through once the window is the live page, so those taps must
+     *  stay neutral here. Once BACK starts the interrupt, this flips false and
+     *  the very next press may open another card. */
     var openingOnly by mutableStateOf(false)
-
-    /** Generation of the gesture that currently owns the screen. A press does
-     *  not cancel a running animation: it only advances this generation. The
-     *  old morph keeps playing its own Animatable in parallel, while the new
-     *  one starts immediately on a fresh one. */
-    var inputEpoch by mutableIntStateOf(0)
-        private set
 
     /** The active window's own progress. State, not a plain field: the page's
      *  mask ([pageMask]) is computed from it inside a graphics layer, and that
@@ -211,36 +236,26 @@ internal object WyuMorphPageState {
      *  of the stack (home included) must keep drawing at 1:1 underneath. */
     var morphRoute: String? by mutableStateOf(null)
 
-    /** Non-consuming DOWN hook. The press wins instantly: it ends every wait,
-     *  puts the page content back at rest and starts a new generation. It never
+    /** Non-consuming DOWN hook. The press wins instantly: it clears any
+     *  return-settle latch and lets a new morph start at once. It never
      *  touches any Animatable, so no animation is stopped or waited out. */
     fun interruptMorph() {
         // flyingRoute is set synchronously at the very start of open/close,
         // so it covers the frame before morphActive has been published.
         if (!morphActive && flyingRoute == null) return
         // During the opening animation only BACK may interrupt. A stray touch
-        // here must not bump the generation or reset contentProgress, or the
-        // page would visibly jump out of its settle for one frame.
+        // here must not disturb the window for a frame.
         if (openingOnly) return
-        inputEpoch++
-        // This is the fix for the "element drops and shrinks" bug: a morph
-        // that is being left behind must not keep driving the page's scale and
-        // translation, and the next morph must inherit a fully settled page.
-        contentProgress = 1f
         returnSettling = false
     }
 
-    /** Only the newest generation may write [contentProgress]. Old morphs
-     *  still animate their windows in parallel, but leave the page alone. */
-    fun ownsContent(epoch: Int): Boolean = inputEpoch == epoch
-
     /** 页面遮罩（[pageMask]）的所有权令牌。
      *
-     *  刻意与输入代数 [inputEpoch] 分开：任何一次 DOWN 都会推进代数（包括
-     *  退出动画进行中的那一下触摸），但遮罩只属于「当前那一个窗口」。用代数
-     *  当门禁时，退出中的旧窗口会在被摸一下之后**停止写进度、又不再清理**，
-     *  遮罩就冻结在旧值上——正在离场的页面戴着它，与并行收拢的旧窗口叠成
-     *  两层，露出的缝里直接透出一级页面。
+     *  刻意与输入代数分开：任何一次 DOWN 都会发生（包括退出动画进行中的
+     *  那一下触摸），但遮罩只属于「当前那一个窗口」。若用同一门禁，退出中的
+     *  旧窗口会在被摸一下之后**停止写进度、又不再清理**，遮罩就冻结在旧值
+     *  上——正在离场的页面戴着它，与并行收拢的旧窗口叠成两层，露出的缝里
+     *  直接透出一级页面。
      *
      *  窗口创建时 [claimWindow] 领走令牌（上一个持有者从此只能看不能写）；
      *  销毁时 [dropWindow] 归还并清空；一次打断在 [invalidateWindows] 里立刻

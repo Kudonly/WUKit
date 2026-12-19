@@ -899,3 +899,23 @@
   - `MainActivity.closeTool` 恢复 `WyuMorphPageState.holdFlying(session.id, toolRoute)`；`settleMorphState` 的 `replaceFlying` 恢复 `liveReturn?.let { it.session.id to it.route }`。源槽由 `flyingRoute` 在卡片展示处隐藏，窗口内池化 live surface 是唯一可见的卡片副本，落地 `onHandedOff` 时才 `releaseFlying` 交回源卡。
   - `CardReturnOverlay` 恢复 `raw.animateExit(1f) { applyContent((1f - it).coerceIn(0f, 1f)) }`（尾部 `applyContent(1f)`），背景 live 首页重新跟随 exit 弹簧缩放/下沉回弹。65 担心的双影不成立：源槽是空的，缩放后的 live home 不会和窗口内的卡片叠影。
 - 验证：0.1/0.3 倍速录屏逐帧看正常返回（含「常用」首页）、长按放大启动返回、点开后立即打断三条路径：只有窗口内一张卡片、背景卡片随 `contentProgress` 下沉/缩放后回弹、源槽落地瞬间恢复、长按超界残影无、crash 空。`assembleRelease` 成功，install 成功；`wyu_motion_speed` 已恢复 1。APK `wyu-livehome5-20261220-0047.apk`。
+
+## 67. 卡片底部圆角外灰色缺口填充与 live 阴影裁切（01:13，提交 `9be0dde`，产物 `wyu-footfill2-20261220-0113.apk`）
+
+用户：上一版返回时卡片底角圆角外仍有灰色三角缺口（圈出两处）。
+
+- 根因两层：① `drawFoot` 只从 `content.bottom` 起铺底行，卡片底角圆弧外到窗口边界那一小块没铺到；② 即便铺了，live 层录制时把卡片自带阴影烤进圆角外切角区，整层画上去又把填充压成灰色。
+- 修（`CardMorph.kt`）：`morphCardFootRect` 填充顶边上移到 `content.bottom - 缩放后卡片圆角 - 1px`，先画填充、后画 live 层（打开/返回 Card 分支同规则）；画 live 层前 `clipPath(squirclePath(content, liveRadius))` 裁掉角外烤入的阴影。
+- 验证：0.12 倍速录屏逐帧采样左下角像素，弧线外为填充色（e7f0fb 级）而非灰；无 crash。APK `wyu-footfill2-20261220-0113.apk` 已装机，`wyu_motion_speed` 恢复 1。
+
+## 68. 打断反向补 holdFlying 修双卡；退出背景缩放改由 live 首页消费 homeTravel/homeWallpaper（01:35，产物 `wyu-bgscale-20261220-0135.apk`）
+
+用户：「正常退出已经不会了，但打断动画还是有双卡叠层；两种情况的退出背景缩放还是没修复！」
+
+- 双卡根因：`MainActivity.interruptOpening()` 设 `openCancel` 后没 `holdFlying`，home 已回到 NavHost live 可见，窗口里又画卡片副本 → 两张叠一起。修：`openCancel.value = true` 后 `WyuMorphPageState.holdFlying(current.session.id, current.route)`；落地 `onHandedOff` 释放，中断/接管由 `settleMorphState()` 的 `replaceFlying` 兜底。
+- 背景缩放丢失根因：第 66 节让 live 首页当背景后，原驱动捕获位图的 `contentProgress` 没有页面消费者（`WyuChrome` 内容层只剩 `translationY = pull.contentOffset`），`travel/wallpaper` 时钟空转。
+- 修（WyuMorphState.kt / WyuChrome.kt / CardMorph.kt / MainActivity.kt）：
+  - `WyuMorphPageState` 删 `contentProgress/ContentShrink/ContentLift/inputEpoch/ownsContent/suppressPageSettle`；新增 `homeTravel/homeWallpaper`（`claimHomeBackdrop/publishHomeBackdrop/releaseHomeBackdrop`，按 session.id 单所有权）+ `homeContentAlpha(pull)`（0.55→1 smoothstep）+ `HomeContentShrink=.14f`、`HomeWallpaperZoom=.20f`。
+  - `CardReturnOverlay` 与 `CardMorphOverlay`（`cancelRequested` 分支）用 `LaunchedEffect` + `snapshotFlow` 把私有 `backdrop.travel/wallpaper` 发布给首页，离场 `releaseHomeBackdrop`；落地 `backdrop.awaitAtRest(homeBackdropSettleTimeout())`（按 speed 放宽）后再 `onSwap()`，避免回弹未尽就摘层。
+  - `WyuPageScaffold`：`isHomeRoute = morphRoute == "home"`；壁纸 `drawBehind` 按 `homeWallpaper` 做 `scale(1 + 0.20*pull, pivot=center)`；整个 SubcomposeLayout 加 `graphicsLayer`（scale = 1 - 0.14*travel、alpha = homeContentAlpha(travel)）。非首页不受影响。
+- 验证：0.25 倍速录屏 + logcat 采样：`travel` 1 → 过冲约 -0.10 → 0，`wallpaper` 1 → 0，欠阻尼自然回弹；打断录屏确认窗口内与 home 只有一张卡；最终 `wyu-bgscale-20261220-0135.apk` 在 `wyu_motion_speed=1` 下冒烟：正常返回、0.25s 后 BACK 打断均回「常用」首页，crash 空；`wyu_motion_speed` 已恢复 1，设备 `192.168.1.190:43165`。
