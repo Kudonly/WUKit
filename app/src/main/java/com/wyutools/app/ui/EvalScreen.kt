@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -48,11 +49,22 @@ import com.wyutools.app.academics.EvalData
 import com.wyutools.app.academics.EvalDetail
 import com.wyutools.app.academics.EvalDetailState
 import com.wyutools.app.academics.EvalTask
+import com.wyutools.app.academics.EvalTerm
 import com.wyutools.app.academics.EvalUiState
 import com.wyutools.app.academics.termDisplayName
 import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.schedule.ScheduleTerm
 import kotlinx.coroutines.launch
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
+import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
+import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
+import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
+import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
+import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetOpaqueBackground
+import io.github.neoruaa.glasmio.ui.rememberGlasmioSheetState
 import androidx.compose.material3.Text
 
 /**
@@ -186,6 +198,9 @@ private fun EvalContent(
     // 未评价的课程教务没有开放提交入口，点开只做说明，不去请求明细。
     var blocked by remember { mutableStateOf<EvalTask?>(null) }
     var blockedShow by remember { mutableStateOf(false) }
+    var openTermCode by rememberSaveable { mutableStateOf<String?>(null) }
+    var termSheetVisible by remember { mutableStateOf(false) }
+    val openTerm = openTermCode?.let { code -> data.terms.firstOrNull { it.code == code } }
 
     blocked?.let { task ->
         EvalSubmitBlockedDialog(
@@ -262,9 +277,22 @@ private fun EvalContent(
                     topInset = listTopInset,
                     bottomInset = listBottomInset,
                     onOpen = openTask,
+                    onOpenTerm = { term ->
+                        openTermCode = term.code
+                        termSheetVisible = true
+                    },
                 )
             }
         }
+    }
+
+    openTerm?.let { term ->
+        EvalTermSheet(
+            term = term,
+            visible = termSheetVisible,
+            onDismiss = { termSheetVisible = false },
+            onOpenTask = openTask,
+        )
     }
 }
 
@@ -276,8 +304,9 @@ private fun EvalPage(
     topInset: Dp,
     bottomInset: Dp,
     onOpen: (EvalTask) -> Unit,
+    onOpenTerm: (EvalTerm) -> Unit,
 ) {
-    // 第一页只看当前学期；其余学期归到「往期」，由学期 chip 逐学期查看。
+    // 第一页只看当前学期；其余学期归到「往期」，每个学期以卡片入口进入详情 sheet。
     val currentCode = remember { ScheduleTerm.currentCode() }
     val currentTerm = remember(data, currentCode) {
         data.terms.firstOrNull { it.code == currentCode }
@@ -285,14 +314,8 @@ private fun EvalPage(
     val pastTerms = remember(data, currentCode) {
         data.terms.filter { it.code != currentCode }.sortedByDescending { it.code }
     }
-    // 往期仍按学期分类，用与拆页前一样的横向学期 chip 切换，默认停在最新的一学期。
-    var selectedCode by rememberSaveable { mutableStateOf("") }
-    val selectedTerm = pastTerms.firstOrNull { it.code == selectedCode } ?: pastTerms.firstOrNull()
-
-    // 换学期后回到列表顶部，避免上一学期的滚动位置带到下一学期。
-    LaunchedEffect(page, selectedCode) {
-        if (page == 1) listState.scrollToItem(0)
-    }
+    // 往期不再用学期 chip + 内联列表：每个学期本身是一张可点的卡片，点击在
+    // BottomSheet 中查看该学期的课程评价子项；滚动状态由往期页自己持有。
 
     LazyColumn(
         state = listState,
@@ -340,24 +363,13 @@ private fun EvalPage(
                     )
                 }
             } else {
-                item(key = "past-terms") {
-                    Column {
-                        TermChips(
-                            terms = pastTerms.map { it.code to it.name },
-                            selected = selectedTerm?.code.orEmpty(),
-                            onSelect = { selectedCode = it },
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
+                item(key = "past-terms-title") {
+                    SectionTitle(text = "往期学期", trailing = "${pastTerms.size} 个")
+                    Spacer(Modifier.height(10.dp))
                 }
-                selectedTerm?.let { term ->
-                    item(key = "past-head-${term.code}") {
-                        EvalTermHeader(title = term.name, tasks = term.tasks)
-                    }
-                    items(term.tasks, key = { "past-${term.code}-${it.key}" }) { task ->
-                        EvalTaskCard(task = task, onClick = { onOpen(task) })
-                        Spacer(Modifier.height(10.dp))
-                    }
+                items(pastTerms, key = { "past-term-${it.code}" }) { term ->
+                    EvalTermCard(term = term, onClick = { onOpenTerm(term) })
+                    Spacer(Modifier.height(10.dp))
                 }
             }
         }
@@ -371,6 +383,153 @@ private fun EvalPage(
                 color = WyuColorScheme.current.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 12.dp),
             )
+        }
+    }
+}
+
+/** 往期的一个学期就是一张入口卡片；课程与评价明细在点击后的 sheet 里。 */
+@Composable
+private fun EvalTermCard(term: EvalTerm, onClick: () -> Unit) {
+    val total = term.tasks.size
+    val done = term.tasks.count { it.pjdm != null }
+    val primary = WyuColorScheme.current.primary
+    val complete = total > 0 && done == total
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = WyuCardCornerRadius,
+        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        onClick = onClick,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = term.name,
+                    style = WyuType.headline2,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (total == 0) "暂无评价任务" else "共 $total 门课程 · 已评价 $done 门",
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            if (total > 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(rememberWyuSquircle(10.dp))
+                        .background(
+                            if (complete) primary.copy(alpha = 0.12f)
+                            else WyuColorScheme.current.onSurfaceVariantSummary.copy(alpha = 0.12f),
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = if (complete) "全部已评价" else "$done/$total 已评价",
+                        style = WyuType.footnote2.copy(fontSize = 11.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (complete) primary else WyuColorScheme.current.onSurfaceVariantSummary,
+                    )
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = WyuColorScheme.current.onSurfaceVariantSummary,
+            )
+        }
+    }
+}
+
+/**
+ * 往期学期详情 BottomSheet：顶部是学期统计，下面逐门课展示评价子项。
+ * 课程仍然复用 [EvalTaskCard]；已评价的点开继续加载逐题得分/意见，未开放的
+ * 保留原有说明。sheet 外壳遵循项目当前的不透明纯色内容 + 原玻璃工具栏约定。
+ */
+@Composable
+private fun EvalTermSheet(
+    term: EvalTerm,
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    onOpenTask: (EvalTask) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    val edgeProgress = rememberGlasmioHeaderScrollEdge(listState)
+    val sheetState = rememberGlasmioSheetState(
+        skipPartiallyExpanded = false,
+        initialValue = GlasmioSheetValue.Medium,
+    )
+    val originalGlassAppearance = LocalGlassAppearance.current
+    val done = term.tasks.count { it.pjdm != null }
+    CompositionLocalProvider(LocalGlasmioSheetOpaqueBackground provides true) {
+        GlasmioBottomSheet(
+            visible = visible,
+            skipPartiallyExpanded = false,
+            sheetState = sheetState,
+            onDismissRequest = onDismiss,
+            backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+            topBarBlurProgress = edgeProgress,
+            topBar = {
+                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                    GlasmioSheetTopToolbar(
+                        title = term.name,
+                        actions = {
+                            GlasmioSheetToolbarButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "关闭",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+        ) {
+            CompositionLocalProvider(
+                LocalWyuSolidButtons provides true,
+                LocalGlassAppearance provides originalGlassAppearance,
+            ) {
+                val sheetPadding = LocalGlasmioSheetContentPadding.current
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = sheetPadding.calculateTopPadding() + 8.dp,
+                        bottom = sheetPadding.calculateBottomPadding() + 28.dp,
+                    ),
+                ) {
+                    item(key = "sheet-term-summary") {
+                        Text(
+                            text = if (term.tasks.isEmpty()) "暂无评价任务"
+                            else "共 ${term.tasks.size} 门课程 · 已评价 $done 门 · 点击课程查看评价明细",
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(start = 12.dp, bottom = 10.dp),
+                        )
+                    }
+                    if (term.tasks.isEmpty()) {
+                        item(key = "sheet-term-empty") {
+                            EvalEmptyCard(
+                                title = "暂无教评",
+                                body = "这个学期没有查询到结课评价任务记录。",
+                            )
+                        }
+                    } else {
+                        items(term.tasks, key = { "sheet-${term.code}-${it.key}" }) { task ->
+                            EvalTaskCard(task = task, onClick = { onOpenTask(task) })
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    }
+                }
+            }
         }
     }
 }

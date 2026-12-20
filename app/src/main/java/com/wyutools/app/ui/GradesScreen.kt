@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -59,6 +60,16 @@ import com.wyutools.app.auth.AuthViewModel
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import kotlinx.coroutines.launch
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
+import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
+import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
+import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
+import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
+import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetOpaqueBackground
+import io.github.neoruaa.glasmio.ui.rememberGlasmioSheetState
 import java.util.Locale
 
 /**
@@ -166,6 +177,9 @@ private fun GradesContent(
         secondFraction = gpaFraction,
     )
     val page = pagerState.currentPage
+    var openTermCode by rememberSaveable { mutableStateOf("") }
+    var termSheetVisible by remember { mutableStateOf(false) }
+    val openTerm = data.terms.firstOrNull { it.code == openTermCode }
 
     WyuPageScaffold(
         progress = { fraction.value },
@@ -221,6 +235,10 @@ private fun GradesContent(
                     topInset = listTopInset,
                     bottomInset = listBottomInset,
                     onOpenEntry = onOpenEntry,
+                    onOpenTerm = { term ->
+                        openTermCode = term.code
+                        termSheetVisible = true
+                    },
                 )
             } else {
                 GpaTab(
@@ -233,11 +251,18 @@ private fun GradesContent(
             }
         }
     }
+
+    openTerm?.let { term ->
+        GradesTermSheet(
+            term = term,
+            visible = termSheetVisible,
+            onDismiss = { termSheetVisible = false },
+            onOpenEntry = onOpenEntry,
+        )
+    }
 }
 
 /**
- * 成绩页签：概览三栏 + 学期胶囊 + 该学期的课程单卡。
- *
  * [gpa] 用的是教务「历年」口径，和绩点页签里的那个数字同源，两处不会再打架。
  */
 @Composable
@@ -248,11 +273,9 @@ private fun GradesTab(
     topInset: Dp,
     bottomInset: Dp,
     onOpenEntry: (GradeEntry) -> Unit,
+    onOpenTerm: (GradeTerm) -> Unit,
 ) {
-    // 默认停在最新学期；用户切换后记住选择，但数据刷新时若该学期消失就回退。
-    var selectedCode by rememberSaveable { mutableStateOf("") }
     val terms = remember(data) { data.terms.reversed() }
-    val selected = terms.firstOrNull { it.code == selectedCode } ?: terms.firstOrNull()
 
     LazyColumn(
         state = listState,
@@ -271,23 +294,13 @@ private fun GradesTab(
             GradesOverview(data = data, gpa = gpa)
             Spacer(Modifier.height(12.dp))
         }
-        item(key = "terms") {
-            TermChips(
-                terms = terms.map { it.code to it.name },
-                selected = selected?.code.orEmpty(),
-                onSelect = { selectedCode = it },
-            )
+        item(key = "terms-title") {
+            SectionTitle(text = "学期成绩", trailing = "${terms.size} 个学期")
             Spacer(Modifier.height(10.dp))
         }
-        if (selected != null) {
-            item(key = "term-head-${selected.code}") {
-                TermSummary(selected)
-                Spacer(Modifier.height(8.dp))
-            }
-            item(key = "term-list-${selected.code}") {
-                GradeList(entries = selected.entries, onOpenEntry = onOpenEntry)
-                Spacer(Modifier.height(10.dp))
-            }
+        items(terms, key = { "grade-term-${it.code}" }) { term ->
+            GradeTermCard(term = term, onClick = { onOpenTerm(term) })
+            Spacer(Modifier.height(10.dp))
         }
         item(key = "footer") {
             Text(
@@ -466,7 +479,7 @@ private fun StatTile(
 
 /** 分组小标题：左侧灰字，右侧可带统计说明。 */
 @Composable
-private fun SectionTitle(text: String, trailing: String? = null) {
+internal fun SectionTitle(text: String, trailing: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -503,80 +516,47 @@ private fun TermSummary(term: GradeTerm) {
     )
 }
 
-/** 一个学期一张卡，课程行之间用与 iOS 一致的内缩分隔线。 */
+/** 成绩页的一个学期入口卡片：课程数、学分、学期绩点在卡片上概览。 */
 @Composable
-private fun GradeList(entries: List<GradeEntry>, onOpenEntry: (GradeEntry) -> Unit) {
+private fun GradeTermCard(term: GradeTerm, onClick: () -> Unit) {
+    val primary = WyuColorScheme.current.primary
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
-        insideMargin = PaddingValues(0.dp),
+        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        onClick = onClick,
     ) {
-        entries.forEachIndexed { index, entry ->
-            GradeRow(entry = entry, onClick = { onOpenEntry(entry) })
-            if (index != entries.lastIndex) {
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = term.name,
+                    style = WyuType.headline2,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "共 ${term.entries.size} 门课程 · ${trimNumber(term.totalCredit)} 学分",
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
+                )
             }
-        }
-    }
-}
-
-@Composable
-private fun GradeRow(entry: GradeEntry, onClick: () -> Unit) {
-    val failed = entry.passed == false
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = entry.courseName,
-                style = WyuType.body1,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = buildString {
-                    entry.credit?.let { append("${trimNumber(it)} 学分") }
-                    entry.examNature?.let {
-                        if (isNotEmpty()) append("  ")
-                        append(it)
-                    }
-                    entry.studyMode?.let {
-                        if (isNotEmpty()) append("  ")
-                        append(it)
-                    }
-                    if (isEmpty()) append(entry.courseCode.orEmpty())
-                },
-                style = WyuType.footnote2,
-                color = WyuColorScheme.current.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = entry.scoreText ?: "—",
-                style = WyuType.title2.copy(fontSize = 20.sp),
-                fontWeight = WyuEmphasisWeight,
-                color = if (failed) WyuColorScheme.current.error else WyuColorScheme.current.onSurface,
-            )
-            entry.point?.let { point ->
+            Spacer(Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = term.gpa?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                    style = WyuType.title2.copy(fontSize = 20.sp),
+                    fontWeight = WyuEmphasisWeight,
+                    color = primary,
+                )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = String.format(Locale.US, "绩点 %.2f", point),
+                    text = "学期绩点",
                     style = WyuType.footnote2,
                     color = WyuColorScheme.current.onSurfaceVariantSummary,
                 )
             }
-        }
-        if (entry.cjdm != null) {
             Spacer(Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -584,6 +564,159 @@ private fun GradeRow(entry: GradeEntry, onClick: () -> Unit) {
                 modifier = Modifier.size(18.dp),
                 tint = WyuColorScheme.current.onSurfaceVariantSummary,
             )
+        }
+    }
+}
+
+/**
+ * 学期成绩详情 BottomSheet：科目不再装进同一张大卡，而是一门一张独立卡片。
+ * 每张科目卡仍可点击打开原单科成绩分析单；sheet 本身遵循项目当前的不透明
+ * 纯色内容 + 原玻璃工具栏约定。
+ */
+@Composable
+private fun GradesTermSheet(
+    term: GradeTerm,
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    onOpenEntry: (GradeEntry) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    val edgeProgress = rememberGlasmioHeaderScrollEdge(listState)
+    val sheetState = rememberGlasmioSheetState(
+        skipPartiallyExpanded = false,
+        initialValue = GlasmioSheetValue.Medium,
+    )
+    val originalGlassAppearance = LocalGlassAppearance.current
+    CompositionLocalProvider(LocalGlasmioSheetOpaqueBackground provides true) {
+        GlasmioBottomSheet(
+            visible = visible,
+            skipPartiallyExpanded = false,
+            sheetState = sheetState,
+            onDismissRequest = onDismiss,
+            backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+            topBarBlurProgress = edgeProgress,
+            topBar = {
+                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                    GlasmioSheetTopToolbar(
+                        title = term.name,
+                        actions = {
+                            GlasmioSheetToolbarButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "关闭",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+        ) {
+            CompositionLocalProvider(
+                LocalWyuSolidButtons provides true,
+                LocalGlassAppearance provides originalGlassAppearance,
+            ) {
+                val sheetPadding = LocalGlasmioSheetContentPadding.current
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = sheetPadding.calculateTopPadding() + 8.dp,
+                        bottom = sheetPadding.calculateBottomPadding() + 28.dp,
+                    ),
+                ) {
+                    item(key = "sheet-term-summary") {
+                        Text(
+                            text = "${trimNumber(term.totalCredit)} 学分 · 学期绩点 " +
+                                (term.gpa?.let { String.format(Locale.US, "%.2f", it) } ?: "—") +
+                                " · ${term.entries.size} 门课程",
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(start = 12.dp, bottom = 10.dp),
+                        )
+                    }
+                    items(term.entries, key = { "sheet-grade-${term.code}-${it.key}" }) { entry ->
+                        GradeEntryCard(entry = entry, onClick = { onOpenEntry(entry) })
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 单门课程一张独立卡片；内容/点击语义与旧的行式成绩一致。 */
+@Composable
+private fun GradeEntryCard(entry: GradeEntry, onClick: () -> Unit) {
+    val failed = entry.passed == false
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = WyuCardCornerRadius,
+        insideMargin = PaddingValues(0.dp),
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.courseName,
+                    style = WyuType.body1,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = buildString {
+                        entry.credit?.let { append("${trimNumber(it)} 学分") }
+                        entry.examNature?.let {
+                            if (isNotEmpty()) append("  ")
+                            append(it)
+                        }
+                        entry.studyMode?.let {
+                            if (isNotEmpty()) append("  ")
+                            append(it)
+                        }
+                        if (isEmpty()) append(entry.courseCode.orEmpty())
+                    },
+                    style = WyuType.footnote2,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = entry.scoreText ?: "—",
+                    style = WyuType.title2.copy(fontSize = 20.sp),
+                    fontWeight = WyuEmphasisWeight,
+                    color = if (failed) WyuColorScheme.current.error else WyuColorScheme.current.onSurface,
+                )
+                entry.point?.let { point ->
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = String.format(Locale.US, "绩点 %.2f", point),
+                        style = WyuType.footnote2,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
+                    )
+                }
+            }
+            if (entry.cjdm != null) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = WyuColorScheme.current.onSurfaceVariantSummary,
+                )
+            }
         }
     }
 }
