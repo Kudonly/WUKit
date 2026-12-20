@@ -333,6 +333,13 @@ fun WyuPageScaffold(
         (windowBackdrop as? LayerBackdrop) ?: backgroundBackdrop
     }
     val sharedCardGlassBackdrop = rememberSharedGlassBackdrop(cardGlassSource, cardGlassSource)
+    // Backdrop for everything composed inside the content recording. Wallpaper
+    // only: the page's own moving wallpaper layer during a slide/morph (same
+    // parent transform, stable relative position, reused recording), the root
+    // window layer at rest. Never the content-inclusive pageBackdrop — content
+    // glass sampling a layer that contains itself is the self-reference bug.
+    val contentBackdrop = if (sampledPageMoving) backgroundBackdrop else windowBackdrop
+    val contentBlurBackdrop = if (sampledPageMoving) backgroundBackdrop else windowBlurBackdrop
     val captureBackdrop = rememberCombinedBackdrop(windowBackdrop, bodyBackdrop)
     val chromeBackdrop = if (WyuMorphPageState.suppressPageBackground) {
         captureBackdrop
@@ -389,19 +396,18 @@ fun WyuPageScaffold(
                     }
                 },
         )
+        // Backdrops are provided per slot below, never from here:
+        //   content -> wallpaper-only (contentBackdrop + shared card raster)
+        //   chrome  -> content-inclusive (PageGlassBackdrop(chromeBackdrop))
+        // Keeping them out of a shared outer provider means a chrome slot can
+        // never silently inherit the content-layer (wallpaper-only) backdrop,
+        // and the content slot can never inherit the content-inclusive one.
+        // 「默认」卡片主题不再提供磨砂壁纸 backdrop；卡片直接走纯色 GlassSurface。
         CompositionLocalProvider(
             LocalOverscrollFactory provides WyuNoOpOverscrollFactory,
             LocalWyuCollapseBoost provides { pull.collapseBoost },
             LocalWyuPopupMenuBackdrop provides popupMenuBackdrop,
             LocalWyuPopupCapture provides popupCapture,
-            LocalWyuCardGlassBackdrop provides sharedCardGlassBackdrop,
-            // 「默认」卡片主题不再提供磨砂壁纸 backdrop；卡片直接走纯色 GlassSurface。
-            // 普通横滑转场：实际壁纸随本页一起左右移动，页内内容玻璃改采本页的壁纸层
-            // backgroundBackdrop（和玻璃同一父变换，相对位置恒定）。不再采屏幕固定的
-            // 根窗口壁纸，否则玻璃纹理会相对壁纸错位，且每移动一帧都要重录滤波源。
-            // 顶栏/底栏/overlay 仍由各自的 PageGlassBackdrop(chromeBackdrop) 覆盖。
-            LocalGlassBackdrop provides if (sampledPageMoving) backgroundBackdrop else windowBackdrop,
-            LocalBlurBackdrop provides if (sampledPageMoving) backgroundBackdrop else windowBlurBackdrop,
         ) {
             SubcomposeLayout(
                 Modifier
@@ -428,17 +434,28 @@ fun WyuPageScaffold(
                     .coerceIn(0, constraints.maxHeight)
 
                 val contentPlaceables = subcompose("wyu-content") {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .layerBackdrop(bodyBackdrop, reuseContent = true)
-                            .trackBackdropPosition(bodyBackdrop)
-                            .nestedScroll(pull.connection)
-                            .graphicsLayer {
-                                translationY = pull.contentOffset
-                            },
+                    CompositionLocalProvider(
+                        // 普通横滑转场：实际壁纸随本页一起左右移动，页内内容玻璃改采本页的
+                        // 壁纸层 backgroundBackdrop（和玻璃同一父变换，相对位置恒定）。不再
+                        // 采屏幕固定的根窗口壁纸，否则玻璃纹理相对壁纸错位，且每移动一帧
+                        // 都要重录滤波源；静止回根窗口壁纸。这里绝不给 chromeBackdrop：
+                        // 内容层本身在 bodyBackdrop 录制范围内，采它就会采到含自己的层。
+                        LocalGlassBackdrop provides contentBackdrop,
+                        LocalBlurBackdrop provides contentBlurBackdrop,
+                        LocalWyuCardGlassBackdrop provides sharedCardGlassBackdrop,
                     ) {
-                        content(PaddingValues(top = topHeight.toDp()))
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .layerBackdrop(bodyBackdrop, reuseContent = true)
+                                .trackBackdropPosition(bodyBackdrop)
+                                .nestedScroll(pull.connection)
+                                .graphicsLayer {
+                                    translationY = pull.contentOffset
+                                },
+                        ) {
+                            content(PaddingValues(top = topHeight.toDp()))
+                        }
                     }
                 }.map { it.measure(constraints) }
 
@@ -452,13 +469,14 @@ fun WyuPageScaffold(
                 val maskHeight = (maxMaskHeight - (collapsePx * fraction).roundToInt())
                     .coerceIn(1, maxMaskHeight)
                 val maskPlaceables = subcompose("wyu-top-mask") {
-                    WyuTopBarMask(
-                        backdrop = chromeBackdrop,
-                        active = topMaskActive,
-                        alpha = topMaskAlpha,
-                        blur = topBarBlur,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    PageGlassBackdrop(chromeBackdrop) {
+                        WyuTopBarMask(
+                            active = topMaskActive,
+                            alpha = topMaskAlpha,
+                            blur = topBarBlur,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }.map { it.measure(Constraints.fixed(constraints.maxWidth, maskHeight)) }
 
                 val overlayPlaceables = subcompose("wyu-overlay") {
@@ -520,16 +538,16 @@ private fun PageGlassBackdrop(
 
 @Composable
 private fun WyuTopBarMask(
-    backdrop: Backdrop,
     active: Boolean,
     alpha: () -> Float,
     blur: Boolean,
     modifier: Modifier = Modifier,
 ) {
     if (!blur) return
+    // 只经 PageGlassBackdrop(chromeBackdrop) 取源，和顶栏/底栏/overlay 同一口径。
     Box(
         modifier.progressiveBlurBackdrop(
-            backdrop = backdrop,
+            backdrop = LocalGlassBackdrop.current,
             active = active,
             alpha = alpha,
             maxRadius = 24.dp,
