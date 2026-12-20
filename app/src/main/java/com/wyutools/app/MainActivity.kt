@@ -1090,20 +1090,7 @@ fun WyuApp(
                     val from = initialState.entries.last().contentKey as? String
                     val to = targetState.entries.last().contentKey as? String
                     val topLevelToolSwitch = isWyuTopLevelToolSwitch(from, to)
-                    if (cardMorph != null && to != null && to != "home") {
-                        // Keep the real home scene composed under the opening
-                        // page, so its glass cards remain live (not a bitmap).
-                        // alpha stays effectively 1; the duration only retains
-                        // the outgoing scene until the opening spring lands.
-                        val holdMillis = (1200f / WyuMotion.speed).toInt().coerceAtLeast(1)
-                        androidx.compose.animation.fadeIn(
-                            animationSpec = androidx.compose.animation.core.tween(
-                                durationMillis = holdMillis,
-                                easing = androidx.compose.animation.core.LinearEasing,
-                            ),
-                            initialAlpha = 0.999f,
-                        ) togetherWith ExitTransition.KeepUntilTransitionsFinished
-                    } else if (cardMorph != null || openPending.value || topLevelToolSwitch) {
+                    if (cardMorph != null || openPending.value || topLevelToolSwitch) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
                         iosTransitionSpec<String>(layoutDirection, densityValue).invoke(this)
@@ -1363,10 +1350,7 @@ fun WyuApp(
                     page = morph.page,
                     pageMask = morph.pageMask,
                     cancelRequested = openCancel.value,
-                    // Opening now uses the real live home behind the window,
-                    // exactly like the return animation. The captured bitmap
-                    // background is kept only as an unused data holder for now.
-                    liveBackground = true,
+                    liveBackground = openCancel.value && backStack.lastOrNull() != morph.route,
                     style = morph.style,
                     route = morph.route,
                     modifier = Modifier.zIndex(MorphOpenZ),
@@ -1739,14 +1723,8 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
     // 转场期间不改变 appearance/不通明化：WyuFrozenHomeHost 把首页当前实时玻璃原样录成静态
     // 位图并只重放该位图，既保留完整玻璃观感，又停止玻璃的逐帧采样/折射。落定后恢复 live。
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    // A morph keeps the real home live under its window so background glass
-    // keeps sampling/refracting. openingOnly/homeCapturePending are set
-    // synchronously before navPush, closing the one-frame window before the
-    // asynchronous morphActive flag has been published.
     val pageSliding = lifecycleState != Lifecycle.State.RESUMED &&
-        !WyuMorphPageState.morphActive &&
-        !WyuMorphPageState.openingOnly &&
-        !WyuMorphPageState.homeCapturePending
+        !WyuMorphPageState.morphActive
     val homeGlassFrozen = isHome && pageSliding
     val baseGlassAppearance = LocalGlassAppearance.current
     val pageGlassAppearance = remember(baseGlassAppearance, pageGlassDiffusion) {

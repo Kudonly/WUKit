@@ -1357,7 +1357,7 @@ internal fun CardMorphOverlay(
     // A preempt removes this overlay outright, so it never needs a generation
     // guard.
     // Home backdrop publication is owned by the track for its whole lifetime
-    // (the opening background is live too); the overlay does not publish it.
+    // (including cancel handoff); the overlay does not publish it.
     // Survives effect restarts, so a reversal never re-runs the navigation step.
     val started = remember(snapshot, home) { booleanArrayOf(false) }
     // Live shared element: the real card records its RenderNode into this
