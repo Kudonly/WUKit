@@ -1350,7 +1350,11 @@ fun WyuApp(
                     page = morph.page,
                     pageMask = morph.pageMask,
                     cancelRequested = openCancel.value,
-                    liveBackground = openCancel.value && backStack.lastOrNull() != morph.route,
+                    // Keep the captured home cover for the whole cancel reverse.
+                    // Immediately after navPop the outgoing destination scene can
+                    // still be composed for a frame; switching to liveBackground
+                    // there exposed its unexpanded lower part outside the window.
+                    liveBackground = false,
                     style = morph.style,
                     route = morph.route,
                     modifier = Modifier.zIndex(MorphOpenZ),
