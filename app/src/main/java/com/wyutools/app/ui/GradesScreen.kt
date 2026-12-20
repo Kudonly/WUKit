@@ -414,7 +414,6 @@ private fun GradesOverview(data: GradesData, gpa: Double?) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
@@ -734,7 +733,6 @@ private fun GpaLoadingCard(error: String?) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         insideMargin = PaddingValues(20.dp),
     ) {
         if (error == null) {
@@ -761,7 +759,6 @@ private fun GpaTermList(rows: List<GpaRow>, best: String?) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = WyuCardCornerRadius,
-            samplePageContent = false,
             insideMargin = PaddingValues(20.dp),
         ) {
             Text(
@@ -775,7 +772,6 @@ private fun GpaTermList(rows: List<GpaRow>, best: String?) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         insideMargin = PaddingValues(0.dp),
     ) {
         rows.forEachIndexed { index, row ->
@@ -1090,7 +1086,6 @@ private fun GpaHero(overall: GpaRow?) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         insideMargin = PaddingValues(22.dp),
     ) {
         Text(
@@ -1124,7 +1119,6 @@ private fun GpaTermCard(row: GpaRow, best: Boolean) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

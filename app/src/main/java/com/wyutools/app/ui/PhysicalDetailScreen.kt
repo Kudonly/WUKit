@@ -177,7 +177,6 @@ private fun PhysicalSummaryCard(test: PhysicalTest) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         forceSolidGlass = true,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     ) {
@@ -226,7 +225,6 @@ private fun PhysicalGroupCard(group: PhysicalGroup) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         forceSolidGlass = true,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 15.dp),
     ) {

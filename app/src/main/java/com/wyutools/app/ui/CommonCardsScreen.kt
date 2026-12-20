@@ -441,7 +441,6 @@ private fun ToolCardRow(
                 // card was being carried around.
                 .alpha(if (dragging) 0f else 1f),
             cornerRadius = WyuCardCornerRadius,
-            samplePageContent = false,
             insideMargin = PaddingValues(0.dp),
         ) {
             ToolRow(

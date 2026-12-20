@@ -498,6 +498,12 @@ fun WyuPageScaffold(
 /**
  * Lets chrome slots outside the content recording (top bar, overlay, popups)
  * sample the page behind them instead of only the window wallpaper.
+ *
+ * Clears [LocalWyuCardGlassBackdrop]: that shared raster is recorded from the
+ * wallpaper alone and is only meant for cards inside the content recording.
+ * A card placed in these slots sits outside `bodyBackdrop`, so it may safely
+ * sample the content-inclusive [backdrop] instead — and must, otherwise it
+ * would ignore the page body behind it.
  */
 @Composable
 private fun PageGlassBackdrop(
@@ -507,6 +513,7 @@ private fun PageGlassBackdrop(
     CompositionLocalProvider(
         LocalGlassBackdrop provides backdrop,
         LocalBlurBackdrop provides backdrop,
+        LocalWyuCardGlassBackdrop provides null,
         content = content,
     )
 }

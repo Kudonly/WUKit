@@ -364,7 +364,6 @@ private fun ExamTabEmpty(text: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         insideMargin = PaddingValues(24.dp),
     ) {
         Text(
@@ -383,7 +382,6 @@ private fun ExamOverview(data: ExamData, next: ExamEntry?, today: LocalDate) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         insideMargin = PaddingValues(20.dp),
     ) {
         Column {
@@ -518,7 +516,6 @@ private fun ExamCard(entry: ExamEntry, today: LocalDate) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -607,7 +604,6 @@ private fun ExamEmptyCard(onRefresh: () -> Unit) {
         glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         insideMargin = PaddingValues(24.dp),
     ) {
         Column(

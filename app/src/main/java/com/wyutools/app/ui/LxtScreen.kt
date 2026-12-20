@@ -600,7 +600,6 @@ private fun ValveUsingCapsule(using: ValveUsing) {
     Card(
         cornerRadius = 12.dp,
         insideMargin = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-        compactGlass = true,
         colors = CardDefaults.defaultColors(
             color = WyuColorScheme.current.tertiaryContainer.copy(alpha = 0.6f),
             contentColor = WyuColorScheme.current.onTertiaryContainer,

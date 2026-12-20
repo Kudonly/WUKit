@@ -571,7 +571,6 @@ private fun EvalEmptyCard(title: String, body: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
-        samplePageContent = false,
         insideMargin = PaddingValues(24.dp),
     ) {
         Column(

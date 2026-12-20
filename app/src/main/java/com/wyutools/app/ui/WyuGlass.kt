@@ -95,6 +95,11 @@ internal val LocalWyuSolidButtons = staticCompositionLocalOf { false }
  * background per page. Dynamic [Card]s sample this instead of each replaying
  * the wallpaper/page display list. Buttons, bars, popup and sheet glass keep
  * using [LocalGlassBackdrop] unchanged.
+ *
+ * Only valid inside the content recording, where the raster (wallpaper only)
+ * excludes the card itself. Chrome slots (top bar / overlay / popup / snackbar)
+ * clear it in `PageGlassBackdrop` so cards there sample the content-inclusive
+ * page backdrop instead of this wallpaper-only raster.
  */
 internal val LocalWyuCardGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
@@ -218,28 +223,23 @@ internal fun rememberDisplayCornerPx(): Float {
 /** One corner radius for every card in the app, one step below the dialogs' 32dp. */
 internal val WyuCardCornerRadius = 28.dp
 
-// Rim values tuned for cards are larger than a short pill is tall: a 40dp band
-// would spend its whole height inside the rim, and the top edge then samples
-// outside the captured layer and stays unfilled. These are the numbers the 38dp
-// segmented pill uses, which is the same height class as the week capsule.
-private const val CompactGlassEdgePx = 40f
-private const val CompactGlassEdgePow = 2.2f
-private const val CompactGlassRefractionPx = 56f
-private const val CompactGlassReflectionPx = 800f
-private const val CompactGlassBlurRadius = 30f
-
 /**
  * Frosted-glass variants of Miuix's card and button. They stay identical to the
  * originals unless a wallpaper-only backdrop is published, which only happens
  * while a custom wallpaper is active.
  *
- * Both kinds of card share this entry point: the glass-only knobs
- * ([samplePageContent], [compactGlass]) and the press parameters are optional,
- * and a plain container still takes Miuix's non-interactive path.
+ * The press parameters are optional, and a plain container still takes
+ * Miuix's non-interactive path.
  *
- * [samplePageContent] and a click are mutually exclusive. A surface that reads
- * the live page cannot also be recorded as part of that page — the glass would
- * end up sampling a layer that contains its own copy.
+ * Content-layer cards never sample the page they are recorded into: the old
+ * `samplePageContent` / `compactGlass` knobs were removed because a surface
+ * that reads the live page sits inside that page's recorded layer and would
+ * sample its own copy (ghosting, per-frame re-record, render-thread stack
+ * overflow). A card only samples the wallpaper, the shared low-res page
+ * raster ([LocalWyuCardGlassBackdrop]) or its own exported card face
+ * ([glassChildren]). Glass that needs the page body belongs in the scaffold's
+ * topBar / overlay / popup / snackbar slots, where `PageGlassBackdrop`
+ * supplies the content-inclusive backdrop.
  *
  * [glassChildren] opts a preset-wallpaper card into exporting its surface for
  * descendants that explicitly sample `LocalGlassBackdrop` / `LocalBlurBackdrop`.
@@ -271,8 +271,6 @@ fun Card(
     cornerRadius: Dp = WyuCardCornerRadius,
     insideMargin: PaddingValues = CardDefaults.InsideMargin,
     colors: CardColors = CardDefaults.defaultColors(),
-    @Suppress("UNUSED_PARAMETER") samplePageContent: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") compactGlass: Boolean = false,
     @Suppress("UNUSED_PARAMETER") pressFeedbackType: PressFeedbackType = PressFeedbackType.None,
     @Suppress("UNUSED_PARAMETER") showIndication: Boolean = false,
     @Suppress("UNUSED_PARAMETER") holdDownState: Boolean = false,

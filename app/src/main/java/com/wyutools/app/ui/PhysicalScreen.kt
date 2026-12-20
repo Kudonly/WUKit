@@ -165,7 +165,6 @@ private fun PhysicalContent(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = WyuCardCornerRadius,
-                        samplePageContent = false,
                         insideMargin = PaddingValues(24.dp),
                     ) {
                         Column(
