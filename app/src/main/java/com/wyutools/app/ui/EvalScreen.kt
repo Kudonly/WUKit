@@ -465,8 +465,16 @@ private fun EvalTermSheet(
         initialValue = GlasmioSheetValue.Medium,
     )
     val originalGlassAppearance = LocalGlassAppearance.current
+    // toolbar chrome is opaque flat/solid; the sheet content restores the
+    // original appearance and uses LocalWyuSolidButtons for true solid glass.
+    val sheetGlassAppearance = originalGlassAppearance.copy(
+        reduceTransparency = true,
+    )
     val done = term.tasks.count { it.pjdm != null }
-    CompositionLocalProvider(LocalGlasmioSheetOpaqueBackground provides true) {
+    CompositionLocalProvider(
+        LocalGlasmioSheetOpaqueBackground provides true,
+        LocalGlassAppearance provides sheetGlassAppearance,
+    ) {
         GlasmioBottomSheet(
             visible = visible,
             skipPartiallyExpanded = false,
@@ -475,7 +483,7 @@ private fun EvalTermSheet(
             backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
             topBarBlurProgress = edgeProgress,
             topBar = {
-                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                CompositionLocalProvider(LocalGlassAppearance provides sheetGlassAppearance) {
                     GlasmioSheetTopToolbar(
                         title = term.name,
                         actions = {

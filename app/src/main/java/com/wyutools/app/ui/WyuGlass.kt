@@ -80,8 +80,11 @@ private const val CardSoftGlassDownscale = 2
 private const val ButtonGlassAlpha = 0.78f
 
 /**
- * sheet 内的按钮一律走纯色玻璃（含自定义壁纸）：sheet 是独立窗口，实时采样
- * 容易采到窗口外的内容；纯色 + 主题色烘色更稳。sheet content 外层置 true。
+ * Sheet 作用域：此作用域内所有 WyuGlass 玻璃一律走纯色/实色玻璃（含自定义
+ * 壁纸与通透/着色主题）。sheet 是独立窗口，实时采样容易采到窗口外的内容；
+ * 统一用 opaque navigationSurfaceColor + sampleBackdrop=false 更稳。
+ * 现在 Card 和 Button/TextButton/IconButton/胶囊都读取这个 local；sheet content
+ * 外层置 true。名字保留为兼容旧调用点。
  */
 internal val LocalWyuSolidButtons = staticCompositionLocalOf { false }
 
@@ -239,8 +242,9 @@ private const val CompactGlassBlurRadius = 30f
  * that should sit as Gaussian-blurred glass over the sheet surface instead of
  * being flat colour fills. Leaving it null preserves every existing card path.
  * [forceSolidGlass] returns a card to the solid-colour glass recipe even on a
- * custom wallpaper; the physical-test sheet keeps it on because its sheet
- * surface is opaque at every detent.
+ * custom wallpaper. Inside any sheet [LocalWyuSolidButtons] is true, which now
+ * automatically forces every WyuGlass Card (and button) to this solid recipe;
+ * explicit call-site force flags remain supported.
  *
  * [WyuCardTheme] controls card surfaces while its named global tiers also
  * colour other glass via MainActivity. On the single Default wallpaper, the
@@ -271,10 +275,15 @@ fun Card(
 ) {
     val dark = LocalWyuDarkTheme.current
     val scheme = WyuColorScheme.current
+    // Any bottom-sheet content sets LocalWyuSolidButtons=true. Treat that as an
+    // explicit forceSolidGlass for every WyuGlass surface in the sheet, so no
+    // Clear/SoftGlass themed card can leak live/dynamic backdrop sampling into
+    // an opaque sheet. Explicit forceSolidGlass on a call site still works.
+    val forceSolid = forceSolidGlass || LocalWyuSolidButtons.current
     // 深色下展开后的体测 sheet 背景是不透明深灰，默认 surfaceContainer 会和背景糊在一起；
     // 强制纯色的卡片抬高一级到 surfaceContainerHigh，保持同色系但能清楚分辨卡片轮廓。
     val baseContainer = if (dark) {
-        if (forceSolidGlass) scheme.surfaceContainerHigh else scheme.surfaceContainer
+        if (forceSolid) scheme.surfaceContainerHigh else scheme.surfaceContainer
     } else {
         Color.White
     }
@@ -289,10 +298,10 @@ fun Card(
     val cardTheme = if (wallpaper != WyuWallpaper.Custom) WyuCardTheme.Default else storedCardTheme
     // Clear/SoftGlass 是用户明确选择的实时玻璃卡主题；Default 无论哪种壁纸
     // 都不做背景磨砂采样，只用预定的纯色玻璃色。
-    val themedLiveGlass = liveBackdrop == null && !forceSolidGlass &&
+    val themedLiveGlass = liveBackdrop == null && !forceSolid &&
         (cardTheme == WyuCardTheme.Clear || cardTheme == WyuCardTheme.SoftGlass)
     val solidGlass = liveBackdrop == null && (
-        forceSolidGlass || cardTheme == WyuCardTheme.Default ||
+        forceSolid || cardTheme == WyuCardTheme.Default ||
             (wallpaper != WyuWallpaper.Custom && !themedLiveGlass)
     )
     // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
@@ -306,8 +315,9 @@ fun Card(
     // 只有 demo 风格「默认」壁纸的普通卡片直接画纯色、完全不创建 GlassSurface。
     // 「晨雾」以及自定义照片下的「默认」主题保留纯色玻璃：继续走下面
     // solidGlass 的 GlassSurface(RegularMedium, sampleBackdrop=false)。
+    // 但 sheet 作用域(forceSolid=true)的卡片不跳这一步，统一走实色玻璃配方。
     if (cardTheme == WyuCardTheme.Default && wallpaper == WyuWallpaper.Default &&
-        liveBackdrop == null && onLongPress == null && !forceSolidGlass
+        liveBackdrop == null && onLongPress == null && !forceSolid
     ) {
         WyuSolidDefaultCard(
             modifier = modifier,

@@ -74,6 +74,11 @@ internal fun LxtBindSheet(
         initialValue = GlasmioSheetValue.Medium,
     )
     val originalGlassAppearance = LocalGlassAppearance.current
+    // toolbar chrome is opaque flat/solid; the sheet content restores the
+    // original appearance and uses LocalWyuSolidButtons for true solid glass.
+    val sheetGlassAppearance = originalGlassAppearance.copy(
+        reduceTransparency = true,
+    )
 
     LaunchedEffect(visible, level, forValve) {
         if (visible) vm.ensureBindLevel(level, forValve)
@@ -104,6 +109,7 @@ internal fun LxtBindSheet(
 
     CompositionLocalProvider(
         LocalGlasmioSheetOpaqueBackground provides true,
+        LocalGlassAppearance provides sheetGlassAppearance,
     ) {
         GlasmioBottomSheet(
             visible = visible,
@@ -113,7 +119,7 @@ internal fun LxtBindSheet(
             backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
             topBarBlurProgress = edgeProgress,
             topBar = {
-                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                CompositionLocalProvider(LocalGlassAppearance provides sheetGlassAppearance) {
                     GlasmioSheetTopToolbar(
                         title = title,
                         navigation = if (level > BindLevelCampus) {

@@ -66,8 +66,14 @@ internal fun PhysicalDetailSheet(
     // 不再把 reduceTransparency 灌给整个 appearance，否则库会同时关掉顶部渐进
     // 模糊和玻璃工具栏按钮。外壳纯色，顶栏保留原玻璃材质，内容卡仍强制纯色。
     val originalGlassAppearance = LocalGlassAppearance.current
+    // toolbar chrome is opaque flat/solid; the sheet content restores the
+    // original appearance and uses LocalWyuSolidButtons for true solid glass.
+    val sheetGlassAppearance = originalGlassAppearance.copy(
+        reduceTransparency = true,
+    )
     CompositionLocalProvider(
         LocalGlasmioSheetOpaqueBackground provides true,
+        LocalGlassAppearance provides sheetGlassAppearance,
     ) {
         GlasmioBottomSheet(
             visible = visible,
@@ -77,7 +83,7 @@ internal fun PhysicalDetailSheet(
             backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
             topBarBlurProgress = edgeProgress,
             topBar = {
-                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                CompositionLocalProvider(LocalGlassAppearance provides sheetGlassAppearance) {
                     GlasmioSheetTopToolbar(
                         title = "体测",
                         actions = {

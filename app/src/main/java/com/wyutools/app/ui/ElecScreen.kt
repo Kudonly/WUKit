@@ -701,8 +701,14 @@ private fun RechargeRecordSheet(
         initialValue = GlasmioSheetValue.Medium,
     )
     val originalGlassAppearance = LocalGlassAppearance.current
+    // toolbar chrome is opaque flat/solid; the sheet content restores the
+    // original appearance and uses LocalWyuSolidButtons for true solid glass.
+    val sheetGlassAppearance = originalGlassAppearance.copy(
+        reduceTransparency = true,
+    )
     CompositionLocalProvider(
         LocalGlasmioSheetOpaqueBackground provides true,
+        LocalGlassAppearance provides sheetGlassAppearance,
     ) {
         GlasmioBottomSheet(
             visible = show,
@@ -712,7 +718,7 @@ private fun RechargeRecordSheet(
             backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
             topBarBlurProgress = edgeProgress.value,
             topBar = {
-                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                CompositionLocalProvider(LocalGlassAppearance provides sheetGlassAppearance) {
                     GlasmioSheetTopToolbar(
                         title = "充值记录",
                         actions = {
@@ -910,8 +916,14 @@ private fun RechargeDialog(
     // 本身不降级，所以顶部渐进模糊与玻璃工具栏按钮仍正常；内容按钮由
     // LocalWyuSolidButtons 固定为纯色玻璃。
     val originalGlassAppearance = LocalGlassAppearance.current
+    // toolbar chrome is opaque flat/solid; the sheet content restores the
+    // original appearance and uses LocalWyuSolidButtons for true solid glass.
+    val sheetGlassAppearance = originalGlassAppearance.copy(
+        reduceTransparency = true,
+    )
     CompositionLocalProvider(
         LocalGlasmioSheetOpaqueBackground provides true,
+        LocalGlassAppearance provides sheetGlassAppearance,
     ) {
         GlasmioBottomSheet(
             visible = visible,
@@ -921,7 +933,7 @@ private fun RechargeDialog(
             backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
             topBarBlurProgress = edgeProgress.value,
             topBar = {
-                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                CompositionLocalProvider(LocalGlassAppearance provides sheetGlassAppearance) {
                     GlasmioSheetTopToolbar(
                         title = sheetTitle,
                         actions = {

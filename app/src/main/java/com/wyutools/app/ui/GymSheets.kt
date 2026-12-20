@@ -159,6 +159,11 @@ internal fun GymVenueSheet(
         initialValue = GlasmioSheetValue.Medium,
     )
     val originalGlassAppearance = LocalGlassAppearance.current
+    // toolbar chrome is opaque flat/solid; the sheet content restores the
+    // original appearance and uses LocalWyuSolidButtons for true solid glass.
+    val sheetGlassAppearance = originalGlassAppearance.copy(
+        reduceTransparency = true,
+    )
     LaunchedEffect(visible, project == null) {
         if (visible && project == null) onDismiss()
     }
@@ -168,6 +173,7 @@ internal fun GymVenueSheet(
     // 只让 sheet 外壳走不透明纯色；appearance 保持原样，顶部渐进模糊和玻璃按钮恢复。
     CompositionLocalProvider(
         LocalGlasmioSheetOpaqueBackground provides true,
+        LocalGlassAppearance provides sheetGlassAppearance,
     ) {
         GlasmioBottomSheet(
             visible = visible,
@@ -177,7 +183,7 @@ internal fun GymVenueSheet(
             backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
             topBarBlurProgress = edgeProgress,
             topBar = {
-                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                CompositionLocalProvider(LocalGlassAppearance provides sheetGlassAppearance) {
                     GlasmioSheetTopToolbar(
                         title = project?.title ?: "场馆",
                         actions = {
@@ -248,6 +254,11 @@ internal fun GymRecordDetailsSheet(
         initialValue = GlasmioSheetValue.Medium,
     )
     val originalGlassAppearance = LocalGlassAppearance.current
+    // toolbar chrome is opaque flat/solid; the sheet content restores the
+    // original appearance and uses LocalWyuSolidButtons for true solid glass.
+    val sheetGlassAppearance = originalGlassAppearance.copy(
+        reduceTransparency = true,
+    )
     LaunchedEffect(visible, group == null) {
         if (visible && group == null) onDismiss()
     }
@@ -257,6 +268,7 @@ internal fun GymRecordDetailsSheet(
     // 只让 sheet 外壳走不透明纯色；appearance 保持原样，顶部渐进模糊和玻璃按钮恢复。
     CompositionLocalProvider(
         LocalGlasmioSheetOpaqueBackground provides true,
+        LocalGlassAppearance provides sheetGlassAppearance,
     ) {
         GlasmioBottomSheet(
             visible = visible,
@@ -266,7 +278,7 @@ internal fun GymRecordDetailsSheet(
             backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
             topBarBlurProgress = edgeProgress,
             topBar = {
-                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                CompositionLocalProvider(LocalGlassAppearance provides sheetGlassAppearance) {
                     GlasmioSheetTopToolbar(
                         title = "预约详情",
                         actions = {
