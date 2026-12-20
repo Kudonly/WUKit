@@ -355,6 +355,11 @@ fun WyuApp(
         val track = MorphBackdropTrack(
             initialTravel = previous?.travel?.value ?: 0f,
             initialWallpaper = previous?.wallpaper?.value ?: 0f,
+            // A new window replaces the visible surface mid-motion. Continue
+            // the background's real velocity across that ownership handoff,
+            // not only its position, so rapid retargets stay continuous.
+            initialTravelVelocity = previous?.travel?.velocityVector?.value ?: 0f,
+            initialWallpaperVelocity = previous?.wallpaper?.velocityVector?.value ?: 0f,
         )
         track.launch(scope)
         latestMorphBackdrop[0] = track

@@ -1044,3 +1044,17 @@
   - `pagePrimeJob` 等 morph 打断流程/所有其它功能代码保持恢复后原状（已在 ec2da8b 恢复为 faa 版，当前又随faa整体回退到 fac0117，两版这些morph代码相同）。
 - 第76~79节是试验/撤回历史，源码现回到第75节 fac0117 行为；第75节之前的 UI 功能（学期卡片、实色sheet、实际背景dialog等）不在优化范围，保留。诊断临时文件/日志早已删除。未动 `.workbuddy`。
 - 验证：`:app:assembleRelease`成功（恢复的源码匹配原构建缓存），git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 15:18:04 pid21435 crash空。`wyu-revertperf-20261220-1518.apk` 7,055,215B sha256 `850b2b29cc414f3c95a4c90a05aba90183c82287e64cf57c3136e2e3e00b6674`。用户可正常使用设备。独立记忆 `memory/2026-12-20.md`。
+
+
+## 81. 动画背景缩放启动/退出统一同一弹簧曲线并保持实时速度（15:28，产物 `wyu-backdropcurve-20261220-1528.apk`）
+
+- 用户：“让动画背景缩放在启动过程中和退出过程中完全连贯，使用同一曲线，做到在动画任意时刻可以连贯地随停随动”。
+- 基线：第80节已把源码回退到 fac0117（全部性能优化撤回、pagePrime原流程保留），本轮只改背景时钟，不动卡片/页面窗口的 animateOpen/animateExit，不动性能。
+- 根因：`MorphBackdropTrack.retarget(command)` 按方向选不同弹簧：OPEN 用 travel `stiffness=110,damping=1`（临界、无回弹），CLOSE 用同一刚度但 `damping=0.55`（欠阻尼、要回弹）；用户要同一曲线，且旧 `turnedVelocity` 把当前速度大小截到 `3*speed` 后强行反号，造成方向切换时速度跳变；新 session 只复制位置不复制速度，也会在交接时速度归零。
+- 修 `CardMorph.kt`：
+  1. 背景两个方向共用方向无关的 `MorphBackdropSpring`（travel：stiffness110、damping0.55、欠阻尼保留退出回弹，同时启动用同一spec）和 `MorphWallpaperSpring`（wallpaper：stiffness70、临界阻尼）。删除 `MorphBackdropOpenStiffness/MorphWallpaperOpenStiffness`、方向分支、`turnedVelocity`、`MorphRetargetMaxSpeed`；将旧 Exit 命名改为中性。壁纸本来就同 spec，本轮统一命名/travel opening spec。
+  2. `retarget` 直接把 Animatable 的**真实当前速度**（保留符号、不截断、不反向）作为 `animateTo(target, sameSpec, initialVelocity=...)` 的初速。位置/速度连续（C0/C1）；中途停/反向/再打开由同一欠阻尼弹簧自然减速-停-折返，不再瞬切另一条曲线或给速度冲量。正常从静止开始打开/退出同样同一条二阶曲线（镜像目标）。
+  3. `MorphBackdropTrack` 构造新增 `initialTravelVelocity/initialWallpaperVelocity`（seed，首次 retarget 消费，之后读实际速度）；`MainActivity.newMorphSession()` 从上一 track 复制 `travel.velocityVector.value`/`wallpaper.velocityVector.value`，使快速换卡/新session接管窗口时背景位置与速度都连续。
+  4. `MorphBackdrop` 捕获背景的 wallpaperPull 加 `.coerceAtLeast(0f)`，与 live home WyoChrome 中 `homeWallpaper.coerceAtLeast(0f)` 完全同式；travel 允许负向过冲（scale略放大/alpha clamp）已两边一致；live/captured content均 `scale=1-.14*pull`, `alpha=homeContentAlpha(pull)`。这样任意时刻从捕获背景切到live home公式一致。
+- 行为预期：启动的 travel 背景现在也走欠阻尼spec（到1后最多约12%过冲，但过冲阶段背景内容alpha已为0，不可见；只保留曲线一致性），退出仍有原回弹；wallpaper仍独立更慢的70临界曲线（层内方向同曲线，层间保留壁纸最慢的景深）。中途打断时背景保留既存惯性先沿原方向衰减再返回，而不是瞬时倒车；同卡快速重开继续原轨迹。未改窗口的弹簧速度/回弹常数。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 15:28:40 pid30188 crash空。`wyu-backdropcurve-20261220-1528.apk` 7,055,215B sha256 `26d1e119707b4a6c1f264eeba4a65c06fe9604ade30a592b9f7dfab5169b1aa3`。只编译安装启动/代码审查，未自行触控；用户自验开/退背景曲线一致、任意时刻BACK/再打开连续（背景有惯性，不瞬变）。基线664753a。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。

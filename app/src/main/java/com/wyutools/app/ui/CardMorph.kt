@@ -459,25 +459,28 @@ private val MorphCloseTailSpring: SpringSpec<Float>
     )
 
 /**
- * The backdrop closes on its own, softer spring.
+ * Direction-neutral springs for the captured/live home background. Opening and
+ * closing target changes both use these exact specs. Keeping momentum and the
+ * same stiffness/damping in both directions makes stop/reverse/reopen at any
+ * instant a continuation of one trajectory rather than a new curve.
  *
- * The window and the card travel on [MorphCloseSpring] with a hand-off velocity,
- * so they are home quickly. The wallpaper and the icons on top of it keep
- * shrinking for a beat longer, and because they start from rest on a lower
- * stiffness they ease out instead of snapping — the close reads as the home
- * screen slowly settling back into place behind the window. The overlay is
- * swapped only after both springs have finished, so the final frame still
- * matches the live home exactly and nothing jumps when it comes off.
+ * The window and the card still travel on their own springs. The wallpaper and
+ * the icons on top of it keep shrinking for a beat longer, and because they
+ * start from rest on a lower stiffness they ease out instead of snapping — the
+ * close reads as the home screen slowly settling back into place behind the
+ * window. The overlay is swapped only after both clocks have finished, so the
+ * final frame still matches the live home exactly and nothing jumps when it
+ * comes off.
  *
  * The backdrop is underdamped, so on its way home it is carried very slightly
  * past its resting size and pulled back; the pop the eye reads comes from the
  * exiting window itself ([animateExit]'s tail ring), not from this layer.
  */
-private const val MorphBackdropExitStiffness = 110f
-private const val MorphBackdropExitDamping = 0.55f
-private val MorphBackdropExitSpring = morphSpring(
-    stiffness = speedUpStiffness(MorphBackdropExitStiffness),
-    damping = MorphBackdropExitDamping,
+private const val MorphBackdropStiffness = 110f
+private const val MorphBackdropDamping = 0.55f
+private val MorphBackdropSpring = morphSpring(
+    stiffness = speedUpStiffness(MorphBackdropStiffness),
+    damping = MorphBackdropDamping,
 )
 
 /**
@@ -495,8 +498,8 @@ private val MorphBackdropExitSpring = morphSpring(
  * seen moving. The elasticity of the close lives on the exiting window itself
  * ([animateExit]'s tail ring), not on any home layer.
  */
-private const val MorphWallpaperExitStiffness = 70f
-private val MorphWallpaperExitSpring = morphSpring(speedUpStiffness(MorphWallpaperExitStiffness))
+private const val MorphWallpaperStiffness = 70f
+private val MorphWallpaperSpring = morphSpring(speedUpStiffness(MorphWallpaperStiffness))
 
 /**
  * Hand-off speed every close starts with, in progress units per second.
@@ -1032,11 +1035,18 @@ private fun DrawScope.drawPageInMask(
 internal class MorphBackdropTrack(
     initialTravel: Float = 0f,
     initialWallpaper: Float = 0f,
+    /** Live velocities copied from the previous session at a handoff. They are
+     *  consumed by this track's first target; later retargets read the actual
+     *  Animatable velocities, so there is no velocity jump between sessions. */
+    initialTravelVelocity: Float = 0f,
+    initialWallpaperVelocity: Float = 0f,
 ) {
     /** 0 = home at rest, 1 = fully pulled in. 每个 session 自己持有这两个值；
      *  新窗口从交接时屏幕上的值开始，旧窗口继续用自己的值，互不改写。 */
     val travel = Animatable(initialTravel)
     val wallpaper = Animatable(initialWallpaper)
+    private var seedTravelVelocity: Float? = initialTravelVelocity
+    private var seedWallpaperVelocity: Float? = initialWallpaperVelocity
     private var driverJob: Job? = null
 
     private enum class Command(val target: Float) { OPEN(1f), CLOSE(0f) }
@@ -1090,41 +1100,32 @@ internal class MorphBackdropTrack(
     }
 
     private suspend fun retarget(command: Command) {
-        val travelSpec: SpringSpec<Float>
-        val wallpaperSpec: SpringSpec<Float>
-        if (command == Command.OPEN) {
-            travelSpec = morphSpring(speedUpStiffness(MorphBackdropOpenStiffness))
-            wallpaperSpec = morphSpring(speedUpStiffness(MorphWallpaperOpenStiffness))
-        } else {
-            travelSpec = MorphBackdropExitSpring
-            wallpaperSpec = MorphWallpaperExitSpring
-        }
+        // Direction-neutral: OPEN and CLOSE use the exact same SpringSpec, so a
+        // reversal follows the same curve in reverse instead of switching from
+        // an opening curve to a differently tuned exit curve.
         val target = command.target
+        // Preserve the real live velocity, with its actual sign. Flipping the
+        // velocity toward the new target is a velocity impulse (a visible
+        // jolt); keeping it makes the spring decelerate, stop and return
+        // naturally whether the new command interrupts after one frame, at
+        // peak speed, or during the landing overshoot. A new session seeded
+        // from the previous one consumes its copied velocity once, so a
+        // handoff between windows is C1-continuous too.
+        val travelVelocity = seedTravelVelocity ?: travel.velocityVector.value
+        val wallpaperVelocity = seedWallpaperVelocity ?: wallpaper.velocityVector.value
+        seedTravelVelocity = null
+        seedWallpaperVelocity = null
         coroutineScope {
-            launch { travel.animateTo(target, travelSpec, initialVelocity = turnedVelocity(travel, target)) }
-            launch { wallpaper.animateTo(target, wallpaperSpec, initialVelocity = turnedVelocity(wallpaper, target)) }
+            launch { travel.animateTo(target, MorphBackdropSpring, initialVelocity = travelVelocity) }
+            launch { wallpaper.animateTo(target, MorphWallpaperSpring, initialVelocity = wallpaperVelocity) }
         }
-    }
-
-    /**
-     * Keep the speed the spring was running at, but point it at the new target
-     * in the very first frame. A plain spring hand-off would coast a little in
-     * the old direction before turning, which reads as a stall; starting from
-     * rest reads as a restart. This gives an immediate, continuous reversal.
-     */
-    private fun turnedVelocity(
-        animatable: Animatable<Float, AnimationVector1D>,
-        target: Float,
-    ): Float {
-        val direction = if (target >= animatable.value) 1f else -1f
-        return direction * min(abs(animatable.velocityVector.value), MorphRetargetMaxSpeed)
     }
 
     /**
      * Hold a closing window up until the shared clocks are truly home, so the
      * overlay never comes off one frame before the live home matches it.
      *
-     * The wallpaper is the slowest clock ([MorphWallpaperExitStiffness]) and a
+     * The wallpaper is the slowest clock ([MorphWallpaperStiffness]) and a
      * critically damped spring only crawls through its tail: it needs about a
      * second to reach the 0.002 threshold, not the few hundred milliseconds
      * this used to allow. Timing out first cut the last few percent of the
@@ -1165,8 +1166,6 @@ internal class MorphSession(
     val backdrop: MorphBackdropTrack,
 )
 
-private val MorphRetargetMaxSpeed: Float get() = 3f * WyuMotionSpeed
-
 /** Upper bound on [MorphBackdropTrack.awaitAtRest]/[MorphBackdropTrack.awaitIdle].
  *  The slower default (0.9x) needs a little longer, and the margin covers a
  *  slow frame clock. Every timeout is per-session, never a handoff to another. */
@@ -1176,12 +1175,6 @@ private const val MorphSettleTimeoutMillis = 1800L
  *  到静止就超时收尾，live 首页会从半途直接跳回静止。 */
 private fun homeBackdropSettleTimeout(): Long =
     (MorphSettleTimeoutMillis / WyuMotionSpeed.coerceAtLeast(0.05f)).toLong()
-
-/** Opening rates of the two independent clocks. Both are softer than the
- *  window (250) so the depth still trails the card; the wallpaper is the
- *  slowest, keeping the rhythm of the close. */
-private const val MorphBackdropOpenStiffness = 110f
-private const val MorphWallpaperOpenStiffness = 70f
 
 /**
  * The middle layer of the morph, split the way iOS splits it: the wallpaper
@@ -1219,7 +1212,7 @@ private fun MorphBackdrop(
             content = content,
             surface = surface,
             pull = travel,
-            wallpaperPull = wallpaperStrength?.invoke() ?: travel,
+            wallpaperPull = (wallpaperStrength?.invoke() ?: travel).coerceAtLeast(0f),
         )
     }
 }
