@@ -1,5 +1,6 @@
 package com.wyutools.app.ui
 
+import android.graphics.Shader
 import android.os.Build
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -90,7 +91,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
@@ -111,8 +111,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -133,7 +131,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.dropUnlessResumed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -145,11 +142,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material3.Text
 import kotlin.math.abs
-import kotlin.math.sqrt
 import kotlin.math.roundToInt
 
 import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.glass.createAnimatedBlurComposeRenderEffect
 import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
+import io.github.neoruaa.glasmio.glass.scrollEdgeContentFade
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
@@ -217,7 +215,9 @@ fun WyuPageScaffold(
     progress: () -> Float,
     snackbarHost: @Composable () -> Unit = {},
     maskCollapseHeight: Dp = 0.dp,
-    maskExtension: Dp = 0.dp,
+    // GlasmioPageBody 的渐进模糊带 = 折叠后的栏高 + 34dp 渐隐尾巴：模糊在栏底
+    // 已经衰减得差不多，再多留一段给内容过渡，避免栏下沿出现一条硬边。
+    maskExtension: Dp = 34.dp,
     maskBaseAlpha: Float = 0f,
     topBarBlur: Boolean = true,
     backgroundBrush: Brush? = null,
@@ -244,6 +244,7 @@ fun WyuPageScaffold(
     val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
     val customDim = wyuCustomWallpaperDim(if (dark) brightnessDark else brightnessLight)
     val currentProgress = rememberUpdatedState(progress)
+    val statusBarTop = rememberWyuStatusBarTopInset()
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val scope = rememberCoroutineScope()
@@ -445,6 +446,11 @@ fun WyuPageScaffold(
                 }.map { it.measure(constraints.copy(minHeight = 0)) }
                 val topHeight = (topPlaceables.maxOfOrNull { it.height } ?: 0)
                     .coerceIn(0, constraints.maxHeight)
+                val collapsePx = maskCollapseHeight.roundToPx()
+                    .coerceAtMost(topHeight)
+                // 折叠后的栏底：大标题收起后顶栏只剩折叠行，渐进模糊带和内容渐隐都
+                // 以这条线为基准（对应 GlasmioPageBody 的 headerHeight = headerTop + 栏高）。
+                val collapsedHeaderHeight = (topHeight - collapsePx).coerceAtLeast(0).toDp()
 
                 val contentPlaceables = subcompose("wyu-content") {
                     CompositionLocalProvider(
@@ -467,18 +473,35 @@ fun WyuPageScaffold(
                                     translationY = pull.contentOffset
                                 },
                         ) {
-                            content(PaddingValues(top = topHeight.toDp()))
+                            // GlasmioPageBody 的 scrollEdgeContentFade：内容滑到顶栏下方时
+                            // 从栏底到栏顶渐隐（顶部约保留 25%），和上面的渐进模糊带一起
+                            // 形成 iOS 的栏下过渡。放在 bodyBackdrop 录制内部，chrome 玻璃
+                            // 采样到的也是已经渐隐的内容。
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (topBarBlur) {
+                                            Modifier.scrollEdgeContentFade(
+                                                progress = topMaskAlpha,
+                                                headerHeight = collapsedHeaderHeight,
+                                                headerTop = statusBarTop,
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            ) {
+                                content(PaddingValues(top = topHeight.toDp()))
+                            }
                         }
                     }
                 }.map { it.measure(constraints) }
 
-                val fadePx = 10.dp.roundToPx()
                 val fraction = maxOf(currentProgress.value(), pull.collapseBoost)
                     .coerceIn(0f, 1f)
-                val maxMaskHeight = (topHeight + fadePx + maskExtension.roundToPx())
+                val maxMaskHeight = (topHeight + maskExtension.roundToPx())
                     .coerceAtMost(constraints.maxHeight)
-                val collapsePx = maskCollapseHeight.roundToPx()
-                    .coerceAtMost(topHeight)
                 val maskHeight = (maxMaskHeight - (collapsePx * fraction).roundToInt())
                     .coerceIn(1, maxMaskHeight)
                 val maskPlaceables = subcompose("wyu-top-mask") {
@@ -558,12 +581,13 @@ private fun WyuTopBarMask(
 ) {
     if (!blur) return
     // 只经 PageGlassBackdrop(chromeBackdrop) 取源，和顶栏/底栏/overlay 同一口径。
+    // 半径取 GlasmioPageBody / progressiveBlurBackdrop 的默认 10dp。
     Box(
         modifier.progressiveBlurBackdrop(
             backdrop = LocalGlassBackdrop.current,
             active = active,
             alpha = alpha,
-            maxRadius = 24.dp,
+            maxRadius = 10.dp,
         ),
     )
 }
@@ -593,15 +617,16 @@ private object WyuNoOpOverscrollFactory : OverscrollFactory {
     override fun equals(other: Any?): Boolean = other === this
 }
 
-private fun wyuTitleCollapseFraction(raw: Float): Float {
-    val t = raw.coerceIn(0f, 1f)
-    val delayed = ((t - WyuTitleCollapseDelay) / (1f - WyuTitleCollapseDelay)).coerceIn(0f, 1f)
-    // 2.5 次幂把加速峰推到约 65% 处；v * (2 - v) 等价于 1 - (1 - v)^2，收尾速度平滑归零。
-    val rise = delayed * delayed * sqrt(delayed)
-    return rise * (2f - rise)
-}
+/**
+ * 顶栏标题折叠断点，换算自 Glasmio demo 的 GlasmioHeaderCollapseDefaults：
+ * 滚动越过 56dp 收起、回到 24dp 以内才展开。rememberWyuCollapseFraction 的
+ * 折叠区间是 64dp，所以断点落在连续进度的 56/64 与 24/64。
+ */
+private const val WyuHeaderCollapseEnterFraction = 56f / 64f
+private const val WyuHeaderCollapseExitFraction = 24f / 64f
 
-private const val WyuTitleCollapseDelay = 0.06f
+/** GlasmioHeaderCollapseDefaults.Spring：SwiftUI Spring(duration: 0.416, bounce: 0.25)。 */
+private val WyuHeaderCollapseSpring = spring<Float>(dampingRatio = 0.75f, stiffness = 228.125f)
 
 @Composable
 fun WyuActionBar(
@@ -635,10 +660,41 @@ fun WyuActionBar(
             color = onSurface,
         )
     }
-    val density = LocalDensity.current
     val boost = LocalWyuCollapseBoost.current
+    // Glasmio demo 的标题收起是断点状态机而不是逐帧跟手：越过进入断点播一次
+    // spring 收起到 1，回退到退出断点以内才展开；滚动停在阈值附近不会反复触发。
+    // 输入仍是页面已有的连续折叠进度，所以分页混合与下拉脉冲都能直接接上。
+    // 折叠值只经 snapshotFlow 读、只存进 Animatable（graphicsLayer 里按 draw 读取），
+    // 不在 composition 里订阅滚动状态，滚动不会重组顶栏。
+    val currentCollapsedFraction = rememberUpdatedState(collapsedFraction)
+    val collapse = remember { Animatable(0f) }
+    val collapseTarget = remember { mutableStateOf(false) }
+    val collapseInitialized = remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { currentCollapsedFraction.value() }.collect { fraction ->
+            val next = when {
+                fraction >= WyuHeaderCollapseEnterFraction -> true
+                collapseTarget.value -> fraction > WyuHeaderCollapseExitFraction
+                else -> false
+            }
+            if (!collapseInitialized.value) {
+                collapseInitialized.value = true
+                // 首帧直接落到真实状态（已经滚过去的页面进入时不播收起动画）。
+                collapse.snapTo(if (next) 1f else 0f)
+            }
+            if (collapseTarget.value != next) collapseTarget.value = next
+        }
+    }
+    LaunchedEffect(collapseTarget.value) {
+        if (!collapseInitialized.value) return@LaunchedEffect
+        collapse.animateTo(
+            targetValue = if (collapseTarget.value) 1f else 0f,
+            animationSpec = WyuHeaderCollapseSpring,
+        )
+    }
+    // 短页无滚动余量时的下拉脉冲（collapseBoost）仍按连续值叠加在 spring 进度上。
     val effectiveFraction: () -> Float = {
-        (collapsedFraction() + boost()).coerceIn(0f, 1f)
+        (collapse.value + boost()).coerceIn(0f, 1f)
     }
     // 顶栏玻璃按钮交给根层 header overlay（参考 Glasmio demo 的 HeaderGroup）：页内只
     // 留同尺寸占位，按钮固定在屏幕预定位置播出现/切换/退出动画，不再跟着页面平移。
@@ -663,11 +719,6 @@ fun WyuActionBar(
         }
     }
     val actionRegistrar = remember(headerSlot) { headerSlot?.let { WyuHeaderActionRegistrar(it) } }
-    // 大标题收进顶栏的缩放形变：量出两处标题的真实位置，按滚动比例把大标题
-    // 从头到尾等比缩到折叠标题的大小并移到折叠标题的位置；折叠标题只作为
-    // 布局占位量尺寸，本身不再显示，避免出现「缩放一半再换成小标题」的割裂。
-    var collapsedTitleBounds by remember { mutableStateOf(Rect.Zero) }
-    var largeTitleBounds by remember { mutableStateOf(Rect.Zero) }
     Box(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
             Spacer(Modifier.height(statusTop))
@@ -703,12 +754,30 @@ fun WyuActionBar(
                         secondary = altTitle,
                         fraction = altFraction,
                         style = collapsedStyle,
-                        baseAlpha = {
-                            // 大标题模式下由放大标题缩放过来，原折叠标题只测量不显示。
-                            if (largeTitle) 0f else 1f
-                        },
-                        onBounds = {
-                            if (collapsedTitleBounds != it) collapsedTitleBounds = it
+                        baseAlpha = { 1f },
+                        modifier = Modifier.graphicsLayer {
+                            // GlasmioTopBar 折叠标题：随收起淡入 + 0.92→1 放大 + 8dp→0 模糊。
+                            // 非大标题页面没有展开态，始终按 1 显示。
+                            val p = if (largeTitle) effectiveFraction() else 1f
+                            alpha = p
+                            val s = 0.92f + 0.08f * p
+                            scaleX = s
+                            scaleY = s
+                            // 标题左对齐，缩放锚在左边线才不会横向漂移。
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val blurPx = 8.dp.toPx() * (1f - p)
+                                clip = blurPx >= 0.5f
+                                renderEffect = if (blurPx >= 0.5f) {
+                                    createAnimatedBlurComposeRenderEffect(
+                                        blurPx,
+                                        Shader.TileMode.CLAMP,
+                                        size,
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
                         },
                     )
                 }
@@ -735,39 +804,36 @@ fun WyuActionBar(
                         .height(WyuLargeTitleHeight)
                         .padding(start = WyuLargeTitlePadding, end = 24.dp),
                 ) {
-                    // 量尺寸的节点必须放在缩放层外面：若把 onGloballyPositioned 挂在
-                    // graphicsLayer 里面，量到的是已经被缩放过的窗口坐标，比例越算越偏，
-                    // 标题缩到一半就停住。外层 Box 保持自然尺寸，只让内层文字做形变。
-                    Box(
-                        modifier = Modifier.onGloballyPositioned {
-                            val bounds = it.boundsInWindow()
-                            if (largeTitleBounds != bounds) largeTitleBounds = bounds
-                        },
-                    ) {
-                        WyuSwitchingTitle(
-                            primary = title,
-                            secondary = altTitle,
-                            fraction = altFraction,
-                            style = largeStyle,
-                            baseAlpha = { 1f },
-                            modifier = Modifier.graphicsLayer {
-                                // 延迟起步 + 先小后大 + 末段阻尼收尾。
-                                val f = wyuTitleCollapseFraction(effectiveFraction())
-                                val lb = largeTitleBounds
-                                val cb = collapsedTitleBounds
-                                if (lb.height > 1f && cb.height > 1f) {
-                                    val targetScale = (cb.height / lb.height).coerceIn(0.05f, 1f)
-                                    val s = 1f + (targetScale - 1f) * f
-                                    transformOrigin = TransformOrigin(0f, 0.5f)
-                                    scaleX = s
-                                    scaleY = s
-                                    translationX = (cb.left - lb.left) * f
-                                    translationY = ((cb.top + cb.height / 2f) -
-                                        (lb.top + lb.height / 2f)) * f
+                    WyuSwitchingTitle(
+                        primary = title,
+                        secondary = altTitle,
+                        fraction = altFraction,
+                        style = largeStyle,
+                        baseAlpha = { 1f },
+                        modifier = Modifier.graphicsLayer {
+                            // demo SampleLargeTitle：大标题留在原地淡出 + 0.96 缩放 + 6dp 模糊，
+                            // 不再做跨顶栏的缩放位移，和折叠标题的淡入互补。
+                            val c = effectiveFraction()
+                            alpha = 1f - c
+                            val s = 1f - 0.04f * c
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            scaleX = s
+                            scaleY = s
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val blurPx = 6.dp.toPx() * c
+                                clip = blurPx >= 0.5f
+                                renderEffect = if (blurPx >= 0.5f) {
+                                    createAnimatedBlurComposeRenderEffect(
+                                        blurPx,
+                                        Shader.TileMode.CLAMP,
+                                        size,
+                                    )
+                                } else {
+                                    null
                                 }
-                            },
-                        )
-                    }
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -805,18 +871,9 @@ private fun WyuSwitchingTitle(
     style: TextStyle,
     baseAlpha: () -> Float,
     modifier: Modifier = Modifier,
-    onBounds: ((Rect) -> Unit)? = null,
 ) {
     val blurPx = with(LocalDensity.current) { 10.dp.toPx() }
-    Box(
-        modifier.then(
-            if (onBounds != null) {
-                Modifier.onGloballyPositioned { onBounds(it.boundsInWindow()) }
-            } else {
-                Modifier
-            },
-        ),
-    ) {
+    Box(modifier) {
         Text(
             text = primary,
             style = style,

@@ -1,6 +1,5 @@
 package com.wyutools.app.ui
 
-import android.graphics.Rect
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -14,7 +13,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
@@ -32,21 +30,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.schedule.ScheduleViewModel
 import kotlinx.coroutines.launch
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private val HomeTabs = listOf("常用", "更多", "我")
@@ -162,29 +154,23 @@ fun HomeScreen(
                             label = "homeTopBarAction",
                         ) { state ->
                             when (state.first) {
-                                0 -> TopBarActionDefocus(alpha = 1f) {
-                                    WyuTopBarIconButton(
-                                        icon = Icons.Outlined.DashboardCustomize,
-                                        contentDescription = "常用卡片显示",
-                                        onClick = onOpenCommon,
-                                    )
-                                }
+                                0 -> WyuTopBarIconButton(
+                                    icon = Icons.Outlined.DashboardCustomize,
+                                    contentDescription = "常用卡片显示",
+                                    onClick = onOpenCommon,
+                                )
 
-                                1 -> TopBarActionDefocus(alpha = 1f) {
-                                    WyuTopBarIconButton(
-                                        icon = if (moreEditing) {
-                                            Icons.Outlined.Check
-                                        } else {
-                                            Icons.Outlined.Edit
-                                        },
-                                        contentDescription = if (moreEditing) "完成" else "编辑",
-                                        onClick = { moreEditing = !moreEditing },
-                                    )
-                                }
+                                1 -> WyuTopBarIconButton(
+                                    icon = if (moreEditing) {
+                                        Icons.Outlined.Check
+                                    } else {
+                                        Icons.Outlined.Edit
+                                    },
+                                    contentDescription = if (moreEditing) "完成" else "编辑",
+                                    onClick = { moreEditing = !moreEditing },
+                                )
 
-                                else -> TopBarActionDefocus(alpha = 1f) {
-                                    SettingsEntry(onOpen = onOpenSettings)
-                                }
+                                else -> SettingsEntry(onOpen = onOpenSettings)
                             }
                         }
                     },
@@ -244,65 +230,4 @@ private fun SettingsEntry(onOpen: () -> Unit) {
         contentDescription = "设置",
         onClick = onOpen,
     )
-}
-
-/**
- * Defocus a top bar action is allowed on its way out, matching the page title's
- * own hand-over ([WyuSwitchingTitle]) so the whole bar dissolves as one.
- */
-private val TopBarActionBlurDp = 10.dp
-
-/**
- * Room the defocus gets around the control.
- *
- * A `renderEffect` only ever sees the layer it is attached to, and a layer the
- * exact size of the control has nowhere for the blur to fall off into: the disc
- * keeps a crisp rim however large the radius grows, which is why these buttons
- * used to read as plain alpha fades next to the title even though they carried
- * the same radius. This padding is that room. It is paid back by the offset, so
- * the control does not move — only the layer around it grows.
- */
-private val TopBarActionBlurSlack = 12.dp
-
-/**
- * The whole leaving/arriving state of a top bar action: transparency and defocus
- * driven by one number, exactly like the page title beside it.
- *
- * [alpha] is the control's own visibility (1 = at rest on this page). The fade
- * runs ahead of the blur on purpose: a control that only blurs as fast as it
- * fades is already almost transparent by the time the radius is worth looking
- * at, so the effect reads as a plain alpha dip — which is exactly how a button
- * "without blur" looks. Here the radius is at full strength while the control is
- * still nearly half visible, so the eye sees it *go out of focus* first and
- * disappear second.
- */
-@Composable
-private fun TopBarActionDefocus(
-    alpha: Float,
-    content: @Composable () -> Unit,
-) {
-    val a = alpha.coerceIn(0f, 1f)
-    // Sub-linear on the way down (exponent < 1): the radius is already most of
-    // the way there at half visibility, so the blur is seen rather than implied.
-    val radius = TopBarActionBlurDp * (1f - a).pow(0.55f)
-    Box(
-        modifier = Modifier
-            // Order matters. The offset pays the padding back so the control does
-            // not move; the layer sits between them, so it is the *padded* node —
-            // the control plus its slack — that gets blurred, not the control's
-            // own tight bounds.
-            .offset(x = TopBarActionBlurSlack, y = -TopBarActionBlurSlack)
-            .graphicsLayer {
-                this.alpha = a
-                renderEffect = if (radius > 0.05.dp) {
-                    val px = radius.toPx()
-                    BlurEffect(px, px)
-                } else {
-                    null
-                }
-            }
-            .padding(TopBarActionBlurSlack),
-    ) {
-        content()
-    }
 }

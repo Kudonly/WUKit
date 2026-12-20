@@ -1796,16 +1796,18 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
     // 由自己的返回/手势接管，不能再叠预测返回。普通左右推入的工具页（常用
     // 卡片进入）、设置、常用卡片以及二级子页都保留右滑退出。
     val route = LocalWyuMorphRoute.current
-    // 默认/晨雾壁纸都不提供主题选择：固定默认主题（纯色卡），且整页所有玻璃统一回
-    // 通透档（home0、其它路由库默认.5）。自定义照片仍由主题决定其它玻璃档位。
+    // 默认/晨雾壁纸都不提供主题选择：固定默认主题（纯色卡），整页所有玻璃统一走
+    // 库默认档（0.5）。首页以前单独降到 0f（通透档），在深色纯色壁纸上透明档没有
+    // 面层渐变、只剩材质自带的黑位抬升，顶栏小圆按钮会渲染成一块带暗环的实心灰盘，
+    // 和其余页面的按钮观感不一致；现在首页与其它路由同档。自定义照片仍由主题决定。
     // 每个 NavEntry 各自覆盖 LocalGlassAppearance，推拉转场里两页不会互相串色。
     val storedCardTheme by WyuAppearance.cardTheme.collectAsState()
     val wallpaper by WyuAppearance.wallpaper.collectAsState()
     val cardTheme = if (wallpaper != WyuWallpaper.Custom) WyuCardTheme.Default else storedCardTheme
     val isHome = route == "home"
     val pageGlassDiffusion = when {
-        wallpaper != WyuWallpaper.Custom -> if (isHome) 0f else DefaultGlassDiffusion
-        cardTheme == WyuCardTheme.Clear -> if (isHome) 0f else DefaultGlassDiffusion
+        wallpaper != WyuWallpaper.Custom -> DefaultGlassDiffusion
+        cardTheme == WyuCardTheme.Clear -> DefaultGlassDiffusion
         else -> 1f
     }
     // GlasmioNavDisplay 在普通推/拉/预测返回期间把离场/入场 scene 的 lifecycle 设为 STARTED，
