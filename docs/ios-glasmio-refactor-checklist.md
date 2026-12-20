@@ -998,3 +998,17 @@
   4. `MainActivity.recordHomeLayers`：pageLayer/toImageBitmap后的 `cutOutMorphSource(raw,cutout)`（全屏ARGB copy + Canvas CLEAR）移入 `withContext(Dispatchers.Default)`，主线程只做渲染层readback并等待结果；bitmap本身仍为非阻塞后台工作，finally/cancel语义不变。pool构造改传scope。
 - **第一阶段尚未做/留后续**：pagePrimeJob全屏预抓未删（取消/并行打断依赖它保持首帧与retiring，需要和打断路径一起改）；homeLayer wallpaper/content全屏toImageBitmap仍未彻底替换为RenderNode；没有新增固定位图池/复用（只有清理fill旧纹理防残影）；saveLayer每帧、返回共享源重复record属于第二阶段;未加Trace计时/未做改后Perfetto复测。所以本轮不是第一阶段全部，只落安全高收益第一批，需用户实测点击启动延迟是否改善及纹理fallback是否出现短暂颜色差异。
 - 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 14:45:48 pid18783 crash空。`wyu-perf1-20261220-1445.apk` 7,055,215B sha256 `eb3641eb7ff39c44cdd12bec31574e758db51050e56cb0b0a6f2320deabbfe6d`。只编译安装启动/代码审查，未自行点击验收。基线fac0117。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
+
+
+## 77. 删除 pagePrimeJob：实时遮罩页承接 + 打断时按需抓当前帧（14:54，产物 `wyu-noprime-20261220-1454.apk`）
+
+- 用户：“pagePrimeJob删掉，寻找替代方案，使打断动画连贯运动，而不是直接切到动画首帧，然后看情况继续第一阶段”。
+- **删除** `MainActivity.kt` 的 `var pagePrimeJob`、`interruptOpening` 里的取消/等待 sharp、`preemptForInput` 里的取消、`openTool` 成功创建 CardMorph 后整段 `scope.launch { withFrameNanos×3; recordNavHostPage; cardMorph.copy(page=...) }`。正常打开不再为了可能发生的打断预抓整页 bitmap、不再占着 shared pageCapture flags、不再在动画途中做一次全屏 toImageBitmap/内存分配；也让上一节第一阶段“正常open不抓page”真正落地。
+- **替代方案（on-demand live handoff）**：
+  1. 正常打开期间目的地页始终是 live masked composable，opening compositor 本来就不画 page snapshot（只 `cancelRequested && pageImage != null` 才画），所以不需要 prime。
+  2. `interruptOpening` 仍先同步 `openCancel=true`；`CardMorphOverlay` 的 `expand.animateExit(0f)` 从当前 Animatable `expand.value`/`WyuMorphPageState.morphWindowProgress` 直接反向（不重建、不重置）。在按需截图还没到时，目的地仍在 NavHost 栈顶、仍受 activePageMask 实时缩放，窗口内保持透明，用户看到的就是真实 live 页继续随反向进度收拢——不会闪卡片底色/不会跳到“动画第一帧”。
+  3. 打断瞬间才 `cancelCaptureJob` 调 `recordNavHostPage(startImmediately=true, expectedRoute=current.route)`：draw hook 在下一实际绘制帧，把当时的画面与 `pageMaskAtCapture=activePageMask(...)` 同一帧成对记录。sharp返回后设置 `cardMorph.page/pageMask`（原卡片/返回布局中的mask差补偿 `drawPageInMask` 仍保留，按 current mask / baked mask 继续缩放）；然后才 navPop 让 home 成为 live 可交互，捕获页快照在 overlay 内无缝接替已离栈的 live 页。返回按钮/系统 BACK 都走 interruptOpening。
+  4. 若即时抓帧未得到（draw hook没应答），保留 live page 不 pop，用原来的普通 `recordNavHostPage(expectedRoute)` 再试一次；仍失败才按原逻辑 navPop（onCancelled兜底），异常路径不卡死。
+  5. preemptForInput 仍取消正在进行的 on-demand cancelCaptureJob 并清理共享 capture flags；已经获得 page 的被打断 opening 仍可照旧转 retiring CardReturn 从当前 fraction 继续收拢；打开初期的 modal 阶段本就不接受新卡输入，回到 home 中途预占的 page 已由 on-demand 快照提供，因此不再依赖 prime。
+- **第一阶段其余**：本轮只做 pagePrime 替代及顺带消掉每次正常打开的一次全屏预抓；homeLayer wallpaper/content toImageBitmap 全面RenderNode化、固定位图池复用暂未动（风险/收益考量留后续），每帧saveLayer与返回时共享源重复record属第二阶段未动。填纹/ cutout后台化、即时onClick等第76节保留。
+- 验证：`:app:assembleRelease`成功，`git diff --check`通过；全仓 grep 已无 `pagePrimeJob`。zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 14:54:31 pid24431 crash空。`wyu-noprime-20261220-1454.apk` 7,055,215B sha256 `94bcf88c3abcdcd66643f28f9e4efe2e408649b48ac95a0fbaf471b0050732b8`。只编译安装启动/代码审查，按用户此前要求未自行触摸UI；用户重点自验：打开中途BACK/返回按钮反向是否从当前位置连贯收拢、无闪底/无跳到首帧，快速等片刻后打开另一卡是否连贯并行，恢复落地是否正常。基线faa7855。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
