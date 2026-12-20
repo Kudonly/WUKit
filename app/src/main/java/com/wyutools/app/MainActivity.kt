@@ -321,6 +321,15 @@ fun WyuApp(
     var pendingOpenSurface by remember {
         mutableStateOf<Pair<String, SharedCardSnapshot>?>(null)
     }
+    // The page snapshot of an opening, taken while the window is still growing.
+    //
+    // An interrupt used to be the first moment anyone asked for the page's
+    // pixels, which meant the hole had nothing to show for its first frames and
+    // fell back to the card's own colour — the flash at the start of every
+    // reversal. With the snapshot already in hand, the interrupt paints the page
+    // from its very first frame and can still pop the stack on that same frame,
+    // so rapid open/interrupt chains keep their pace.
+    var pagePrimeJob by remember { mutableStateOf<Job?>(null) }
     val openGen = remember { intArrayOf(0) }
     val scope = rememberCoroutineScope()
     val morphSurfacePool = rememberWyuMorphSurfacePool(scope)
@@ -525,34 +534,44 @@ fun WyuApp(
         // later press must be able to open another card.
         WyuMorphPageState.openingOnly = false
         cancelCaptureJob = scope.launch {
-            // No page pixels were captured during the opening. The reverse has
-            // already started from the current `expand.value`; while the live
-            // page is still in the NavHost the opening compositor leaves the
-            // hole transparent, so the real masked page itself shrinks under
-            // the window. That live page is the hand-off source for the first
-            // frames — nothing snaps to a first-frame snapshot or card colour.
-            //
-            // Take the exit snapshot lazily, from the frame on screen at the
-            // moment of interruption. `startImmediately` asks the draw hook
-            // for the next frame; pixels and mask are recorded together, so
-            // the bitmap continues at the exact scale the live page had.
+            // Capture the destination before it leaves the host: the reverse
+            // window is painted from these pixels afterwards.
             if (cardMorph !== current) return@launch
-            val shot = recordNavHostPage(
+            // The opening primed a snapshot already, so the reverse has pixels
+            // from its very first frame and never shows the card's own colour
+            // inside the hole. That primed frame, though, was recorded while
+            // the page was still shrunk to a sliver: `drawPageInMask` has to
+            // scale it back up by `mask.scale / baked.scale`, and a bitmap
+            // recorded at a fraction of its size comes back blurred — the whole
+            // reverse looked soft.
+            //
+            // So record one more, this time with the mask the window is wearing
+            // *now*: the compensation collapses to ~1 and the window carries the
+            // page's own sharp pixels. It costs a single frame, and the primed
+            // snapshot covers that frame, so nothing flashes.
+            //
+            // The priming job shares the capture flags; stop it before asking
+            // for this frame.
+            pagePrimeJob?.cancel()
+            pagePrimeJob = null
+            val sharp = recordNavHostPage(
                 startImmediately = true,
                 expectedRoute = current.route,
             )
             if (cardMorph !== current) return@launch
-            if (shot != null) {
-                // Once the page is popped below, the overlay paints this
-                // snapshot in the hole. `drawPageInMask` only applies the
-                // difference between the current mask and the one baked into
-                // this captured frame, so it continues shrinking smoothly from
-                // whatever progress the reverse has reached in the meantime.
-                cardMorph = cardMorph?.copy(page = shot.bitmap, pageMask = shot.mask)
-            } else {
-                // Rare fallback: the draw hook did not answer the immediate
-                // request. Keep the live page on screen while the reverse
-                // plays, and try once more from its next draw before popping.
+            // Null means the page never answered the draw hook; keep whatever
+            // the opening primed rather than dropping the only pixels we have.
+            //
+            // Pixels and mask always move as one pair: the mask is what the
+            // window needs to know to undo the shrink baked into them. Replacing
+            // one without the other is what put a small, off-centre page inside
+            // a large window with the level above showing around it.
+            if (sharp != null) {
+                cardMorph = cardMorph?.copy(page = sharp.bitmap, pageMask = sharp.mask)
+            } else if (current.page == null) {
+                // Nothing was primed and this frame could not be recorded: fall
+                // back to a plain capture so the reverse is not left without
+                // page pixels at all.
                 val late = recordNavHostPage(expectedRoute = current.route)
                 if (cardMorph !== current) return@launch
                 if (late != null) {
@@ -561,9 +580,13 @@ fun WyuApp(
             }
             // Home becomes the live destination while the reverse is still
             // playing, so its cards are real, hit-testable composables from
-            // this point on. Until this pop, the untouched live destination
-            // page above is what shows through the shrinking window; after it,
-            // the freshly captured frame takes over at matching geometry.
+            // this point on. The overlay paints the whole screen from
+            // snapshots, so the swap is invisible.
+            //
+            // This must stay as early as possible: the whole point of the
+            // interrupt is that another card can be opened on the next press.
+            // Only the one frame the sharp capture needs sits here, and it is
+            // answered while the page is still drawing.
             if (backStack.lastOrNull() == current.route) {
                 navPop()
             }
@@ -734,8 +757,11 @@ fun WyuApp(
         closeCaptureJob = null
         cancelCaptureJob?.cancel()
         cancelCaptureJob = null
-        // Stop any on-demand opening snapshot belonging to the superseded
-        // window before the new capture starts writing the shared flags.
+        // The primed page belongs to the window being superseded; the new one
+        // primes its own. Left running it would write the shared capture flags
+        // under the new window.
+        pagePrimeJob?.cancel()
+        pagePrimeJob = null
         pageCaptureRequested = false
         wallpaperCaptureRequested = false
         pageCaptureDone[0] = false
@@ -949,11 +975,36 @@ fun WyuApp(
                         // false until onFinished, so the whole secondary page
                         // looked empty for the entire animation.
                         WyuMorphPageState.morphSettled = true
-                        // Performance: do NOT capture the destination page while
-                        // opening. The page stays the live, masked composable;
-                        // an interrupt starts reversing from the current spring
-                        // value and takes its exit snapshot lazily in
-                        // interruptOpening() only if the user actually reverses.
+                        // Take the page's pixels now, while the destination is
+                        // composing, so a BACK in the middle of this opening has
+                        // them in hand. Nothing waits on it: the open plays
+                        // exactly as before, and the interrupt simply finds the
+                        // page already there instead of capturing it first.
+                        //
+                        // The wait before the request is what keeps home out of
+                        // this snapshot: `navigate()` has already updated the
+                        // back stack, but the NavHost only swaps its content on
+                        // a later composition, so a request raised on the next
+                        // frame can still be answered with the destination *it
+                        // came from*. Those few frames are the ones this waits
+                        // out — they cost nothing, the open does not wait on
+                        // this job at all.
+                        pagePrimeJob?.cancel()
+                        pagePrimeJob = scope.launch {
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            val page = recordNavHostPage(expectedRoute = toolRoute)
+                            // A shot without a mask was taken on a frame the
+                            // window did not own the page yet — that is the
+                            // level above, not the destination. Drop it rather
+                            // than paint home inside the reverse window.
+                            if (page == null || page.mask == null) return@launch
+                            val current = cardMorph ?: return@launch
+                            if (current.snapshot === card && current.page == null) {
+                                cardMorph = current.copy(page = page.bitmap, pageMask = page.mask)
+                            }
+                        }
                     } else {
                         // No capture, no morph: hand the slot back at once and
                         // return the unused live surface to the Activity pool.

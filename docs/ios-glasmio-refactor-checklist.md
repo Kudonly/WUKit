@@ -1023,3 +1023,11 @@
   2. 为防止 capture 失败/超时路径重现该闪：新增 `waitingWithoutExitPage = cancelRequested && pageImage == null`，此时把 `layerArtwork / layerFoot / layerSurface` 全置0（不把 opening 的拉长填充叠在 live 页上）。正常成功路径 `pageImage != null` 后 α 完全按原公式恢复；失败路径反向仅显示 live masked page 缩小，绝不闪拉长卡面。
 - 等价行为核对：旧流程取消时有 prime（可能模糊）先垫底，动画立即启动，sharp 到了再替换；新流程无预抓，打断时捕获最终 sharp（当前 mask 同帧）后才启动反向，之后绘制层序/α/面具补偿与原流程一致。暂停仅发生在打断瞬间抓下一实际绘制帧（约1帧），反向从当前进度，不回到首帧；第77节正常打开不再预抓的全屏性能收益保留。
 - 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign -P16 OK；cmd adb install-r 成功设备192.168.1.190:35541，lastUpdateTime=2026-12-20 15:03:09 pid880 crash空。`wyu-interruptfix-20261220-1503.apk` 7,055,215B sha256 `cb0eaf4084e4901c1269582b481afda278604126a2b39167f2717fdc9a6fed1b`。只编译安装启动/代码审查，未自行触控；用户自验打开中途 BACK/返回（早/中/晚阶段）不再出现卡片瞬间拉长到底部，反向从当前位置连贯回卡片。基线12eaf88。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
+
+
+## 79. 撤回 lazy 打断实验，恢复 pagePrimeJob（15:16，产物 `wyu-restoreprime-20261220-1516.apk`）
+
+- 用户实测第78节的“等 on-demand exit snapshot 后才反向”仍无效（打断时卡片仍会瞬间展开），最终明确要求：恢复 `pagePrimeJob`，恢复后原 bug 消失。
+- 处理：将 `app/src/main/java/com/wyutools/app/MainActivity.kt`、`app/src/main/java/com/wyutools/app/ui/CardMorph.kt` 整体恢复到 `faa7855`（第76节性能第一批完成、尚未删除 prime/加入等待 guard 的版本）；删除仅用于诊断的未跟踪 `ui/WyuTrace.kt`。`git diff faa7855 -- MainActivity.kt CardMorph.kt` 为0行；即第77节(12eaf88)、第78节(db648e3)的 lazy pagePrime 删除/替代与快照等待 guard 全部撤回，`pagePrimeJob` 声明、三帧后抓 page 并写回 cardMorph.page、打断时取消 prime并立即反向的原有逻辑全部回来。保留 faa7855 的异步 fill texture/cornerFilled批量像素/cutout后台拷贝，不保留任何本轮临时日志。
+- 调查记录（为何撤回）：在设备上临时记录到快速回退时 `expand` 从约0.228直接到0.049（有一帧间隔约179ms），反向早期落入 artwork/foot 淡入区，卡片拉伸层就暴露；延迟启动反向无济于事，并影响连贯性。按用户决定不再继续此方向，恢复已验证正常的 prime 流程。后续如再优化只宜单独处理性能，不改打断时序/首帧垫底。
+- 验证：`:app:assembleRelease`成功（恢复版本命中已有缓存），git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541（从临时debug换回release），lastUpdateTime=2026-12-20 15:16:50 pid19887 crash空。`wyu-restoreprime-20261220-1516.apk` 7,055,215B sha256 `d7f37a38a5832878bff6e859e6ce538af87f3c87e9a6c7d35b3e468da95bdf3b`。已按用户授权用 adb input操作过设备复现快速返回并采集临时日志，临时trace sink已移除；`run-as`临时文件位于debug app私有目录但debug已被release覆盖不可访问。用户可正常操作。基线db648e3（源文件恢复至faa7855）。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
