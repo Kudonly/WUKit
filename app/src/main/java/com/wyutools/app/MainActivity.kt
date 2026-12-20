@@ -1082,9 +1082,8 @@ fun WyuApp(
                 transitionSpec = {
                     val from = initialState.entries.last().contentKey as? String
                     val to = targetState.entries.last().contentKey as? String
-                    val touchesToolHome = (from != null && from in wyuToolHomeRoutes) ||
-                        (to != null && to in wyuToolHomeRoutes)
-                    if (cardMorph != null || openPending.value || touchesToolHome) {
+                    val topLevelToolSwitch = isWyuTopLevelToolSwitch(from, to)
+                    if (cardMorph != null || openPending.value || topLevelToolSwitch) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
                         iosTransitionSpec<String>(layoutDirection, densityValue).invoke(this)
@@ -1093,9 +1092,8 @@ fun WyuApp(
                 popTransitionSpec = {
                     val from = initialState.entries.last().contentKey as? String
                     val to = targetState.entries.last().contentKey as? String
-                    val touchesToolHome = (from != null && from in wyuToolHomeRoutes) ||
-                        (to != null && to in wyuToolHomeRoutes)
-                    if (returnRunning.value || touchesToolHome) {
+                    val topLevelToolSwitch = isWyuTopLevelToolSwitch(from, to)
+                    if (returnRunning.value || topLevelToolSwitch) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
                         iosPopTransitionSpec<String>(layoutDirection, densityValue).invoke(this)
@@ -1104,9 +1102,8 @@ fun WyuApp(
                 predictivePopTransitionSpec = { progress ->
                     val from = initialState.entries.last().contentKey as? String
                     val to = targetState.entries.last().contentKey as? String
-                    val touchesToolHome = (from != null && from in wyuToolHomeRoutes) ||
-                        (to != null && to in wyuToolHomeRoutes)
-                    if (returnRunning.value || touchesToolHome) {
+                    val topLevelToolSwitch = isWyuTopLevelToolSwitch(from, to)
+                    if (returnRunning.value || topLevelToolSwitch) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
                         iosPredictivePopTransitionSpec<String>(layoutDirection, densityValue)(
@@ -1806,9 +1803,18 @@ private fun cutOutMorphSource(capture: Bitmap, snapshot: SharedCardSnapshot): Bi
     return editable
 }
 
-/** 所有工具一级首页：进入/退出/预测返回都不做横向转场，也不响应右滑退出。 */
+/** 所有工具一级首页：首页与工具首页之间的顶层切换不做横向转场，也不响应右滑退出。 */
 private val wyuToolHomeRoutes: Set<String> =
     WyuTool.entries.map { it.route }.toSet()
+
+/**
+ * 只有「首页 ↔ 工具首页」的顶层切换屏蔽横向转场（一镜到底期间避免叠加推拉动画）。
+ * 工具首页进入二级子页（绑定宿舍、登录等）以及从子页返回仍走普通推拉转场，
+ * 否则修改宿舍这类页面的进入/退出动画会被一并吃掉。
+ */
+private fun isWyuTopLevelToolSwitch(from: String?, to: String?): Boolean =
+    (from == "home" && to != null && to in wyuToolHomeRoutes) ||
+        (to == "home" && from != null && from in wyuToolHomeRoutes)
 
 /**
  * 只有工具首页屏蔽边缘右滑。设置和常用卡片页面保留普通横向转场，并恢复右滑退出手势。

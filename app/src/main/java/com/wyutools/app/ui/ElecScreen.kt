@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetOpaqueBackground
 import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
@@ -164,6 +165,7 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
     // 两个框都填了也不会中途消失，必须手动点查询且成功落地才收起。
     val hasDorm = ui.dormConfirmed
     var dormEditorOpen by remember { mutableStateOf(false) }
+    var rechargeHistoryOpen by remember { mutableStateOf(false) }
     // 顶栏原本是「修改宿舍」「刷新」并排两颗玻璃钮，收成一颗「更多」，点开是玻璃菜单。
     var showActions by remember { mutableStateOf(false) }
     val actionsAnchor = rememberWyuTopBarMenuAnchor()
@@ -182,6 +184,14 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
                 )
             }
             if (hasDorm) {
+                add(
+                    wyuMenuGroup(
+                        DropdownItem(
+                            text = "充值记录",
+                            onClick = { rechargeHistoryOpen = true },
+                        ),
+                    ),
+                )
                 add(
                     wyuMenuGroup(
                         DropdownItem(
@@ -266,21 +276,10 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
                 stale = ui.stale,
                 staleAt = ui.staleAt,
                 refreshing = ui.loading,
-            )
-            Spacer(Modifier.height(16.dp))
-            RechargeEntryCard(
                 onRecharge = vm::openRecharge,
-                enabled = ui.result != null,
             )
             Spacer(Modifier.height(16.dp))
             HistoryCard(history = ui.history, stats = ui.stats)
-            Spacer(Modifier.height(16.dp))
-            // 充值记录是可翻页的明细，页尾收口，不挡在前面的余额与趋势之间。
-            RechargeCard(
-                ui = ui,
-                onSelectPeriod = vm::setPeriod,
-                onRetry = vm::retryRecharge,
-            )
             Spacer(Modifier.height(24.dp))
             Text(
                 text = "数据来自五邑大学电费充值系统",
@@ -312,6 +311,14 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
             vm.setRoom(room)
             vm.query()
         },
+    )
+
+    RechargeRecordSheet(
+        show = rechargeHistoryOpen,
+        ui = ui,
+        onSelectPeriod = vm::setPeriod,
+        onRetry = vm::retryRecharge,
+        onDismiss = { rechargeHistoryOpen = false },
     )
 
     RechargeDialog(
@@ -453,36 +460,6 @@ private fun ElecErrorBanner(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun RechargeEntryCard(
-    onRecharge: () -> Unit,
-    enabled: Boolean = true,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(20.dp),
-    ) {
-        // 标题与按钮同一行：这张卡只做「进入充值」一件事，说明文字已经收进
-        // 弹窗里，不再占一行。
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "电费充值",
-                style = WyuType.title3,
-                modifier = Modifier.weight(1f),
-            )
-            Button(
-                onClick = onRecharge,
-                enabled = enabled,
-                minWidth = 88.dp,
-                minHeight = 40.dp,
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) {
-                Text("充值")
-            }
-        }
-    }
-}
-
-@Composable
 private fun ResultCard(
     info: ElecInfo?,
     stats: ElecStats,
@@ -490,12 +467,9 @@ private fun ResultCard(
     stale: Boolean = false,
     staleAt: Long = 0L,
     refreshing: Boolean = false,
+    onRecharge: () -> Unit,
 ) {
-    val low = info != null && info.remainingKwh < 20.0
     val secondary = WyuColorScheme.current.onSurfaceVariantSummary
-    // 低电量不再把整张卡染成错误色：换成一个胶囊标签就够了，
-    // 余额本身仍要读得清楚。
-    val statusColor = if (low) WyuColorScheme.current.error else ElecGoodGreen
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -533,21 +507,15 @@ private fun ResultCard(
                     }
                 }
             }
-            if (info != null) {
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(statusColor.copy(alpha = 0.14f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = if (low) "电量偏低" else "电量正常",
-                        style = WyuType.footnote2,
-                        fontWeight = FontWeight.Medium,
-                        color = statusColor,
-                    )
-                }
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = onRecharge,
+                enabled = info != null,
+                size = GlasmioButtonSize.Small,
+                minWidth = 68.dp,
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                Text("充值")
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -610,9 +578,6 @@ private fun ResultCard(
         )
     }
 }
-
-/** 「电量正常」用的绿：浅底深字，深色主题下也够对比。 */
-private val ElecGoodGreen = Color(0xFF2FA84F)
 
 /** 宿舍信息弹窗：只在这里改楼栋与房间，保存后立即查询。 */
 @Composable
@@ -709,26 +674,110 @@ private fun RechargePeriodMenu(
         onSelected = onSelect,
         label = { it.label },
         enabled = enabled,
-        backdrop = LocalWyuPopupMenuBackdrop.current
-            ?: LocalWyuWindowLayerBackdrop.current
-            ?: LocalBlurBackdrop.current,
+        // 充值记录卡片已收进独立 sheet 窗口，菜单跟着 sheet 采样根窗口壁纸层。
+        backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
     )
 }
 
+/**
+ * 充值记录底部 sheet：从顶栏「更多 → 充值记录」进入。
+ * 外壳与其它 sheet 同一套规则：全档不透明纯色外壳、恢复原玻璃 appearance
+ * 让顶栏渐进模糊和玻璃按钮正常工作，sheet 内按钮固定纯色玻璃、卡片 forceSolidGlass。
+ */
 @Composable
-private fun RechargeCard(
+private fun RechargeRecordSheet(
+    show: Boolean,
+    ui: ElecUiState,
+    onSelectPeriod: (ElecPeriod) -> Unit,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val edgeProgress = remember(scroll) {
+        derivedStateOf { (scroll.value / 80f).coerceIn(0f, 1f) }
+    }
+    val sheetState = rememberGlasmioSheetState(
+        skipPartiallyExpanded = false,
+        initialValue = GlasmioSheetValue.Medium,
+    )
+    val originalGlassAppearance = LocalGlassAppearance.current
+    CompositionLocalProvider(
+        LocalGlasmioSheetOpaqueBackground provides true,
+    ) {
+        GlasmioBottomSheet(
+            visible = show,
+            skipPartiallyExpanded = false,
+            sheetState = sheetState,
+            onDismissRequest = onDismiss,
+            backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+            topBarBlurProgress = edgeProgress.value,
+            topBar = {
+                CompositionLocalProvider(LocalGlassAppearance provides originalGlassAppearance) {
+                    GlasmioSheetTopToolbar(
+                        title = "充值记录",
+                        actions = {
+                            GlasmioSheetToolbarButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "关闭",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+        ) {
+            CompositionLocalProvider(
+                LocalWyuSolidButtons provides true,
+                LocalGlassAppearance provides originalGlassAppearance,
+            ) {
+                val sheetPadding = LocalGlasmioSheetContentPadding.current
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(scroll)
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = sheetPadding.calculateTopPadding() + 8.dp,
+                            bottom = sheetPadding.calculateBottomPadding() + 28.dp,
+                        ),
+                ) {
+                    Text(
+                        text = "从学校电费系统读取的历史充值，可对照余额判断补电节奏",
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    RechargeRecordCard(
+                        ui = ui,
+                        onSelectPeriod = onSelectPeriod,
+                        onRetry = onRetry,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RechargeRecordCard(
     ui: ElecUiState,
     onSelectPeriod: (ElecPeriod) -> Unit,
     onRetry: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        forceSolidGlass = true,
         insideMargin = PaddingValues(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "充值记录",
-                style = WyuType.title3,
+                text = "时间范围",
+                style = WyuType.body1,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
             RechargePeriodMenu(
@@ -737,12 +786,6 @@ private fun RechargeCard(
                 onSelect = onSelectPeriod,
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "从学校电费系统读取的历史充值，可对照余额判断补电节奏",
-            style = WyuType.footnote1,
-            color = WyuColorScheme.current.onSurfaceVariantSummary,
-        )
         Spacer(Modifier.height(12.dp))
         val error = ui.rechargeError
         when {

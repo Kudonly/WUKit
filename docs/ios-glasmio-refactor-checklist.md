@@ -929,3 +929,13 @@
 - 信息卡片（`MeScreen.kt` / `WyuAvatar.kt` / `WyuWallpaperCrop.kt`）：头像 84dp 居中，点整圆选图 → 复用 `WyuWallpaperCropDialog(square=true, title="裁切头像")` 方形视口 → `WyuAvatar.setAvatar(context, source, crop)` 裁方后压到 512px 存私有目录；移除右下角编辑角标与「退出后将清除…」提示。`ProfileDatumRow` 竖排「学号/学院/专业/班级」，左标签右值，值不截断可换行，行间 `dividerLine`。
 - 数据来源（`SsoApi.kt` / `AuthViewModel.kt`）：真实接口为教务 `GET new/student/xjkpxx/edit.page?confirmInfo=`，Referer 必须是 `https://jxgl.wyu.edu.cn/new/welcome.page?ui=new`（菜单里「信息查询 → 学籍卡片」）。页面是服务端渲染表格，`SsoApi.fetchStudentCard()` 用正则读 `<td>字段：</td><td><label>值</label>` 的姓名/学号/院系名称/专业/班级（专业末尾带 `-`，需 `trimEnd('-')`），返回 `SsoStudentCard`。`connectJxgl()` 进入 Ready 后自动 `refreshStudentCard()`，结果写 SharedPreferences（`card_*`）并通过 `studentCard: StateFlow` 暴露；失败保留缓存，退出登录清空。MeScreen 优先用学籍卡片，缺字段才回退 ehall `deptName` 的 `collegeAndMajor()`（已过滤本科生/年份/班级噪声）。演示模式改用 `DemoCollege/DemoMajor/DemoClass` 预设。
 - 验证：真机确认设置主页无演示模式、个性化底部有演示模式开关且开关后「我」页切换演示数据；「我」页显示学号 / 电子与信息工程学院 / 通信工程（具身智能）/ 250933（全部来自学籍卡片，非 ehall 拼串）；头像选图后进入方形裁切框，确认后头像更新；crash buffer 空。最终包 `wyu-studentcard-20261220-1202.apk`（sha256 前 16 位 `69de681684740356`）已装机。
+
+## 70. 体育馆/洗澡/电费页布局调整 + 恢复二级页推拉转场（12:24，产物 `wyu-layout-20261220-1224.apk`）
+
+用户：①体育馆预约项目卡片全部合并成一张大卡片，行间用分隔线；②洗澡页热水/冷水余额对调并合并成一张大卡，中间横线分隔，宿舍修改入口改到「冷水余额/热水余额」标题与宿舍号旁的大号「修改」按钮，恢复进入修改宿舍的转场，开阀按钮移到热水余额下方并保留提示，删除「开热水」标题，按钮文字改「热水开阀」；③电费页删除独立充值卡片，在结果卡原「电量正常」位置放「充值」按钮并去掉电量状态胶囊，充值记录移到顶栏「更多 → 充值记录」的圆角玻璃 sheet（遵循既有 sheet 规则）。
+
+- `GymScreen.kt` / `GymSheets.kt`：新增 `GymSportProjectGroup` 单卡 + `GymSportProjectRow`，行间 `HorizontalDivider(dividerLine)`；点击仍打开项目场馆 sheet。
+- `LxtScreen.kt`：`MergedBalanceCard` 合并冷水在上、热水在下；`BalanceTitle` 标题放 `WyuType.title3`，`DormTag` 放大到 `WyuType.body2`，右侧独立「修改」胶囊按钮（冷水 → `onBind`，热水 → `onBindValve`）；删除 `DormCard`/`DormRow` 选择弹窗；热水区保留使用中胶囊、提示文案与主按钮，按钮文案「热水开阀」；删除独立 `ValveCard` 标题。
+- `ElecScreen.kt`：删除 `RechargeEntryCard` 与 `ElecGoodGreen`/低电量状态胶囊，`ResultCard` 标题行右侧改放「充值」按钮（`info != null` 可点）；顶栏菜单新增「充值记录」，`RechargeRecordSheet` 用 `GlasmioBottomSheet` + `GlasmioSheetTopToolbar` + 不透明外壳 + 恢复原玻璃 appearance 展示 `RechargeRecordCard`（`forceSolidGlass=true`，时间范围菜单保留）。
+- `MainActivity.kt`：修复转场屏蔽范围。原来的 `touchesToolHome` 只要 from/to 任一为工具首页就 `None`，把 `lxt → lxt/bind`、`lxt → lxt/valve` 等工具二级页推入和返回动画一并吃掉。改为 `isWyuTopLevelToolSwitch(from, to)`，只屏蔽「首页 ↔ 工具首页」顶层切换；工具首页进入二级页及返回恢复 iOS 推拉（含预测返回），右滑屏蔽集合仍只有工具首页。
+- 构建：`:app:assembleRelease` 成功；按用户要求未做真机验证。APK 已复制到桌面 `wyu-layout-20261220-1224.apk`（本轮验证用临时截图已清理）。

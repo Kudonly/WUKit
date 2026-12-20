@@ -1,6 +1,7 @@
 package com.wyutools.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,55 +62,79 @@ internal fun groupGymVenuesBySport(venues: List<GymVenue>): List<GymSportGroup> 
         .map { (title, items) -> GymSportGroup(title = title, venues = items) }
         .sortedBy { it.title }
 
-/** 体育项目卡：只显示项目级摘要，场馆明细进 sheet。 */
+/** 体育项目组：全部项目合并成一张大卡片，行间用分隔线隔开。 */
 @Composable
-internal fun GymSportProjectCard(
+internal fun GymSportProjectGroup(
+    projects: List<GymSportGroup>,
+    onOpen: (GymSportGroup) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        projects.forEachIndexed { index, project ->
+            if (index > 0) {
+                HorizontalDivider(
+                    color = WyuColorScheme.current.dividerLine,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+            }
+            GymSportProjectRow(project = project, onClick = { onOpen(project) })
+        }
+    }
+}
+
+/** 体育项目行：只显示项目级摘要，场馆明细进 sheet。 */
+@Composable
+private fun GymSportProjectRow(
     project: GymSportGroup,
     onClick: () -> Unit,
 ) {
     val scheme = WyuColorScheme.current
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(16.dp),
+    val click = hapticClick(action = onClick)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = click)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(scheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.SportsBasketball,
-                    contentDescription = null,
-                    tint = scheme.onPrimaryContainer,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = project.title,
-                    style = WyuType.title4,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "${project.venues.size} 个场馆 · ${project.slotCount} 个可约时段",
-                    style = WyuType.footnote1,
-                    color = scheme.onSurfaceVariantSummary,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(scheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = "查看场馆",
-                tint = scheme.onSurfaceVariantSummary,
-                modifier = Modifier.size(22.dp),
+                imageVector = Icons.Outlined.SportsBasketball,
+                contentDescription = null,
+                tint = scheme.onPrimaryContainer,
+                modifier = Modifier.size(24.dp),
             )
         }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = project.title,
+                style = WyuType.title4,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "${project.venues.size} 个场馆 · ${project.slotCount} 个可约时段",
+                style = WyuType.footnote1,
+                color = scheme.onSurfaceVariantSummary,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = "查看场馆",
+            tint = scheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 

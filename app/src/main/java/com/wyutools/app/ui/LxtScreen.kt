@@ -45,6 +45,7 @@ import com.wyutools.app.lxt.LxtApi
 import com.wyutools.app.lxt.LxtUiState
 import com.wyutools.app.lxt.LxtViewModel
 import com.wyutools.app.lxt.ValveUsing
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -135,17 +136,13 @@ fun LxtScreen(
             if (ui.token == null) {
                 LoginCard(ui = ui, vm = vm)
             } else {
-                HotBalanceCard(ui = ui)
-                Spacer(Modifier.height(12.dp))
-                ColdBalanceCard(ui = ui)
-                Spacer(Modifier.height(12.dp))
-                ValveCard(
+                // 冷水余额在上、热水余额在下：冷水是日常大头，热水附带开阀操作。
+                MergedBalanceCard(
                     ui = ui,
+                    onEditCold = onBind,
+                    onEditHot = onBindValve,
                     onOpenValve = { showValveDialog = true },
                 )
-                Spacer(Modifier.height(12.dp))
-                // 宿舍修改不是每天要看的数字，只是偶尔进出的设置，压到页尾。
-                DormCard(ui = ui, onEditHot = onBindValve, onEditCold = onBind)
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = "账号使用乐校园通，充值请到支付宝",
@@ -378,16 +375,16 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
 
 /** 宿舍号小标签：标题旁边一枚浅底胶囊，没绑定时显示「未绑定宿舍」。 */
 @Composable
-private fun DormTag(text: String) {
+private fun DormTag(text: String, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(7.dp))
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
             .background(WyuColorScheme.current.surfaceVariant.copy(alpha = 0.7f))
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(
             text = text,
-            style = WyuType.footnote2,
+            style = WyuType.body2,
             color = WyuColorScheme.current.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -395,17 +392,39 @@ private fun DormTag(text: String) {
     }
 }
 
-/** 余额卡的标题行：小标题 + 该路热水/冷水对应的宿舍号。 */
+/** 余额卡的标题行：放大后的标题 + 宿舍号 + 宿舍号旁的「修改」按钮。 */
 @Composable
-private fun BalanceTitle(title: String, room: String?) {
+private fun BalanceTitle(
+    title: String,
+    room: String?,
+    onEdit: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = title,
-            style = WyuType.footnote1,
-            color = WyuColorScheme.current.onSurfaceVariantSummary,
+            style = WyuType.title3,
+            fontWeight = FontWeight.SemiBold,
+            color = WyuColorScheme.current.onSurface,
         )
         Spacer(Modifier.width(8.dp))
-        DormTag(text = room ?: "未绑定宿舍")
+        // 房间名过长时只压缩标签本身，保证右边的「修改」按钮不被挤出屏幕。
+        DormTag(
+            text = room ?: "未绑定宿舍",
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(Modifier.width(8.dp))
+        val editClick = hapticClick(action = onEdit)
+        Text(
+            text = "修改",
+            style = WyuType.footnote1,
+            fontWeight = FontWeight.Medium,
+            color = WyuColorScheme.current.primary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(WyuColorScheme.current.primary.copy(alpha = 0.12f))
+                .clickable(onClick = editClick)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+        )
     }
 }
 
@@ -434,19 +453,43 @@ private fun BalanceAmount(cents: Long?) {
 }
 
 /**
- * 热水余额：整页的第一落点。
- *
- * 余额是这一页唯一要「一眼看到」的东西，标题、宿舍号和说明都只是它的注脚。
+ * 冷水 + 热水合并成一张大卡片：冷热余额中间用横线隔开，各自的标题行
+ * 旁边直接放宿舍号和「修改」按钮，不再单独占一张「修改宿舍」卡。
  */
 @Composable
-private fun HotBalanceCard(ui: LxtUiState) {
-    val room = ui.valveDevice
+private fun MergedBalanceCard(
+    ui: LxtUiState,
+    onEditCold: () -> Unit,
+    onEditHot: () -> Unit,
+    onOpenValve: () -> Unit,
+) {
+    val coldRoom = ui.bind
+        ?.let { "${it.buildingName}${it.roomName}".trim().ifBlank { null } }
+    val hotRoom = ui.valveDevice
         ?.let { (it.buildingName + it.roomName).trim().ifBlank { null } }
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
     ) {
-        BalanceTitle(title = "热水余额", room = room)
+        // 冷水在上、热水在下。
+        BalanceTitle(title = "冷水余额", room = coldRoom, onEdit = onEditCold)
+        Spacer(Modifier.height(6.dp))
+        val coldError = ui.coldError
+        when {
+            ui.bind == null -> BalanceAmount(null)
+            coldError != null -> Text(
+                text = coldError,
+                color = WyuColorScheme.current.error,
+                style = WyuType.body2,
+            )
+
+            else -> BalanceAmount(ui.coldCent)
+        }
+        Spacer(Modifier.height(16.dp))
+        HorizontalDivider(color = WyuColorScheme.current.dividerLine)
+        Spacer(Modifier.height(16.dp))
+
+        BalanceTitle(title = "热水余额", room = hotRoom, onEdit = onEditHot)
         Spacer(Modifier.height(6.dp))
         val hotError = ui.hotError
         if (hotError != null) {
@@ -458,188 +501,15 @@ private fun HotBalanceCard(ui: LxtUiState) {
         } else {
             BalanceAmount(ui.hotCent)
         }
-    }
-}
-
-/**
- * 冷水余额：数据源是宿舍冷水表钱包，排版与热水卡完全对齐。
- *
- * 绑定入口统一在下面的宿舍卡片里，这里只负责显示。
- */
-@Composable
-private fun ColdBalanceCard(ui: LxtUiState) {
-    val bind = ui.bind
-    val room = bind?.let { "${it.buildingName}${it.roomName}".trim().ifBlank { null } }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
-    ) {
-        BalanceTitle(title = "冷水余额", room = room)
-        Spacer(Modifier.height(6.dp))
-        val coldError = ui.coldError
-        when {
-            bind == null -> BalanceAmount(null)
-            coldError != null -> Text(
-                text = coldError,
-                color = WyuColorScheme.current.error,
-                style = WyuType.body2,
-            )
-
-            else -> BalanceAmount(ui.coldCent)
+        ui.valveUsing?.takeIf { ui.valveUsingActive }?.let { using ->
+            Spacer(Modifier.height(10.dp))
+            ValveUsingCapsule(using = using)
         }
-    }
-}
-
-/**
- * 宿舍：卡片本身只留一个「修改宿舍」入口。
- *
- * 热水（浴室设备）与冷水（冷水表）是两个账号，点进来才选改哪一个——卡片上
- * 不铺两行，页面读起来才是一个整体的余额视图，而不是一堆设置项。
- */
-@Composable
-private fun DormCard(
-    ui: LxtUiState,
-    onEditHot: () -> Unit,
-    onEditCold: () -> Unit,
-) {
-    val hotRoom = ui.valveDevice
-        ?.let { (it.buildingName + it.roomName).trim().ifBlank { null } }
-    val coldRoom = ui.bind
-        ?.let { "${it.buildingName}${it.roomName}".trim().ifBlank { null } }
-    var pickerOpen by remember { mutableStateOf(false) }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-    ) {
-        val click = hapticClick { pickerOpen = true }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = click)
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "修改宿舍",
-                style = WyuType.body1,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = WyuColorScheme.current.onSurfaceVariantSummary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-    WyuOverlayDialog(
-        show = pickerOpen,
-        title = "修改宿舍",
-        onDismissRequest = { pickerOpen = false },
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            Text(
-                text = "热水与冷水是两个账号，点一项修改。",
-                style = WyuType.footnote1,
-                color = WyuColorScheme.current.onSurfaceVariantSummary,
-            )
-            Spacer(Modifier.height(6.dp))
-            DormRow(
-                label = "热水",
-                hint = "浴室设备",
-                room = hotRoom,
-                onClick = {
-                    pickerOpen = false
-                    onEditHot()
-                },
-            )
-            DormRow(
-                label = "冷水",
-                hint = "冷水表",
-                room = coldRoom,
-                onClick = {
-                    pickerOpen = false
-                    onEditCold()
-                },
-            )
-            Spacer(Modifier.height(16.dp))
-            WyuDialogCancelButton(text = "取消", onClick = { pickerOpen = false })
-        }
-    }
-}
-
-/** 宿舍卡里的一行：标签 + 当前房间 + 「绑定 / 修改」。 */
-@Composable
-private fun DormRow(
-    label: String,
-    hint: String,
-    room: String?,
-    onClick: () -> Unit,
-) {
-    val click = hapticClick(action = onClick)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = click)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "$label · $hint",
-                style = WyuType.body1,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = room ?: "未绑定",
-                style = WyuType.footnote1,
-                color = if (room == null) {
-                    WyuColorScheme.current.primary
-                } else {
-                    WyuColorScheme.current.onSurfaceVariantSummary
-                },
-            )
-        }
-        Text(
-            text = if (room == null) "绑定" else "修改",
-            style = WyuType.footnote1,
-            color = WyuColorScheme.current.primary,
-        )
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = WyuColorScheme.current.onSurfaceVariantSummary,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-/** 远程开阀：主按钮「开阀」。 */
-@Composable
-private fun ValveCard(
-    ui: LxtUiState,
-    onOpenValve: () -> Unit,
-) {
-    val device = ui.valveDevice
-    val remoteSupported = device != null &&
-        device.deviceVer.isNotBlank() &&
-        LxtApi.channelWay(device.deviceVer) != 0
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(20.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("开热水", style = WyuType.title3)
-            ui.valveUsing?.takeIf { ui.valveUsingActive }?.let { using ->
-                Spacer(Modifier.width(10.dp))
-                ValveUsingCapsule(using = using)
-            }
-        }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(14.dp))
+        val device = ui.valveDevice
+        val remoteSupported = device != null &&
+            device.deviceVer.isNotBlank() &&
+            LxtApi.channelWay(device.deviceVer) != 0
         Text(
             text = when {
                 device == null -> "先绑定浴室设备，才能远程开阀。"
@@ -649,34 +519,32 @@ private fun ValveCard(
             style = WyuType.footnote1,
             color = WyuColorScheme.current.onSurfaceVariantSummary,
         )
-        Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                onClick = onOpenValve,
-                enabled = remoteSupported && !ui.valveBusy && !ui.valveChecking,
-                modifier = Modifier.weight(1f),
-                minHeight = 48.dp,
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) {
-                if (ui.valveBusy) {
-                    CircularProgressIndicator(
-                        size = 18.dp,
-                        strokeWidth = 2.dp,
-                        colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                            foregroundColor = WyuColorScheme.current.onPrimary,
-                        ),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("正在开阀…")
-                } else {
-                    Icon(
-                        Icons.Outlined.WaterDrop,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("开阀")
-                }
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = onOpenValve,
+            enabled = remoteSupported && !ui.valveBusy && !ui.valveChecking,
+            modifier = Modifier.fillMaxWidth(),
+            minHeight = 48.dp,
+            colors = ButtonDefaults.buttonColorsPrimary(),
+        ) {
+            if (ui.valveBusy) {
+                CircularProgressIndicator(
+                    size = 18.dp,
+                    strokeWidth = 2.dp,
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = WyuColorScheme.current.onPrimary,
+                    ),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("正在开阀…")
+            } else {
+                Icon(
+                    Icons.Outlined.WaterDrop,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("热水开阀")
             }
         }
         if (ui.valveChecking) {
@@ -694,7 +562,7 @@ private fun ValveCard(
     }
 }
 
-/** 「使用中」玻璃胶囊：盖在「开热水」标题旁边，只显示状态与已用时长；
+/** 「使用中」玻璃胶囊：放在热水余额下方，只显示状态与已用时长；
  *  已用时长本地每秒刷新，阀状态仍由进入/恢复页面和顶栏刷新校准。 */
 @Composable
 private fun ValveUsingCapsule(using: ValveUsing) {

@@ -504,15 +504,10 @@ private fun VenueTab(
                 )
             }
         }
-        items(projects, key = { it.title }) { project ->
-            Box(
-                modifier = Modifier
-                    .animateItem(
-                        fadeInSpec = null,
-                        placementSpec = null,
-                        fadeOutSpec = tween(VenueCardExitMillis),
-                    )
-                    .graphicsLayer {
+        if (projects.isNotEmpty()) {
+            item(key = "projects") {
+                Box(
+                    modifier = Modifier.graphicsLayer {
                         val progress = cardProgress.value
                         alpha = progress
                         val scale = VenueCardEnterScale +
@@ -520,8 +515,12 @@ private fun VenueTab(
                         scaleX = scale
                         scaleY = scale
                     },
-            ) {
-                GymSportProjectCard(project = project, onClick = { onOpenProject(project) })
+                ) {
+                    GymSportProjectGroup(
+                        projects = projects,
+                        onOpen = onOpenProject,
+                    )
+                }
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
