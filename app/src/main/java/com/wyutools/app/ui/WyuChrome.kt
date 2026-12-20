@@ -242,16 +242,6 @@ fun WyuPageScaffold(
     val brightnessLight by WyuAppearance.customBrightnessLight.collectAsState()
     val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
     val customDim = wyuCustomWallpaperDim(if (dark) brightnessDark else brightnessLight)
-    // main 的 Default 卡片主题：自定义壁纸时生成一次固定默认强度的静态磨砂位图
-    //（20dp、1/8 采样），所有页面（含首页）的 Card 共用；其它卡片主题不用它。
-    val cardTheme by WyuAppearance.cardTheme.collectAsState()
-    val defaultCardBackdrop = rememberWyuBlurCardBackdrop(
-        enabled = cardTheme == WyuCardTheme.Default && customWallpaper != null,
-        source = customWallpaper,
-        dark = dark,
-        dim = customDim,
-        diffusion = DefaultGlassDiffusion,
-    )
     val currentProgress = rememberUpdatedState(progress)
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
@@ -382,7 +372,7 @@ fun WyuPageScaffold(
             LocalWyuCollapseBoost provides { pull.collapseBoost },
             LocalWyuPopupMenuBackdrop provides popupMenuBackdrop,
             LocalWyuPopupCapture provides popupCapture,
-            LocalWyuBlurCardBackdrop provides defaultCardBackdrop,
+            // 「默认」卡片主题不再提供磨砂壁纸 backdrop；卡片直接走纯色 GlassSurface。
             // 普通横滑转场：实际壁纸随本页一起左右移动，页内内容玻璃改采本页的壁纸层
             // backgroundBackdrop（和玻璃同一父变换，相对位置恒定）。不再采屏幕固定的
             // 根窗口壁纸，否则玻璃纹理会相对壁纸错位，且每移动一帧都要重录滤波源。

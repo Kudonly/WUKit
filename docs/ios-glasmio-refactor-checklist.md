@@ -951,3 +951,11 @@
 - `MainActivity.kt`：删掉 `lxt/bind`、`lxt/bind/1..3`、`lxt/valve`、`lxt/valve/1..3` 共 8 个路由及 `LxtBindDestination` 壳。
 - 编译踩坑：项目用同包 `WyuIcons.Icons`，不是 `androidx.compose.material.icons`；`hapticClick` 具名参数是 `action`，且 `Card` 内部已自动 haptic，直接传 `onClick` 即可；`ui.bindMachine` 是委托属性，判空后需拷到局部 `val` 才能 smart cast。
 - 构建 `:app:assembleRelease` 成功，`adb install -r` 自动装机（设备 `192.168.1.190:40613`）。按用户要求未做 UI 验证。
+
+
+## 72. 默认卡片主题去除磨砂玻璃，改为纯色玻璃（14:13，产物 `wyu-soliddefault-20261220-1413.apk`）
+
+- 用户：“把默认主题的磨砂玻璃去除，改成纯色玻璃”；同时要求本次记忆单独创建，不修改 `.workbuddy`。
+- `WyuGlass.Card`：删除 `LocalWyuBlurCardBackdrop` / `WyuBlurGlassCard` 分支。`solidGlass = liveBackdrop == null && (forceSolidGlass || cardTheme == Default || (wallpaper != Custom && !themedLiveGlass))`。因此自定义照片壁纸的「默认」主题现在走 `GlassSurface(RegularMedium, navigationSurfaceColor = glassStateColor ?: customTint ?: baseContainer, sampleBackdrop=false)` 的纯色玻璃，不再做壁纸磨砂。浅色容器底色为 White，深色为 `scheme.surfaceContainer`；预设 Default/Mist 仍用各自纯色代表色；Default 壁纸的 demo plain 纯色卡分支保持原样不创建 GlassSurface。Clear/SoftGlass 的实时玻璃路径不变；sheet 的 solidButtons/liveBackdrop 等优先级不变。
+- `WyuChrome.WyuPageScaffold`：删除自定义壁纸偏默认主题时的 `rememberWyuBlurCardBackdrop` 生成调用与 `LocalWyuBlurCardBackdrop` provider（不再后台预模糊壁纸）。`WyuGlassFallback.kt` 旧静态回退实现暂留为未调用代码；`wyuIsTintedDiffusion` / `wyuDiffusionBlurDp` / `wyuDiffusionBlurDownsample` 仍供弹窗采样、顶栏等使用，未删除。`WyuCardTheme.Default` KDoc/summary 更新为“卡片用纯色玻璃，其余玻璃不受影响”。
+- 验证：仅改 WyuGlass.kt、WyuChrome.kt、WyuCardTheme.kt，`git diff --check`通过；`:app:assembleRelease`成功；zipalign -P16 OK；cmd adb install-r成功，lastUpdateTime=2026-12-20 14:14:48 pid5530 crash空。`wyu-soliddefault-20261220-1413.apk` 7,055,215B sha256 `4ae469cce58dcd3f86283af995dba9f04ba672ad6d4c8b7051876305562329f8`。用户自验纯色玻璃外观。独立记忆文件在 Windows 工作区 `memory/2026-12-20.md`，未改 `.workbuddy`。

@@ -245,9 +245,11 @@ private const val CompactGlassBlurRadius = 30f
  * [WyuCardTheme] controls card surfaces while its named global tiers also
  * colour other glass via MainActivity. On the single Default wallpaper, the
  * Default theme draws a plain demo-style solid card (no GlassSurface at all).
- * On custom wallpaper Default keeps the static frosted bitmap fallback; Clear/
- * 通透 and SoftGlass/着色 keep RegularMedium native glass, never the fully
- * transparent Clear material. Sheet-forced solids still win.
+ * On every other wallpaper Default uses the pure-colour glass recipe
+ * (RegularMedium, sampleBackdrop=false, opaque representative colour), with no
+ * wallpaper blur/frosting. Clear/通透 and SoftGlass/着色 keep RegularMedium
+ * native glass, never the fully transparent Clear material. Sheet-forced
+ * solids still win.
  */
 @Composable
 fun Card(
@@ -279,46 +281,31 @@ fun Card(
     val customTint = colors.color.takeIf {
         it.alpha > 0.01f && it != baseContainer && it != scheme.surfaceContainer
     }
-    // 默认=main 的静态高斯磨砂壁纸卡（只改卡片）；通透/着色由 WyuRoutePage
-    // 对整页所有玻璃控件统一应用。默认壁纸固定默认主题，忽略此前保存的卡片主题。
+    // 「默认」主题不再使用静态高斯磨砂壁纸，也不再走 WyuBlurGlassCard：它和
+    // 通透/着色一样用 GlassSurface，但走纯色玻璃配方（sampleBackdrop=false、
+    // 固定代表色）。Default 壁纸下面仍单独走 demo 的无 GlassSurface 纯色卡。
     val storedCardTheme by WyuAppearance.cardTheme.collectAsState()
     val wallpaper = LocalWyuWallpaper.current
     val cardTheme = if (wallpaper != WyuWallpaper.Custom) WyuCardTheme.Default else storedCardTheme
-    // 预设壁纸的 Default 卡仍走静态纯色（main 的低开销默认）；Clear/SoftGlass
-    // 是用户明确选择的玻璃卡主题，即使预设壁纸也走实时玻璃。
+    // Clear/SoftGlass 是用户明确选择的实时玻璃卡主题；Default 无论哪种壁纸
+    // 都不做背景磨砂采样，只用预定的纯色玻璃色。
     val themedLiveGlass = liveBackdrop == null && !forceSolidGlass &&
         (cardTheme == WyuCardTheme.Clear || cardTheme == WyuCardTheme.SoftGlass)
     val solidGlass = liveBackdrop == null && (
-        forceSolidGlass || (wallpaper != WyuWallpaper.Custom && !themedLiveGlass)
+        forceSolidGlass || cardTheme == WyuCardTheme.Default ||
+            (wallpaper != WyuWallpaper.Custom && !themedLiveGlass)
     )
     // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
-    // 不再读通透度 LocalGlassAppearance：调通透度不会触发每张卡片重算颜色。
+    // 预设壁纸用其玻璃代表色；自定义照片没有壁纸色标，落到主题容器色（浅色白、
+    // 深色 surfaceContainer）作为透明玻璃的固定底色，仍由 GlassSurface 着色。
     val solidColor = remember(dark, wallpaper, customTint, solidGlass) {
         if (solidGlass) wallpaper.glassStateColor(dark, customTint) else null
     }
     val tap: (() -> Unit)? = if (onClick != null) hapticClick(action = onClick) else null
     val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
-    val defaultCardFallback = LocalWyuBlurCardBackdrop.current
-    if (cardTheme == WyuCardTheme.Default && defaultCardFallback != null &&
-        liveBackdrop == null && !forceSolidGlass && !glassChildren &&
-        onLongPress == null && !LocalWyuSolidButtons.current
-    ) {
-        WyuBlurGlassCard(
-            modifier = modifier,
-            shape = shape,
-            backdrop = defaultCardFallback,
-            dark = dark,
-            tint = customTint,
-            contentColor = colors.contentColor,
-            insideMargin = insideMargin,
-            onClick = tap,
-            content = content,
-        )
-        return
-    }
     // 只有 demo 风格「默认」壁纸的普通卡片直接画纯色、完全不创建 GlassSurface。
-    // 「晨雾」虽然同样固定默认主题，但保留原来的纯色玻璃：继续走下面 solidGlass 的
-    // GlassSurface(RegularMedium, sampleBackdrop=false, 晨雾玻璃代表色)。
+    // 「晨雾」以及自定义照片下的「默认」主题保留纯色玻璃：继续走下面
+    // solidGlass 的 GlassSurface(RegularMedium, sampleBackdrop=false)。
     if (cardTheme == WyuCardTheme.Default && wallpaper == WyuWallpaper.Default &&
         liveBackdrop == null && onLongPress == null && !forceSolidGlass
     ) {
