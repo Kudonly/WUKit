@@ -153,6 +153,7 @@ import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
+import io.github.neoruaa.glasmio.glass.rememberSharedGlassBackdrop
 import io.github.neoruaa.glasmio.glass.trackBackdropPosition
 
 val WyuNavigatorBarHeight: Dp = 58.dp
@@ -319,6 +320,19 @@ fun WyuPageScaffold(
         !WyuMorphPageState.homeCapturePending
     val sampledPageMoving = pageSliding || morphPageMoving
     val pageBackdrop = rememberCombinedBackdrop(backgroundBackdrop, bodyBackdrop)
+    // Plan C (cards only): flatten the card sampling source once per page and
+    // let every dynamic card consume the same low-resolution raster. At rest
+    // cards use the root wallpaper layer; during a slide/morph they use this
+    // page's moving wallpaper layer. The library flattens these to reusable
+    // half-resolution sampled textures, so cards no longer each replay the
+    // display list/nested blur behind them. This local is provided only to
+    // WyuGlass.Card; other glass components keep their original backdrops.
+    val cardGlassSource: LayerBackdrop = if (sampledPageMoving) {
+        backgroundBackdrop
+    } else {
+        (windowBackdrop as? LayerBackdrop) ?: backgroundBackdrop
+    }
+    val sharedCardGlassBackdrop = rememberSharedGlassBackdrop(cardGlassSource, cardGlassSource)
     val captureBackdrop = rememberCombinedBackdrop(windowBackdrop, bodyBackdrop)
     val chromeBackdrop = if (WyuMorphPageState.suppressPageBackground) {
         captureBackdrop
@@ -380,6 +394,7 @@ fun WyuPageScaffold(
             LocalWyuCollapseBoost provides { pull.collapseBoost },
             LocalWyuPopupMenuBackdrop provides popupMenuBackdrop,
             LocalWyuPopupCapture provides popupCapture,
+            LocalWyuCardGlassBackdrop provides sharedCardGlassBackdrop,
             // 「默认」卡片主题不再提供磨砂壁纸 backdrop；卡片直接走纯色 GlassSurface。
             // 普通横滑转场：实际壁纸随本页一起左右移动，页内内容玻璃改采本页的壁纸层
             // backgroundBackdrop（和玻璃同一父变换，相对位置恒定）。不再采屏幕固定的

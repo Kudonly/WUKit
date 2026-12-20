@@ -91,6 +91,14 @@ private const val ButtonGlassAlpha = 0.78f
 internal val LocalWyuSolidButtons = staticCompositionLocalOf { false }
 
 /**
+ * Plan C, card glass only: one shared low-resolution raster of the page
+ * background per page. Dynamic [Card]s sample this instead of each replaying
+ * the wallpaper/page display list. Buttons, bars, popup and sheet glass keep
+ * using [LocalGlassBackdrop] unchanged.
+ */
+internal val LocalWyuCardGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/**
  * Miuix renders card and button surfaces with its continuous-corner squircle,
  * so the blur underneath must share that silhouette; a plain rounded rect
  * leaves visible slivers at the four corners.
@@ -382,7 +390,10 @@ fun Card(
             modifier = modifier,
             shape = shape,
             material = cardMaterial,
-            backdrop = liveBackdrop ?: LocalGlassBackdrop.current,
+            // Shared page raster is only for ordinary card glass. Explicit
+            // liveBackdrop cards keep their dedicated source; glass controls
+            // inside the card still use their own existing locals.
+            backdrop = liveBackdrop ?: LocalWyuCardGlassBackdrop.current ?: LocalGlassBackdrop.current,
             navigationSurfaceColor = if (solidGlass) {
                 solidColor ?: customTint ?: baseContainer
             } else {

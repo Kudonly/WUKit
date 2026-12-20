@@ -1127,3 +1127,12 @@
 - A-1保留：`exportCardLens = glassChildren && !solidGlass`，所有17处显式 glassChildren=true仍在未改。
 - A-2保留：`Card` 内部转场检测 `LocalWyuPageSliding.current || WyuMorphPageState.morphActive`，仅用于采样倍率0.25→落定0.5；不再改变任何卡片的 solidGlass/live状态或配色，转场期间所有动态卡仍实时通透/着色，只降低临场采样分辨率。
 - 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 17:15:14 pid5711 crash空。APK `wyu-glassplanA12-20261220-1715.apk` 7,055,215B sha256 `091399950d860da5722869d102f8a559e41ac85ad45aad2ca8e271e8ef1df265`。基线01c43ba，新提交见git log最新。未做Custom档Perfetto复测。`.workbuddy`未改，独立记忆`memory/2026-12-20.md`。
+
+
+## 89. 方案 C 仅卡片玻璃：每页一份共享低清采样底图（17:21，产物 `wyu-glassplanC-20261220-1721.apk`）
+
+- 用户：“方案C，只改卡片玻璃”。在已保留 A-1（cardLens显式opt-in）、A-2（转场采样倍率降档），无A-3降级的基础上实施共享采样；所有动态卡片仍实时通透/着色，颜色/动画/深色取色不变。
+- `WyuGlass.kt`：新增卡片专用 `LocalWyuCardGlassBackdrop`（`staticCompositionLocalOf<Backdrop?>`）；`Card` 的 `GlassSurface(backdrop=...)` 从 `liveBackdrop ?: LocalGlassBackdrop.current` 改为 `liveBackdrop ?: LocalWyuCardGlassBackdrop.current ?: LocalGlassBackdrop.current`。显式 liveBackdrop 的卡片保持自己的专用源。只有 WyuGlass.Card 读取这个local；Button/TextButton/IconButton/胶囊、顶栏底栏、页面 chrome、弹窗、sheet玻璃全部继续用原LocalGlassBackdrop，不改参数/材质/透明度。卡片内部导出给子玻璃按钮的 cardLensBackdrop 仍走原 `glassChildren` 流程。
+- `WyuChrome.kt` WyoPageScaffold：导入/调用库现有 `rememberSharedGlassBackdrop(base, source)`（glasmio-glass：SharedGlassBackdrop 把 source LayerBackdrop 压平成共享的 half-resolution sampled textures/full+bottom band，多个consumer共用层缓存；只采样像素降分辨率，轮廓/高光/文字仍原生）。每 page 取 `cardGlassSource = if(sampledPageMoving) backgroundBackdrop else (windowBackdrop as? LayerBackdrop) ?: backgroundBackdrop`，然后 `val sharedCardGlassBackdrop = rememberSharedGlassBackdrop(cardGlassSource, cardGlassSource)`；在现有 CompositionLocalProvider 内 `LocalWyuCardGlassBackdrop provides sharedCardGlassBackdrop`。静止动态卡采样根壁纸共享纹理；slide/morph采样本页随动壁纸层的同一共享栅格，避免每卡重放源DisplayList和嵌套纪录。
+- 预期：一页N张动态玻璃卡由N份各自采样源/图层遍历变为1份共享低清栅格，多张卡只从同一纹理按自身位置/shape执行原生材质；进一步减少A1/A2后的RenderThread/GPU/recordLayer成本。A2倍率仍作用在卡自身材质采样的scale上。未改library源码，使用其0.1.7公开API。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 17:21:33 pid13132 crash空。本轮只编译安装启/代码审查，没有切Custom Clear/Soft做逐帧或Perfetto前后量化；用户需实测高占用卡片页滚动/普通转场/一镜到底与返回是否更稳，动态玻璃是否仍实时通透且无明显糊/错位，其它非卡片玻璃观感不变。APK `wyu-glassplanC-20261220-1721.apk` 7,055,215B sha256 `dba5089da78b06b2c80aabf0c301f3b034048549097a8310424f69759c9a05e2`。基线9fc6821，未改`.workbuddy`，独立记忆`memory/2026-12-20.md`。
