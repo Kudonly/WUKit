@@ -294,6 +294,14 @@ fun WyuPageScaffold(
         renderScale = popupRenderScale,
     )
     val popupMenuBackdrop = rememberCombinedBackdrop(popupBackgroundBackdrop, popupBodyBackdrop)
+    // Publish this page's live background+body raster source for alert dialogs as
+    // well as popup menus. Dialogs may be composed above the scaffold and need
+    // the relay to reach it. Only rasterization listeners are retained on demand.
+    val pageBackdropRelay = LocalWyuPageBackdropRelay.current
+    DisposableEffect(pageBackdropRelay, popupCapture, popupMenuBackdrop) {
+        pageBackdropRelay?.publish(popupCapture, popupMenuBackdrop)
+        onDispose { pageBackdropRelay?.clear(popupCapture) }
+    }
     // Root host backdrop = the window wallpaper. During a morph capture the
     // page background layer is deliberately left empty (so the captured page
     // bitmap comes out transparent); chrome glass inside that capture must

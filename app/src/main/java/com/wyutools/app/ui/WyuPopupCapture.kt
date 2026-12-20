@@ -63,6 +63,39 @@ internal class WyuPopupCapture {
 internal val LocalWyuPopupCapture = staticCompositionLocalOf<WyuPopupCapture?> { null }
 
 /**
+ * Route-scoped bridge from a [WyuPageScaffold] to dialogs that a screen
+ * composes above the scaffold (a common pattern: the dialog state lives at the
+ * top of EvalScreen/GradesScreen while the page scaffold is returned below it).
+ * Those dialogs cannot see CompositionLocals provided INSIDE the scaffold. The
+ * scaffold publishes its live page backdrop + capture lease here, and
+ * [WyuOverlayDialog] consumes them, so alert glass samples the actual page
+ * content underneath instead of only the root wallpaper.
+ */
+@Stable
+internal class WyuPageBackdropRelay {
+    var backdrop: Backdrop? by mutableStateOf(null)
+        private set
+    var capture: WyuPopupCapture? by mutableStateOf(null)
+        private set
+
+    fun publish(capture: WyuPopupCapture, backdrop: Backdrop) {
+        this.capture = capture
+        this.backdrop = backdrop
+    }
+
+    /** Only clears if this scaffold still owns the relay (nested/outgoing page safe). */
+    fun clear(capture: WyuPopupCapture) {
+        if (this.capture !== capture) return
+        this.capture = null
+        this.backdrop = null
+    }
+}
+
+/** Provided per NavEntry by WyuRoutePage; read by WyuPageScaffold and dialogs. */
+internal val LocalWyuPageBackdropRelay =
+    staticCompositionLocalOf<WyuPageBackdropRelay?> { null }
+
+/**
  * 与 Glasmio 的 rememberRasterizedBackdrop 同一套实现（OnPreDraw 帧号 + 跨窗口
  * GraphicsLayer 栅格缓存），但把 renderScale 变成调用方可选的参数：默认/通透 0.25，
  * 着色档 0.125。只在 enabled=true 时挂监听，仍由 WyuPopupCapture 的展开租约驱动。

@@ -55,6 +55,8 @@ import com.wyutools.app.ui.CardMorphOverlay
 import com.wyutools.app.ui.activePageMask
 import com.wyutools.app.ui.CardReturnOverlay
 import com.wyutools.app.ui.LocalWyuMorphRoute
+import com.wyutools.app.ui.LocalWyuPageBackdropRelay
+import com.wyutools.app.ui.WyuPageBackdropRelay
 import com.wyutools.app.ui.LocalWyuMorphSurfacePool
 import com.wyutools.app.ui.MorphLiveSurfacePool
 import com.wyutools.app.ui.LocalWyuPageSliding
@@ -1726,9 +1728,11 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
             glassDiffusion = pageGlassDiffusion,
         )
     }
+    val pageBackdropRelay = remember { WyuPageBackdropRelay() }
     CompositionLocalProvider(
         LocalGlassAppearance provides pageGlassAppearance,
         LocalWyuPageSliding provides pageSliding,
+        LocalWyuPageBackdropRelay provides pageBackdropRelay,
     ) {
         val pageContent: @Composable () -> Unit = {
             Box(

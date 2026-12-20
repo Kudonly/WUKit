@@ -14,6 +14,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,20 +62,48 @@ fun WyuOverlayDialog(
     val currentDismiss by rememberUpdatedState(onDismissRequest)
     val currentFinished by rememberUpdatedState(onDismissFinished)
     var everShown by remember { mutableStateOf(false) }
+    // Keep the live page raster capture alive not just while shown, but through
+    // the alert's 260ms exit presentation too, so its glass never falls back to
+    // wallpaper-only sampling during dismissal.
+    var retainingBackdrop by remember { mutableStateOf(false) }
     LaunchedEffect(show) {
         if (show) {
             everShown = true
+            retainingBackdrop = true
         } else if (everShown) {
             delay(260)
             currentFinished?.invoke()
+            retainingBackdrop = false
         }
     }
+    // Dialogs declared at screen top-level sit ABOVE WyuPageScaffold and cannot
+    // see its CompositionLocals. The route relay publishes both the real
+    // combined page backdrop (wallpaper + body) and its capture lease. Dialogs
+    // composed inside the scaffold can still read the direct locals.
+    val pageRelay = LocalWyuPageBackdropRelay.current
+    val popupCapture = LocalWyuPopupCapture.current ?: pageRelay?.capture
+    DisposableEffect(popupCapture, retainingBackdrop) {
+        if (popupCapture != null && (show || retainingBackdrop)) {
+            popupCapture.retain()
+            onDispose { popupCapture.release() }
+        } else {
+            onDispose { }
+        }
+    }
+    // This is what the alert's own glass samples. It is the actual page content
+    // currently under the dialog (the same live raster source menus use), not
+    // the root window backdrop which only contains the wallpaper.
+    val dialogSurfaceBackdrop = LocalWyuPopupMenuBackdrop.current
+        ?: pageRelay?.backdrop
+        ?: LocalWyuWindowLayerBackdrop.current
+        ?: LocalBlurBackdrop.current
     val hasHeader = !title.isNullOrBlank() || !summary.isNullOrBlank() || titleTrailing != null
     GlasmioAlertDialog(
         onDismissRequest = { currentDismiss?.invoke() },
         title = title.orEmpty(),
         message = null,
         modifier = modifier,
+        backdrop = dialogSurfaceBackdrop,
         visible = show,
         properties = DialogProperties(
             dismissOnBackPress = dismissOnBackPress(onDismissRequest),
