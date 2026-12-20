@@ -42,6 +42,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val _ui = MutableStateFlow(MeUiState())
     val ui: StateFlow<MeUiState> = _ui.asStateFlow()
 
+    /** 教务学籍卡片，登录后自动拉取并缓存；"我"页面优先展示这里的数据。 */
+    private val _studentCard = MutableStateFlow(readCachedStudentCard())
+    val studentCard: StateFlow<SsoStudentCard?> = _studentCard.asStateFlow()
+
     private val _demoMode = MutableStateFlow(prefs.getBoolean(KEY_DEMO_MODE, false))
     val demoMode: StateFlow<Boolean> = _demoMode.asStateFlow()
 
@@ -282,6 +286,19 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** 教务会话就绪后补齐学籍卡片；失败时保留上次缓存，不打断登录流程。 */
+    private fun refreshStudentCard() {
+        viewModelScope.launch {
+            runCatching { api.fetchStudentCard() }
+                .onSuccess { card ->
+                    if (card.usable) {
+                        persistStudentCard(card)
+                        _studentCard.value = card
+                    }
+                }
+        }
+    }
+
     /** 全部课程成绩（一次拿整学期，页面自己按学期分组）。 */
     suspend fun fetchGrades(): String = jxglRaw(
         path = "new/student/xskccj/kccjDatas",
@@ -511,6 +528,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 _ui.update {
                     it.copy(jxglStatus = JxglStatus.Ready, jxglError = null)
                 }
+                refreshStudentCard()
             } catch (error: SsoException) {
                 if (error.sessionExpired) {
                     handleSessionExpired()
@@ -637,6 +655,27 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         return SsoProfile(name = name, account = account, dept = dept)
     }
 
+    private fun persistStudentCard(card: SsoStudentCard) {
+        prefs.edit()
+            .putString(KEY_CARD_NAME, card.name.orEmpty())
+            .putString(KEY_CARD_ACCOUNT, card.account.orEmpty())
+            .putString(KEY_CARD_COLLEGE, card.college.orEmpty())
+            .putString(KEY_CARD_MAJOR, card.major.orEmpty())
+            .putString(KEY_CARD_CLASS, card.className.orEmpty())
+            .apply()
+    }
+
+    private fun readCachedStudentCard(): SsoStudentCard? {
+        val name = prefs.getString(KEY_CARD_NAME, null)?.takeIf { it.isNotBlank() } ?: return null
+        return SsoStudentCard(
+            name = name,
+            account = prefs.getString(KEY_CARD_ACCOUNT, null),
+            college = prefs.getString(KEY_CARD_COLLEGE, null),
+            major = prefs.getString(KEY_CARD_MAJOR, null),
+            className = prefs.getString(KEY_CARD_CLASS, null),
+        )
+    }
+
     private fun clearLocalSession() {
         api.clearCookies()
         prefs.edit()
@@ -644,6 +683,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             .remove(KEY_NAME)
             .remove(KEY_ACCOUNT)
             .remove(KEY_DEPT)
+            .remove(KEY_CARD_NAME)
+            .remove(KEY_CARD_ACCOUNT)
+            .remove(KEY_CARD_COLLEGE)
+            .remove(KEY_CARD_MAJOR)
+            .remove(KEY_CARD_CLASS)
             .apply()
     }
 
@@ -653,6 +697,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_NAME = "sso_name"
         private const val KEY_ACCOUNT = "sso_account"
         private const val KEY_DEPT = "sso_dept"
+        private const val KEY_CARD_NAME = "card_name"
+        private const val KEY_CARD_ACCOUNT = "card_account"
+        private const val KEY_CARD_COLLEGE = "card_college"
+        private const val KEY_CARD_MAJOR = "card_major"
+        private const val KEY_CARD_CLASS = "card_class"
         private const val KEY_USERNAME = "last_username"
         private const val KEY_PASSWORD = "sso_password"
         private const val KEY_DEMO_MODE = "demo_mode"

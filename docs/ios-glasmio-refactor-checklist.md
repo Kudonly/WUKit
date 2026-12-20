@@ -919,3 +919,13 @@
   - `CardReturnOverlay` 与 `CardMorphOverlay`（`cancelRequested` 分支）用 `LaunchedEffect` + `snapshotFlow` 把私有 `backdrop.travel/wallpaper` 发布给首页，离场 `releaseHomeBackdrop`；落地 `backdrop.awaitAtRest(homeBackdropSettleTimeout())`（按 speed 放宽）后再 `onSwap()`，避免回弹未尽就摘层。
   - `WyuPageScaffold`：`isHomeRoute = morphRoute == "home"`；壁纸 `drawBehind` 按 `homeWallpaper` 做 `scale(1 + 0.20*pull, pivot=center)`；整个 SubcomposeLayout 加 `graphicsLayer`（scale = 1 - 0.14*travel、alpha = homeContentAlpha(travel)）。非首页不受影响。
 - 验证：0.25 倍速录屏 + logcat 采样：`travel` 1 → 过冲约 -0.10 → 0，`wallpaper` 1 → 0，欠阻尼自然回弹；打断录屏确认窗口内与 home 只有一张卡；最终 `wyu-bgscale-20261220-0135.apk` 在 `wyu_motion_speed=1` 下冒烟：正常返回、0.25s 后 BACK 打断均回「常用」首页，crash 空；`wyu_motion_speed` 已恢复 1，设备 `192.168.1.190:43165`。
+
+## 69. 设置重排 / 我的卡片改读教务学籍卡片 / 头像方形裁切（12:05，产物 `wyu-studentcard-20261220-1202.apk`）
+
+用户：设置排布优化（壁纸/外观收进「个性化」二级页，演示模式几经确认后仍放回个性化，演示模式不单独占设置主页；设置新增「实验性功能」卡片承载 HDR 二级页）；默认主题改晨雾、原默认改叫性能；我的信息卡片头像置顶、竖排学号/学院/专业并新增班级；头像可自选图片并裁切正方形；去掉头像右下角编辑角标与退出登录提示；信息来源改为教务「信息查询 → 学籍卡片」。
+
+- 设置（`SettingsScreen.kt` / `WyuTools.kt` / `MainActivity.kt`）：新增 `ROUTE_SETTINGS_PERSONALIZATION`、`ROUTE_SETTINGS_EXPERIMENTAL`；设置主页只剩「个性化」「实验性功能」「关于」三块。个性化页含壁纸 + 外观（深浅色/主题/字号/取色方案）+「其他 → 演示模式」开关；实验性功能页含 HDR（仍受 `isRuntimeShaderSupported` 门禁，写入后 recreate）。`PersonalizationScreen` 接收 `authVm` 用于演示模式。
+- 壁纸默认值（`WyuWallpaper.kt`）：枚举顺序改 `Mist("晨雾") / Default("性能") / Custom("自定义")`，默认与本地缓存回退都改成 Mist；注释中的「默认主题」语义同步改为晨雾。
+- 信息卡片（`MeScreen.kt` / `WyuAvatar.kt` / `WyuWallpaperCrop.kt`）：头像 84dp 居中，点整圆选图 → 复用 `WyuWallpaperCropDialog(square=true, title="裁切头像")` 方形视口 → `WyuAvatar.setAvatar(context, source, crop)` 裁方后压到 512px 存私有目录；移除右下角编辑角标与「退出后将清除…」提示。`ProfileDatumRow` 竖排「学号/学院/专业/班级」，左标签右值，值不截断可换行，行间 `dividerLine`。
+- 数据来源（`SsoApi.kt` / `AuthViewModel.kt`）：真实接口为教务 `GET new/student/xjkpxx/edit.page?confirmInfo=`，Referer 必须是 `https://jxgl.wyu.edu.cn/new/welcome.page?ui=new`（菜单里「信息查询 → 学籍卡片」）。页面是服务端渲染表格，`SsoApi.fetchStudentCard()` 用正则读 `<td>字段：</td><td><label>值</label>` 的姓名/学号/院系名称/专业/班级（专业末尾带 `-`，需 `trimEnd('-')`），返回 `SsoStudentCard`。`connectJxgl()` 进入 Ready 后自动 `refreshStudentCard()`，结果写 SharedPreferences（`card_*`）并通过 `studentCard: StateFlow` 暴露；失败保留缓存，退出登录清空。MeScreen 优先用学籍卡片，缺字段才回退 ehall `deptName` 的 `collegeAndMajor()`（已过滤本科生/年份/班级噪声）。演示模式改用 `DemoCollege/DemoMajor/DemoClass` 预设。
+- 验证：真机确认设置主页无演示模式、个性化底部有演示模式开关且开关后「我」页切换演示数据；「我」页显示学号 / 电子与信息工程学院 / 通信工程（具身智能）/ 250933（全部来自学籍卡片，非 ehall 拼串）；头像选图后进入方形裁切框，确认后头像更新；crash buffer 空。最终包 `wyu-studentcard-20261220-1202.apk`（sha256 前 16 位 `69de681684740356`）已装机。

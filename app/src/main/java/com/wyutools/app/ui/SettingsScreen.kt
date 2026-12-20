@@ -72,6 +72,303 @@ import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
+    onOpenPersonalization: () -> Unit,
+    onOpenExperimental: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val fraction = rememberWyuCollapseFraction(scroll)
+    val context = LocalContext.current
+    val versionName = remember(context) { appVersionName(context) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<UpdateResult?>(null) }
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+
+    fun openLink(url: String) {
+        runCatching { uriHandler.openUri(url) }
+            .onFailure { Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show() }
+    }
+
+    fun checkUpdate() {
+        if (checkingUpdate) return
+        scope.launch {
+            checkingUpdate = true
+            updateResult = UpdateChecker.check(versionName)
+            checkingUpdate = false
+        }
+    }
+
+    WyuPageScaffold(
+        progress = { fraction.value },
+        maskCollapseHeight = WyuLargeTitleHeight,
+        topBar = {
+            WyuActionBar(
+                title = "设置",
+                collapsedFraction = { fraction.value },
+                navigationIcon = {
+                    WyuTopBarIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
+                        onClick = onBack,
+                    )
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scroll)
+                .padding(top = padding.calculateTopPadding()),
+        ) {
+            Spacer(Modifier.height(8.dp))
+            SettingsNavCard(
+                title = "个性化",
+                summary = "壁纸、外观与演示模式",
+                onClick = onOpenPersonalization,
+            )
+            Spacer(Modifier.height(12.dp))
+            SettingsNavCard(
+                title = "实验性功能",
+                summary = "HDR 效果等仍在验证中的能力",
+                onClick = onOpenExperimental,
+            )
+            Spacer(Modifier.height(12.dp))
+            SmallTitle(
+                text = "关于",
+                insideMargin = PaddingValues(horizontal = WyuTextInset, vertical = 8.dp),
+            )
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                pressFeedbackType = PressFeedbackType.Sink,
+                onClick = ::checkUpdate,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "检查更新",
+                            style = WyuType.headline2,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = if (checkingUpdate) {
+                                "正在通过 GitHub Releases 检查…"
+                            } else {
+                                "当前版本 $versionName · 通过 GitHub Releases 检查"
+                            },
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    if (checkingUpdate) {
+                        CircularProgressIndicator(size = 20.dp, strokeWidth = 2.dp)
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = WyuColorScheme.current.onSurfaceVariantSummary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                pressFeedbackType = PressFeedbackType.Sink,
+                onClick = { openLink(GitHubUrl) },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "GitHub 项目",
+                            style = WyuType.headline2,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "Kudonly/WYUTools · 查看源码与发布版本",
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = WyuColorScheme.current.onSurfaceVariantSummary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Text(
+                text = "部分接口实现来源于 shiyi，在此感谢。",
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.primary,
+                modifier = Modifier
+                    .padding(start = WyuTextInset, end = 20.dp, top = 10.dp, bottom = 10.dp)
+                    .clickable { openLink(ShiyiUrl) },
+            )
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+
+    UpdateResultDialog(
+        result = updateResult,
+        versionName = versionName,
+        onDismiss = { updateResult = null },
+        onRetry = { checkUpdate() },
+        onOpenRelease = { url ->
+            updateResult = null
+            openLink(url)
+        },
+    )
+}
+
+@Composable
+private fun SettingsNavCard(
+    title: String,
+    summary: String,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        pressFeedbackType = PressFeedbackType.Sink,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = WyuType.headline2,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = summary,
+                    style = WyuType.footnote1,
+                    color = WyuColorScheme.current.onSurfaceVariantSummary,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = WyuColorScheme.current.onSurfaceVariantSummary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun ExperimentalScreen(
+    onBack: () -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val fraction = rememberWyuCollapseFraction(scroll)
+    val context = LocalContext.current
+    val hdrEffects by WyuAppearance.hdrEffects.collectAsState()
+    val shaderEffectsSupported = remember { isRuntimeShaderSupported() }
+    WyuPageScaffold(
+        progress = { fraction.value },
+        maskCollapseHeight = WyuLargeTitleHeight,
+        topBar = {
+            WyuActionBar(
+                title = "实验性功能",
+                collapsedFraction = { fraction.value },
+                navigationIcon = {
+                    WyuTopBarIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
+                        onClick = onBack,
+                    )
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scroll)
+                .padding(top = padding.calculateTopPadding()),
+        ) {
+            Spacer(Modifier.height(8.dp))
+            SmallTitle(
+                text = "显示",
+                insideMargin = PaddingValues(horizontal = WyuTextInset, vertical = 8.dp),
+            )
+            // HDR 效果与 demo 同一套策略：只在运行时着色器可用时允许开启；
+            // 写入偏好后重建 Activity，让窗口在 onCreate 里切到 HDR 输出模式。
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "HDR 效果",
+                            style = WyuType.headline2,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = if (shaderEffectsSupported) {
+                                "在支持 HDR 的屏幕上让玻璃高光与反射拥有更高亮度层次"
+                            } else {
+                                "当前设备不支持运行时着色器，无法开启 HDR 效果"
+                            },
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Switch(
+                        checked = shaderEffectsSupported && hdrEffects,
+                        onCheckedChange = { enabled ->
+                            WyuAppearance.setHdrEffects(context, enabled)
+                            (context as? Activity)?.recreate()
+                        },
+                        enabled = shaderEffectsSupported,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "实验性功能可能因设备或系统支持情况调整，后续会继续补充。",
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
+                modifier = Modifier.padding(horizontal = WyuTextInset, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+@Composable
+fun PersonalizationScreen(
     authVm: AuthViewModel,
     onBack: () -> Unit,
 ) {
@@ -92,9 +389,7 @@ fun SettingsScreen(
     val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
     val paletteScheme by WyuAppearance.paletteScheme.collectAsState()
     val monetSeed by WyuAppearance.monetSeed.collectAsState()
-    val hdrEffects by WyuAppearance.hdrEffects.collectAsState()
     val cardTheme by WyuAppearance.cardTheme.collectAsState()
-    val shaderEffectsSupported = remember { isRuntimeShaderSupported() }
     var palettePickerOpen by remember { mutableStateOf(false) }
     // Exactly the seed the theme derives from, so the picker previews the
     // palettes that will actually be applied.
@@ -108,24 +403,6 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var importing by remember { mutableStateOf(false) }
     var cropSource by remember { mutableStateOf<Bitmap?>(null) }
-    val versionName = remember(context) { appVersionName(context) }
-    var checkingUpdate by remember { mutableStateOf(false) }
-    var updateResult by remember { mutableStateOf<UpdateResult?>(null) }
-    val uriHandler = LocalUriHandler.current
-
-    fun openLink(url: String) {
-        runCatching { uriHandler.openUri(url) }
-            .onFailure { Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show() }
-    }
-
-    fun checkUpdate() {
-        if (checkingUpdate) return
-        scope.launch {
-            checkingUpdate = true
-            updateResult = UpdateChecker.check(versionName)
-            checkingUpdate = false
-        }
-    }
 
     val pickImage = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -167,7 +444,7 @@ fun SettingsScreen(
         maskCollapseHeight = WyuLargeTitleHeight,
         topBar = {
             WyuActionBar(
-                title = "设置",
+                title = "个性化",
                 collapsedFraction = { fraction.value },
                 navigationIcon = {
                     WyuTopBarIconButton(
@@ -298,45 +575,6 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(12.dp))
             }
-            // HDR 效果与 demo 同一套策略：只在运行时着色器可用时允许开启；
-            // 写入偏好后重建 Activity，让窗口在 onCreate 里切到 HDR 输出模式。
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "HDR 效果",
-                            style = WyuType.headline2,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = if (shaderEffectsSupported) {
-                                "在支持 HDR 的屏幕上让玻璃高光与反射拥有更高亮度层次"
-                            } else {
-                                "当前设备不支持运行时着色器，无法开启 HDR 效果"
-                            },
-                            style = WyuType.footnote1,
-                            color = WyuColorScheme.current.onSurfaceVariantSummary,
-                        )
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Switch(
-                        checked = shaderEffectsSupported && hdrEffects,
-                        onCheckedChange = { enabled ->
-                            WyuAppearance.setHdrEffects(context, enabled)
-                            (context as? Activity)?.recreate()
-                        },
-                        enabled = shaderEffectsSupported,
-                    )
-                }
-            }
             Spacer(Modifier.height(12.dp))
             Card(
                 modifier = Modifier
@@ -412,38 +650,7 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "演示模式",
-                            style = WyuType.headline2,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "用预设资料替换“我”页面的个人信息",
-                            style = WyuType.footnote1,
-                            color = WyuColorScheme.current.onSurfaceVariantSummary,
-                        )
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Switch(
-                        checked = demoMode,
-                        onCheckedChange = authVm::setDemoMode,
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
             // 取色方案对默认与液态玻璃主题同样生效：壁纸种子重映射强调色。
-            
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -490,15 +697,13 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(12.dp))
             SmallTitle(
-                text = "关于",
+                text = "其他",
                 insideMargin = PaddingValues(horizontal = WyuTextInset, vertical = 8.dp),
             )
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                pressFeedbackType = PressFeedbackType.Sink,
-                onClick = ::checkUpdate,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -506,76 +711,24 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "检查更新",
+                            text = "演示模式",
                             style = WyuType.headline2,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            text = if (checkingUpdate) {
-                                "正在通过 GitHub Releases 检查…"
-                            } else {
-                                "当前版本 $versionName · 通过 GitHub Releases 检查"
-                            },
+                            text = "用预设资料替换“我”页面的个人信息",
                             style = WyuType.footnote1,
                             color = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
                     }
                     Spacer(Modifier.width(16.dp))
-                    if (checkingUpdate) {
-                        CircularProgressIndicator(size = 20.dp, strokeWidth = 2.dp)
-                    } else {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = WyuColorScheme.current.onSurfaceVariantSummary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                pressFeedbackType = PressFeedbackType.Sink,
-                onClick = { openLink(GitHubUrl) },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "GitHub 项目",
-                            style = WyuType.headline2,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "Kudonly/WYUTools · 查看源码与发布版本",
-                            style = WyuType.footnote1,
-                            color = WyuColorScheme.current.onSurfaceVariantSummary,
-                        )
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = WyuColorScheme.current.onSurfaceVariantSummary,
-                        modifier = Modifier.size(22.dp),
+                    Switch(
+                        checked = demoMode,
+                        onCheckedChange = authVm::setDemoMode,
                     )
                 }
             }
-            Text(
-                text = "部分接口实现来源于 shiyi，在此感谢。",
-                style = WyuType.footnote1,
-                color = WyuColorScheme.current.primary,
-                modifier = Modifier
-                    .padding(start = WyuTextInset, end = 20.dp, top = 10.dp, bottom = 10.dp)
-                    .clickable { openLink(ShiyiUrl) },
-            )
             Spacer(Modifier.height(32.dp))
         }
     }
@@ -587,17 +740,6 @@ fun SettingsScreen(
         dark = dark,
         onSelect = { WyuAppearance.setPaletteScheme(context, it) },
         onDismiss = { palettePickerOpen = false },
-    )
-
-    UpdateResultDialog(
-        result = updateResult,
-        versionName = versionName,
-        onDismiss = { updateResult = null },
-        onRetry = { checkUpdate() },
-        onOpenRelease = { url ->
-            updateResult = null
-            openLink(url)
-        },
     )
 }
 

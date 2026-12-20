@@ -17,6 +17,9 @@ const val ROUTE_LXT = "lxt"
 const val ROUTE_ELEC = "elec"
 const val ROUTE_GYM = "gym"
 const val ROUTE_SETTINGS = "settings"
+/** 设置下的二级页：个性化（壁纸/外观）与实验性功能（HDR 等）。 */
+const val ROUTE_SETTINGS_PERSONALIZATION = "settings/personalization"
+const val ROUTE_SETTINGS_EXPERIMENTAL = "settings/experimental"
 const val EXTRA_START_ROUTE = "com.wyutools.app.extra.START_ROUTE"
 
 private val WyuFeatureRoutes = setOf(ROUTE_SCHEDULE, ROUTE_LXT, ROUTE_ELEC, ROUTE_GYM, ROUTE_SETTINGS)

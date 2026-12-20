@@ -58,11 +58,14 @@ private val CropAccent = Color(0xFF8AB4FF)
 /**
  * Full-screen crop editor: the viewport keeps the physical screen aspect so the
  * saved wallpaper is exactly what is shown, while the image can be dragged and
- * pinch-zoomed underneath it.
+ * pinch-zoomed underneath it. [square] reuses the same editor with a square
+ * viewport (avatars), [title] labels the toolbar.
  */
 @Composable
 fun WyuWallpaperCropDialog(
     bitmap: Bitmap,
+    square: Boolean = false,
+    title: String = "裁切壁纸",
     onCancel: () -> Unit,
     onConfirm: (Rect) -> Unit,
 ) {
@@ -105,8 +108,12 @@ fun WyuWallpaperCropDialog(
                 val sidePx = with(density) { sidePadding.toPx() }
                 val areaWidth = (widthPx - sidePx * 2f).coerceAtLeast(1f)
                 val areaHeight = (heightPx - toolbarPx).coerceAtLeast(1f)
-                val viewportWidth = min(areaWidth, areaHeight * screenAspect)
-                val viewportHeight = viewportWidth / screenAspect
+                val viewportWidth = if (square) {
+                    min(areaWidth, areaHeight)
+                } else {
+                    min(areaWidth, areaHeight * screenAspect)
+                }
+                val viewportHeight = if (square) viewportWidth else viewportWidth / screenAspect
                 val viewportCenter = Offset(
                     widthPx / 2f,
                     toolbarPx + areaHeight / 2f,
@@ -236,7 +243,7 @@ fun WyuWallpaperCropDialog(
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = "裁切壁纸",
+                        text = title,
                         style = TextStyle(
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,

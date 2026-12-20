@@ -33,6 +33,18 @@ data class SsoProfile(
     val dept: String?,
 )
 
+/** 教务「信息查询 → 学籍卡片」里的档案字段；任一字段为空时界面回退到统一认证资料。 */
+data class SsoStudentCard(
+    val name: String? = null,
+    val account: String? = null,
+    val college: String? = null,
+    val major: String? = null,
+    val className: String? = null,
+) {
+    val usable: Boolean
+        get() = !account.isNullOrBlank() || !college.isNullOrBlank() || !major.isNullOrBlank()
+}
+
 class SliderChallenge(
     val bigImage: ByteArray,
     val smallImage: ByteArray,
@@ -272,6 +284,42 @@ class SsoApi {
         val name = sanitizeWyuText(data.optString("userName")) ?: account
         val dept = sanitizeWyuText(data.optString("deptName"))
         SsoProfile(name = name, account = account, dept = dept)
+    }
+
+    /**
+     * 教务「信息查询 → 学籍卡片」。页面是服务端渲染的表格，直接读字段，
+     * 比统一认证的 deptName 拼串更准（学院/专业/班级各自独立）。
+     */
+    suspend fun fetchStudentCard(): SsoStudentCard = withContext(Dispatchers.IO) {
+        val html = fetchJxglRaw(
+            path = "new/student/xjkpxx/edit.page?confirmInfo=",
+            referer = JXGL_WELCOME_PAGE,
+            label = "学籍卡片",
+            html = true,
+        )
+
+        fun field(label: String): String? {
+            val row = Regex(
+                """<td[^>]*>\s*${Regex.escape(label)}：\s*</td>\s*<td[^>]*>\s*<label[^>]*>(.*?)</label>""",
+                RegexOption.DOT_MATCHES_ALL,
+            )
+            return row.find(html)?.groupValues?.getOrNull(1)
+                ?.replace(Regex("""<[^>]*>"""), "")
+                ?.replace("&nbsp;", " ")
+                ?.replace("&amp;", "&")
+                ?.trim()
+                ?.trimEnd('-', ' ', '\u00a0')
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        }
+
+        SsoStudentCard(
+            name = field("姓名"),
+            account = field("学号"),
+            college = field("院系名称"),
+            major = field("专业"),
+            className = field("班级"),
+        )
     }
 
     /**
@@ -746,6 +794,7 @@ class SsoApi {
         private const val JXGL_APP_NAME = "教务系统"
         private const val JXGL_DIRECT_ENTRY = "https://jxgl.wyu.edu.cn/new/ssoLogin"
         private const val JXGL_HOME = "https://jxgl.wyu.edu.cn/"
+        private const val JXGL_WELCOME_PAGE = "https://jxgl.wyu.edu.cn/new/welcome.page?ui=new"
         private const val JXGL_SCHEDULE_PAGE_URL =
             "https://jxgl.wyu.edu.cn/new/student/xsgrkb/main.page"
         private const val JXGL_SCHEDULE_DATA_URL =

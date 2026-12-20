@@ -114,6 +114,8 @@ import com.wyutools.app.ui.ROUTE_CAMPUS_ACCOUNTS
 import com.wyutools.app.ui.ROUTE_COMMON
 import com.wyutools.app.ui.ROUTE_EVAL
 import com.wyutools.app.ui.ROUTE_SETTINGS
+import com.wyutools.app.ui.ROUTE_SETTINGS_EXPERIMENTAL
+import com.wyutools.app.ui.ROUTE_SETTINGS_PERSONALIZATION
 import com.wyutools.app.ui.ROUTE_SCHEDULE
 import com.wyutools.app.ui.ROUTE_LXT
 import com.wyutools.app.ui.ROUTE_GYM
@@ -127,6 +129,8 @@ import com.wyutools.app.ui.ROUTE_PHYSICAL
 import com.wyutools.app.ui.ROUTE_TODAY
 import com.wyutools.app.ui.ScheduleScreen
 import com.wyutools.app.ui.SettingsScreen
+import com.wyutools.app.ui.PersonalizationScreen
+import com.wyutools.app.ui.ExperimentalScreen
 import com.wyutools.app.ui.TodayScreen
 import com.wyutools.app.ui.WyuLaunchSplash
 import com.wyutools.app.ui.WyuCardTheme
@@ -1158,9 +1162,23 @@ fun WyuApp(
                     "settings" -> {
                 WyuRoutePage {
                     SettingsScreen(
-                        authVm = authVm,
+                        onOpenPersonalization = { openSubpage(ROUTE_SETTINGS_PERSONALIZATION) },
+                        onOpenExperimental = { openSubpage(ROUTE_SETTINGS_EXPERIMENTAL) },
                         onBack = { closeTool(ROUTE_SETTINGS) },
                     )
+                }
+            }
+                    ROUTE_SETTINGS_PERSONALIZATION -> {
+                WyuRoutePage {
+                    PersonalizationScreen(
+                        authVm = authVm,
+                        onBack = goBack,
+                    )
+                }
+            }
+                    ROUTE_SETTINGS_EXPERIMENTAL -> {
+                WyuRoutePage {
+                    ExperimentalScreen(onBack = goBack)
                 }
             }
                     ROUTE_COMMON -> {
