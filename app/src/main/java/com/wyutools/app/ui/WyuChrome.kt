@@ -351,6 +351,14 @@ fun WyuPageScaffold(
     } else {
         pageBackdrop
     }
+    // 顶栏玻璃按钮由根层 header overlay 渲染时，静止状态下沿用本页的 chrome 采样源
+    // 与外观档位，保证按钮从页内搬到 overlay 后观感完全一致。
+    val headerPortal = LocalWyuHeaderPortal.current
+    if (headerPortal != null && morphRoute != null) {
+        val headerSlot = headerPortal.slot(morphRoute)
+        headerSlot.chromeBackdrop = chromeBackdrop
+        headerSlot.glassAppearance = LocalGlassAppearance.current
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -632,6 +640,29 @@ fun WyuActionBar(
     val effectiveFraction: () -> Float = {
         (collapsedFraction() + boost()).coerceIn(0f, 1f)
     }
+    // 顶栏玻璃按钮交给根层 header overlay（参考 Glasmio demo 的 HeaderGroup）：页内只
+    // 留同尺寸占位，按钮固定在屏幕预定位置播出现/切换/退出动画，不再跟着页面平移。
+    // 一镜到底（morph）期间回到页内渲染，让按钮跟着页面遮罩一起缩放。
+    val headerPortal = LocalWyuHeaderPortal.current
+    val headerRoute = LocalWyuMorphRoute.current
+    val useHeaderOverlay = headerPortal != null && headerRoute != null &&
+        LocalWyuHeaderOverlayActive.current.value
+    val headerSlot = if (useHeaderOverlay) headerPortal!!.slot(headerRoute!!) else null
+    val headerOwner = remember(headerRoute) { Any() }
+    if (headerSlot != null) {
+        headerSlot.claim(headerOwner)
+        headerSlot.leading = navigationIcon?.let {
+            WyuHeaderActionContent("navigation", "navigation", it)
+        }
+        headerSlot.floating = floatingAction?.let {
+            WyuHeaderActionContent("floating", "floating", it)
+        }
+        headerSlot.floatingFraction = if (floatingAction != null) effectiveFraction else { { 0f } }
+        DisposableEffect(headerSlot, headerOwner) {
+            onDispose { headerSlot.clear(headerOwner) }
+        }
+    }
+    val actionRegistrar = remember(headerSlot) { headerSlot?.let { WyuHeaderActionRegistrar(it) } }
     // 大标题收进顶栏的缩放形变：量出两处标题的真实位置，按滚动比例把大标题
     // 从头到尾等比缩到折叠标题的大小并移到折叠标题的位置；折叠标题只作为
     // 布局占位量尺寸，本身不再显示，避免出现「缩放一半再换成小标题」的割裂。
@@ -656,7 +687,11 @@ fun WyuActionBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (navigationIcon != null) {
-                    WyuTopBarActionAppear { navigationIcon() }
+                    if (useHeaderOverlay) {
+                        Spacer(Modifier.size(48.dp))
+                    } else {
+                        navigationIcon()
+                    }
                     Spacer(Modifier.width(2.dp))
                 }
                 Box(
@@ -677,7 +712,15 @@ fun WyuActionBar(
                         },
                     )
                 }
-                WyuTopBarActionAppear {
+                if (useHeaderOverlay) {
+                    CompositionLocalProvider(LocalWyuHeaderActionRegistrar provides actionRegistrar) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = actions,
+                        )
+                    }
+                } else {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -742,43 +785,13 @@ fun WyuActionBar(
                         translationY = -effectiveFraction() * 51.dp.toPx()
                     },
             ) {
-                WyuTopBarActionAppear { floatingAction() }
+                if (useHeaderOverlay) {
+                    Spacer(Modifier.size(48.dp))
+                } else {
+                    floatingAction()
+                }
             }
         }
-    }
-}
-
-/**
- * 顶栏玻璃按钮进入页面的显现动画，对齐 Glasmio demo 的 header action：
- * 与滑动转场同一帧起步，用 HeaderSprings.geometry 轨道驱动 alpha、
- * scale（0.2 → 1）和 10dp 模糊渐清，像一颗玻璃按钮从页面里“弹出来”。
- * tab 内按钮切换的退出/切入由调用方的 AnimatedContent 负责。
- */
-@Composable
-private fun WyuTopBarActionAppear(content: @Composable () -> Unit) {
-    val appear = remember { Animatable(0f) }
-    LaunchedEffect(appear) {
-        appear.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.75f, stiffness = 228f),
-        )
-    }
-    Box(
-        modifier = Modifier.graphicsLayer {
-            val p = appear.value.coerceIn(0f, 1f)
-            alpha = p
-            val s = 0.2f + 0.8f * p
-            scaleX = s
-            scaleY = s
-            if (p < 0.995f) {
-                val px = 10.dp.toPx() * (1f - p)
-                renderEffect = BlurEffect(px, px)
-            } else {
-                renderEffect = null
-            }
-        },
-    ) {
-        content()
     }
 }
 
@@ -843,7 +856,7 @@ private fun WyuSwitchingTitle(
  * Icon-only top bar button backed by Glasmio's navigation glass material.
  */
 @Composable
-private fun WyuTopBarGlassButton(
+internal fun WyuTopBarGlassButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
@@ -852,6 +865,27 @@ private fun WyuTopBarGlassButton(
     menuAnchor: GlasmioMenuAnchorState? = null,
     iconSize: Dp = 24.dp,
 ) {
+    val registrar = LocalWyuHeaderActionRegistrar.current
+    if (registrar != null) {
+        // 由根层 header overlay 渲染：页内只登记参数并留 48dp 空占位，标题与布局不变。
+        val token = remember { Any() }
+        val spec = remember(icon, contentDescription, enabled, menuAnchor) {
+            WyuHeaderActionSpec(
+                key = contentDescription,
+                visualKey = contentDescription + "|" + icon.systemName + if (icon.mirrored) ":m" else "",
+                icon = icon,
+                contentDescription = contentDescription,
+                enabled = enabled,
+                menuAnchor = menuAnchor,
+            )
+        }
+        registrar.attach(token, spec, onClick, iconSize)
+        DisposableEffect(registrar, token) {
+            onDispose { registrar.detach(token) }
+        }
+        Box(modifier.size(48.dp))
+        return
+    }
     val onSurface = WyuColorScheme.current.onSurface
     val view = LocalView.current
     val trigger = {

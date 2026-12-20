@@ -166,6 +166,7 @@ private fun GradesContent(
     onOpenEntry: (GradeEntry) -> Unit,
 ) {
     val pagerState = rememberPagerState(pageCount = { 2 })
+    val pagerSwipeModifier = rememberWyuPagerSwipeModifier(pagerState, wyuPagerManualBack(onBack))
     val scope = rememberCoroutineScope()
     val gradesListState = rememberLazyListState()
     val gpaListState = rememberLazyListState()
@@ -225,7 +226,8 @@ private fun GradesContent(
         val listBottomInset = padding.calculateBottomPadding() + 28.dp
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(pagerSwipeModifier),
+            userScrollEnabled = false,
         ) { index ->
             if (index == 0) {
                 GradesTab(

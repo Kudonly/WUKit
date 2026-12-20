@@ -119,6 +119,7 @@ private fun ExamContent(
     onBack: () -> Unit,
 ) {
     val pagerState = rememberPagerState(pageCount = { 2 })
+    val pagerSwipeModifier = rememberWyuPagerSwipeModifier(pagerState, wyuPagerManualBack(onBack))
     val scope = rememberCoroutineScope()
     val upcomingListState = rememberLazyListState()
     val pastListState = rememberLazyListState()
@@ -218,7 +219,8 @@ private fun ExamContent(
                 } else {
                     HorizontalPager(
                         state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().then(pagerSwipeModifier),
+                        userScrollEnabled = false,
                     ) { page ->
                         ExamTabList(
                             entries = if (page == 0) upcoming else past,

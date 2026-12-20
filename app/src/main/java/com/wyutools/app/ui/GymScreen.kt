@@ -213,6 +213,7 @@ private fun GymContent(
         sportGroups.firstOrNull { it.title == projectSheetTitle }
     }
     val pagerState = rememberPagerState(pageCount = { 2 })
+    val pagerSwipeModifier = rememberWyuPagerSwipeModifier(pagerState, wyuPagerManualBack(onBack))
     val scope = rememberCoroutineScope()
     val venueListState = rememberLazyListState()
     val recordsListState = rememberLazyListState()
@@ -299,8 +300,9 @@ private fun GymContent(
         Box(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(pagerSwipeModifier),
                 beyondViewportPageCount = if (prefetchRecords) 1 else 0,
+                userScrollEnabled = false,
             ) { page ->
                 if (page == 0) {
                     VenueTab(

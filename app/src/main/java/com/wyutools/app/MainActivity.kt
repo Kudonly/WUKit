@@ -55,6 +55,17 @@ import com.wyutools.app.ui.CardMorphOverlay
 import com.wyutools.app.ui.activePageMask
 import com.wyutools.app.ui.CardReturnOverlay
 import com.wyutools.app.ui.LocalWyuMorphRoute
+import com.wyutools.app.ui.LocalWyuHeaderOverlayActive
+import com.wyutools.app.ui.LocalWyuHeaderPortal
+import com.wyutools.app.ui.LocalWyuNavMotion
+import com.wyutools.app.ui.WyuHeaderActionOverlay
+import com.wyutools.app.ui.WyuHeaderPortal
+import com.wyutools.app.ui.WyuNavMotion
+import com.wyutools.app.ui.WyuNavSlideState
+import androidx.compose.runtime.State
+import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.conditionalLayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import com.wyutools.app.ui.LocalWyuPageBackdropRelay
 import com.wyutools.app.ui.WyuPageBackdropRelay
 import com.wyutools.app.ui.LocalWyuMorphSurfacePool
@@ -90,6 +101,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
@@ -146,6 +158,8 @@ import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.core.swipeBackExcluded
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavDisplay
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavHeaderMotion
+import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationOperation
+import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationPhase
 
 private const val MotionSpeedSettingKey = "wyu_motion_speed"
 
@@ -1057,6 +1071,44 @@ fun WyuApp(
         }
     }
 
+    // 当前导航帧是不是一次真正的横向滑动（iOS 推入/返回）。只在切换时发出新值，
+    // playTimeNanos 每帧变，这里不能直接读进组合。
+    val navSlideState = remember(motion) {
+        derivedStateOf {
+            val f = motion.frame.value
+            val from = f.fromEntryKey as? String
+            val to = f.toEntryKey as? String
+            val active = f.phase != GlasmioNavigationPhase.Idle && from != null && to != null && from != to
+            WyuNavSlideState(
+                sliding = active &&
+                    f.operation != GlasmioNavigationOperation.Tab &&
+                    !isWyuTopLevelToolSwitch(from, to) &&
+                    cardMorph == null &&
+                    !openPending.value &&
+                    !returnRunning.value,
+            )
+        }
+    }
+    val navMotion = remember(motion, navSlideState) { WyuNavMotion(motion, navSlideState) }
+    // 顶栏玻璃按钮的共享 header overlay（参考 Glasmio demo）：按钮固定在屏幕预定
+    // 位置播动画，不跟页面平移；一镜到底期间回退到页内渲染，跟随页面遮罩缩放。
+    val headerPortal = remember { WyuHeaderPortal() }
+    val headerBackdrop = rememberLayerBackdrop()
+    val headerOverlayActive = remember {
+        derivedStateOf {
+            !WyuMorphPageState.morphActive &&
+                cardMorph == null &&
+                returnMorph == null &&
+                !openPending.value &&
+                !returnRunning.value
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalWyuNavMotion provides navMotion,
+        LocalWyuHeaderPortal provides headerPortal,
+        LocalWyuHeaderOverlayActive provides headerOverlayActive,
+    ) {
     Box(
         Modifier
             .fillMaxSize()
@@ -1082,8 +1134,10 @@ fun WyuApp(
         ) {
             WyuWindowBackdrop()
         }
-        Box(
-            Modifier
+        WyuHeaderBackdropHost(
+            backdrop = headerBackdrop,
+            active = headerOverlayActive,
+            modifier = Modifier
                 .fillMaxSize()
                 .drawWithContent {
                     if (pageCaptureRequested && !pageCaptureDone[0]) {
@@ -1331,6 +1385,12 @@ fun WyuApp(
                 }
             }
         }
+        WyuHeaderActionOverlay(
+            motion = motion,
+            portal = headerPortal,
+            active = headerOverlayActive,
+            rootBackdrop = headerBackdrop,
+        )
         // A retiring close is only a parallel visual layer; for navigation and
         // input purposes the screen belongs to the new morph or the live page.
         val liveReturn = returnMorph?.takeUnless { it.retiring }
@@ -1629,6 +1689,7 @@ fun WyuApp(
             }
         }
     }
+    }
 }
 
 private data class PageShot(val bitmap: Bitmap, val mask: PageMask?)
@@ -1800,6 +1861,25 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
  * 玻璃颜色就是定格前一刻的真实玻璃，不降级成纯色或静态模糊卡。转场落定 active=false
  * 立即恢复实时内容；取消转场（组件销毁）则 snapshot 随 composition 一起释放。
  */
+/**
+ * 顶栏 overlay 的整屏采样源：只有横向滑动转场期间才把 NavDisplay 录进 [backdrop]，
+ * 让 overlay 玻璃按屏幕坐标采到两页合成后的真实内容（同 demo 的 navigationBackdrop）。
+ * 静止时不录制，overlay 直接用页面自己的 chrome 采样源，不增加常驻开销。
+ */
+@Composable
+private fun WyuHeaderBackdropHost(
+    backdrop: LayerBackdrop,
+    active: State<Boolean>,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val sliding = LocalWyuNavMotion.current?.slide?.value?.sliding == true
+    val enabled = active.value && sliding
+    Box(modifier.conditionalLayerBackdrop(backdrop, captureEnabled = enabled)) {
+        content()
+    }
+}
+
 @Composable
 private fun WyuFrozenHomeHost(
     active: Boolean,
