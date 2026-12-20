@@ -409,14 +409,12 @@ private fun morphSpring(stiffness: Float, damping: Float = 1f) = spring<Float>(
 /** The only two specs in the app: every icon, card and window shares them, so
  *  nothing can drift into its own curve. */
 /**
- * The close is deliberately the one underdamped window spring: a window that
- * has travelled this far should carry its momentum into the landing instead of
- * stopping where it is aimed. The damping is tuned so the ride past the card
- * reads as a small proportional shrink past the target and a pull back through
- * it — one continuous motion, no separate bounce. Lower it for a bigger
- * rebound, raise it for a calmer landing.
+ * The close lands exactly on the card and stops. It is critically damped (no
+ * shrink past the target and no pull-back rebound), matching the opening's
+ * direction-neutral, non-oscillating background clocks. The limit on launch
+ * speed below keeps this true for interrupted starts as well as normal exits.
  */
-private const val MorphCloseDamping = 0.82f
+private const val MorphCloseDamping = 1f
 
 // 三个弹簧都必须是 getter，不能是初始化时算好的常量。WyuMotion.speed 是
 // 运行时可变的（adb settings 实时生效），刚度要在**取用那一刻**换算，改速率
@@ -428,34 +426,6 @@ private val MorphCloseSpring: SpringSpec<Float>
     get() = morphSpring(
         speedUpStiffness(MorphCloseStiffness),
         damping = MorphCloseDamping,
-    )
-
-/**
- * The close is a two-stage ride: the brisk main spring above covers the travel
- * down to the last [MorphCloseTailHandoff] of the distance unchanged, then the
- * window is handed — value and velocity intact, no seam — to a much softer
- * underdamped spring that plays the landing ring: the shrink past the card and
- * the pull back. Splitting the stages is what lets the ring be slowed on its
- * own ([MorphTailStiffness]) without touching the shrink's curve.
- *
- * The hand-off fires *before* the crossing on purpose. At the crossing itself
- * the crisp main spring has almost no speed left ([MorphCloseDamping] is high),
- * and a tail spring handed that near-zero momentum cannot dip — the ring dies
- * at a couple of percent, invisible. Starting the hand-off while the window
- * still carries real speed gives the soft spring something to ring with; the
- * arriving speed is passed through [MorphTailVelocityKeep] (1.0 = exactly
- * continuous; anything else is a velocity step at the seam) to
- * land the dip at the wanted depth (amplitude ~ velocity ÷ ring frequency).
- */
-private const val MorphCloseTailHandoff = 0.16f
-private const val MorphTailStiffness = 90f
-private const val MorphTailDamping = 0.68f
-private const val MorphTailVelocityKeep = 1.0f
-
-private val MorphCloseTailSpring: SpringSpec<Float>
-    get() = morphSpring(
-        speedUpStiffness(MorphTailStiffness),
-        damping = MorphTailDamping,
     )
 
 /**
@@ -560,13 +530,12 @@ private suspend fun Animatable<Float, AnimationVector1D>.animateOpen(
  * The one way a window closes — the back gesture, the tap on the backdrop and
  * the reversal of an interrupted open all come through here.
  *
- * The close is a two-stage ride on one continuous line of motion: the main
- * spring ([MorphCloseSpring]) covers the travel and hands off — value and
- * velocity intact, no seam — to the soft tail spring ([MorphCloseTailSpring])
- * that plays the landing ring. Both stages start with the same hand-off
- * velocity floor, so the exits cannot drift apart again as the constants are
- * retuned. Anything that needs to close the window must call this, not
- * [animateOpen].
+ * Both a normal exit and an interrupted opening use the same critically damped
+ * [MorphCloseSpring]. It lands on the target without crossing it: no
+ * over-shrink past the card and therefore no pull-back rebound. For canceling
+ * an opening, [span] is the distance still travelled, so the same bounded
+ * launch rule applies to the reversed animation as well.
+ * Anything that needs to close the window must call this, not [animateOpen].
  */
 private suspend fun Animatable<Float, AnimationVector1D>.animateExit(
     target: Float,
@@ -578,49 +547,13 @@ private suspend fun Animatable<Float, AnimationVector1D>.animateExit(
         onProgress(target)
         return
     }
-    // Point the hand-off the way the window has to travel; the extra velocity
-    // also feeds the landing overshoot, so it is sized for a brisk launch, not
-    // for the ring on its own.
     val direction = if (target >= value) 1f else -1f
     val span = abs(target - value)
-    // Short travel gets quadratically less launch: an interrupted open is
-    // already partway home, and the user is braking, not launching — throwing
-    // the full 3.0 at it turns the reversal into a jolt that reads as the
-    // page mask "suddenly shrinking and sliding right". A full-span close
-    // (span = 1) keeps exactly [MorphExitVelocity], so the deliberate back
-    // gesture is untouched.
+    // Short travel gets quadratically less launch. With the critical spring's
+    // omega = sqrt(170) and span <= 1, launch <= omega * span, which is the
+    // no-overshoot condition. A full-span close keeps [MorphExitVelocity].
     val launch = MorphExitVelocity * span * span
-    // Stage one: the brisk approach, cut the moment the ring's share of the
-    // distance is all that is left. The live velocity must be captured inside
-    // the frame callback, *before* the job is cancelled: ending an animation
-    // wipes the Animatable's velocity to zero (Animatable.endAnimation resets
-    // the internal state's velocity vector even on cancellation), so reading
-    // it after join() always returns 0 and the tail spring would launch from
-    // a standstill — the visible stall at the seam.
-    var handoffVelocity = 0f
-    coroutineScope {
-        var job: kotlinx.coroutines.Job? = null
-        job = launch {
-            animateTo(target, MorphCloseSpring, initialVelocity = launch * direction) {
-                handoffVelocity = velocity
-                onProgress(this.value)
-                if ((target - this.value) * direction <= span * MorphCloseTailHandoff) {
-                    job?.cancel()
-                }
-            }
-        }
-        job.join()
-    }
-    // Belt and braces: if the hand-off somehow fired on a frame whose velocity
-    // had not been reported yet, still give the tail spring a launch that
-    // reads as carried momentum rather than a stop.
-    if (abs(handoffVelocity) < 0.05f) {
-        handoffVelocity = launch * direction * 0.6f
-    }
-    // Stage two: the landing. The soft underdamped spring carries the handed-off
-    // speed (scaled so the softer ride rings at the wanted depth)
-    // past the card and back — one slow, continuous ring.
-    animateTo(target, MorphCloseTailSpring, initialVelocity = handoffVelocity * MorphTailVelocityKeep) {
+    animateTo(target, MorphCloseSpring, initialVelocity = launch * direction) {
         onProgress(this.value)
     }
     snapTo(target)
@@ -645,9 +578,7 @@ private suspend fun Animatable<Float, AnimationVector1D>.animateMorphBySpring(
         onProgress(target)
         return
     }
-    // Point the hand-off the way the window has to travel. On the underdamped
-    // close spring the extra velocity also feeds the landing overshoot, so it
-    // is sized for a brisk launch, not for the bounce on its own.
+    // Point the hand-off the way the window has to travel.
     val direction = if (target >= value) 1f else -1f
     animateTo(target, spec, initialVelocity = entryVelocity * direction) {
         onProgress(this.value)
@@ -853,18 +784,15 @@ private fun morphHole(
     startRadius: Float,
     screenRadius: Float,
     style: WyuMorphStyle,
-    /** The close spring is underdamped, so the exit fraction rides past 1: the
-     *  hole must extrapolate below the card's rect instead of clamping to it,
-     *  or the rebound would be swallowed into a held last frame. */
+    /** Extrapolation is kept for retargeted/fractional callers even though the
+     *  critically damped close itself never crosses the card rect. */
     allowOvershoot: Boolean = false,
 ): MorphHole {
     val p = if (allowOvershoot) progress else progress.coerceIn(0f, 1f)
 
-    // The close's overshoot: the spring rides the window past the card, so
-    // past p = 0 the hole shrinks *proportionally* about the card's own centre
-    // — every edge and the radius by the same factor — instead of being
-    // squeezed edge-by-edge toward the screen edges, which would squash the
-    // shape and read as a wobble rather than a rebound.
+    // If a caller ever supplies a negative progress, keep shrinking the hole
+    // proportionally about the card's centre instead of squeezing it into a
+    // wobble. Normal close stays non-negative and settles exactly on the card.
     if (p < 0f) {
         val scale = (1f + p).coerceAtLeast(0.05f)
         val halfWidth = start.width * scale / 2f
@@ -1539,9 +1467,8 @@ internal fun CardMorphOverlay(
             Modifier
                 .fillMaxSize()
                 .drawWithContent {
-                    // The close spring is underdamped, so the reversal rides
-                    // past the card and is pulled back through it: allow the
-                    // hole to extrapolate below the card instead of clamping.
+                    // Keep the same fractional handling for any interpolated
+                    // progress; the critically damped close stays on its target.
                     val hole = morphHole(
                         progress = expand.value,
                         start = start,
@@ -1806,19 +1733,16 @@ internal fun CardReturnOverlay(
             // The page stayed composed underneath, so it can simply be handed back.
             onReopened()
         } else {
-            // backdrop.close() 让本 session 的壁纸/内容时钟回到静止：live 首页
-            // 跟着这两个时钟缩放并带回弹（见下面 home backdrop 发布协程）。
+            // 背景和窗口一起临界阻尼收拢到静止：不越过卡片，也没有缩小回弹。
             if (!retiring) backdrop.close()
-            // Underdamped: the window carries its momentum a little past the
-            // card and the spring pulls it back through it.
             raw.animateExit(1f)
             landed = true
             if (!retiring) {
                 // 落地：同一帧窗口停画，屏幕上留下的是 home 自己的真实卡片。
                 onHandedOff()
                 handingOff = true
-                // 窗口停画后 live 首页仍由 backdrop 时钟收尾（壁纸/内容的
-                // 缩放回弹比窗口慢一拍），等它真正静止再摘层，避免归零跳一下。
+                // 窗口停画后 live 首页仍由 backdrop 时钟收尾（壁纸较慢，
+                // 只做正向渐近不回弹），等它真正静止再摘层，避免归零跳一下。
                 backdrop.awaitAtRest(homeBackdropSettleTimeout())
             }
             // 非 retiring：窗口落地且本时钟归位，在像素不变时 swap。retiring：
@@ -1905,9 +1829,8 @@ internal fun CardReturnOverlay(
             // sheet dissolving into the background. It is removed the frame it
             // has landed on the card, which is the frame it matches the home
             // card pixel for pixel, so the hand-over has nothing to show.
-            // Same single curve as opening, so close mirrors open exactly —
-            // with the difference that the close spring is underdamped, so the
-            // window rides past the card and is pulled back through it.
+            // Monotonic close: the critically damped window lands on the card
+            // and stops — no shrink past it and no rebound.
             val hole = morphHole(
                 progress = progress,
                 start = target,

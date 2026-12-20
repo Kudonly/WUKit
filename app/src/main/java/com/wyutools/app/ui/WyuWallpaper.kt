@@ -100,6 +100,26 @@ enum class WyuWallpaper(val label: String) {
 }
 
 /**
+ * 自定义照片没有预设渐变标，但 [WyuAppearance.monetSeed] 已从照片量化出
+ * 主题种子。默认主题的纯色玻璃卡用同一个种子算静态代表色：浅色向白提亮成
+ * 壁纸同源的淡色玻璃，深色走 RegularMedium 的 face 响应。纯计算、不采样、
+ * 不随动画帧重算；种子尚未就绪时返回 null，由调用方回退到主题容器色。
+ */
+internal fun wyuCustomWallpaperGlassColor(
+    seedArgb: Int?,
+    dark: Boolean,
+    tint: Color? = null,
+): Color? {
+    if (seedArgb == null) return null
+    val source = Color(seedArgb)
+    return if (dark) {
+        source.wyuGlassFaceColor(dark = true, DefaultGlassDiffusion, tint)
+    } else {
+        source.wyuLightGlassFaceColor(tint)
+    }
+}
+
+/**
  * 浅色下卡片玻璃的代表色：以壁纸首段色为底，大幅向白提亮成淡色玻璃，只留一点
  * 色相。颜色固定、不随通透度档位变化。不做实时玻璃那套黑白端点拉伸——那会把
  * 四套壁纸冲成没有区别的近白。
