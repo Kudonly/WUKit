@@ -1291,6 +1291,10 @@ private fun DrawScope.drawMorphBackdropContent(
  */
 private const val MorphInteractiveFrom = 0.985f
 
+/** Maximum wait at the current opening frame for the on-demand exit snapshot.
+ *  Normally one drawn frame; keeps a failed capture from wedging the reverse. */
+private const val ExitSnapshotWaitMillis = 180L
+
 
 /**
  * Opens the card into the page: the card preview stretches with the growing
@@ -1424,7 +1428,14 @@ internal fun CardMorphOverlay(
     // 本 session 独占 backdrop 的两个时钟；新 session 从交接时的屏幕值
     // 初始化自己的时钟，旧 session 继续用自己的，不互相 retarget。
     // 这个窗口只向自己的时钟发命令，所以打断/并行动画都能从当前值继续。
-    LaunchedEffect(snapshot, home, cancelRequested) {
+    // `page` is an interrupt dependency: the reverse must not run until the
+    // on-demand exit frame exists. Before that frame arrives the opening keeps
+    // its exact current progress (the live masked destination is still in the
+    // NavHost). Starting the reverse without the opaque page underneath lets
+    // the opening artwork/foot fill the shrinking window and shows the card
+    // stretched to the bottom for a frame. Waiting here moves no progress back:
+    // once the same current frame is captured, reversal starts from that value.
+    LaunchedEffect(snapshot, home, cancelRequested, page) {
         if (!started[0]) {
             started[0] = true
             withFrameNanos { }
@@ -1442,6 +1453,16 @@ internal fun CardMorphOverlay(
             WyuMorphPageState.morphWindowProgress = expand.value
         }
         if (cancelRequested) {
+            // Hold at the current opening frame until the lazy exit snapshot is
+            // ready. The old prime job made page non-null before any interrupt;
+            // without it the reverse used to start over a transparent hole,
+            // exposing the stretch artwork/foot for those capture frames.
+            // `page` is an effect key: arrival cancels this delay and restarts
+            // the effect at the very same progress, now with an opaque underlay.
+            // The bounded fallback only covers a failed capture; in that path
+            // the artwork/foot are suppressed below so it can never flash the
+            // stretched card while the live page shrinks out.
+            if (page == null) delay(ExitSnapshotWaitMillis)
             // BACK has started the interrupt. From this exact frame the opening
             // is no longer modal: home is live in the NavHost and its cards
             // must be hit-testable while this reverse animation is still
@@ -1622,9 +1643,17 @@ internal fun CardMorphOverlay(
             // 口，第一帧就是"闪一下遮罩"。此处保持与打开完全一致的画法——窗口
             // 几乎空心，透出的是还在原位的 live page（那时还没有 pop），所以屏
             // 幕上没有任何变化；快照一到就接手。
-            val layerArtwork = artworkAlpha
-            val layerFoot = morphCardFootAlpha(progress)
-            val layerSurface = surfaceAlpha
+            // During a reverse whose live exit snapshot has not arrived yet,
+            // the still-live destination page underneath is the only opaque
+            // surface. Do not paint the opening artwork/foot over it: without
+            // the captured page beneath, that read as the card stretching all
+            // the way to the bottom for a frame before snapping back. (Normal
+            // path waits for page in the effect, so these values are unchanged
+            // whenever page is present; this is the failed-capture guard too.)
+            val waitingWithoutExitPage = cancelRequested && pageImage == null
+            val layerArtwork = if (waitingWithoutExitPage) 0f else artworkAlpha
+            val layerFoot = if (waitingWithoutExitPage) 0f else morphCardFootAlpha(progress)
+            val layerSurface = if (waitingWithoutExitPage) 0f else surfaceAlpha
             val live = snapshot.surface
             val lw = live.layer.size.width.toFloat()
             val lh = live.layer.size.height.toFloat()

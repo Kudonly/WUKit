@@ -1012,3 +1012,14 @@
   5. preemptForInput 仍取消正在进行的 on-demand cancelCaptureJob 并清理共享 capture flags；已经获得 page 的被打断 opening 仍可照旧转 retiring CardReturn 从当前 fraction 继续收拢；打开初期的 modal 阶段本就不接受新卡输入，回到 home 中途预占的 page 已由 on-demand 快照提供，因此不再依赖 prime。
 - **第一阶段其余**：本轮只做 pagePrime 替代及顺带消掉每次正常打开的一次全屏预抓；homeLayer wallpaper/content toImageBitmap 全面RenderNode化、固定位图池复用暂未动（风险/收益考量留后续），每帧saveLayer与返回时共享源重复record属第二阶段未动。填纹/ cutout后台化、即时onClick等第76节保留。
 - 验证：`:app:assembleRelease`成功，`git diff --check`通过；全仓 grep 已无 `pagePrimeJob`。zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 14:54:31 pid24431 crash空。`wyu-noprime-20261220-1454.apk` 7,055,215B sha256 `94bcf88c3abcdcd66643f28f9e4efe2e408649b48ac95a0fbaf471b0050732b8`。只编译安装启动/代码审查，按用户此前要求未自行触摸UI；用户重点自验：打开中途BACK/返回按钮反向是否从当前位置连贯收拢、无闪底/无跳到首帧，快速等片刻后打开另一卡是否连贯并行，恢复落地是否正常。基线faa7855。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
+
+
+## 78. 修复删除 prime 后取消打开时卡片瞬间拉长到底部（15:03，产物 `wyu-interruptfix-20261220-1503.apk`）
+
+- 用户反馈：“打断动画出问题了，取消打开时卡片会一瞬间拉长显示到底部然后又恢复正常，请修复”。
+- 根因（第77节 lazy page 的竞态）：`interruptOpening` 立即 `openCancel=true` 后，`CardMorphOverlay` 的 `LaunchedEffect` 立刻 `expand.animateExit(0f)` 启动反向。旧 prime 在打断前就让 `pageImage != null`，所以 opening Canvas 始终有 opaque page 垫层；删除 prime 后头一两帧 `pageImage == null`，但 opening Canvas 仍按当前 progress 画 `drawFoot / drawLiveSurfaceAlpha`（progress<0.28 foot/artwork 淡回），下方是 live masked page在缩 —— 没有捕获页垫底时，这段底行拉伸/卡片作品就被单独暴露，读成“卡片拉长到窗口底部又恢复”。等按需 snapshot 到达、或动画落回后即恢复，正是用户看到的一瞬。
+- **修 `CardMorph.kt`（仅该文件）**：
+  1. `CardMorphOverlay` 反向动画的 `LaunchedEffect` key 增加 `page`；`cancelRequested` 且 `page == null` 时不再立刻 animateExit，而是在当前 progress 保持 live masked page 的静止帧等待 lazy exit snapshot。`page` 一旦被 Main 的 on-demand capture 写入，key 变化取消等待、重启 effect，从同一 `expand.value`/`backdrop` 当前值调用 `expand.animateExit(0f)` + `backdrop.close()`；不重置动画、不切首帧。等待最长 `ExitSnapshotWaitMillis=180ms`（Nanos normally 1 frame）防止抓帧失败卡死。
+  2. 为防止 capture 失败/超时路径重现该闪：新增 `waitingWithoutExitPage = cancelRequested && pageImage == null`，此时把 `layerArtwork / layerFoot / layerSurface` 全置0（不把 opening 的拉长填充叠在 live 页上）。正常成功路径 `pageImage != null` 后 α 完全按原公式恢复；失败路径反向仅显示 live masked page 缩小，绝不闪拉长卡面。
+- 等价行为核对：旧流程取消时有 prime（可能模糊）先垫底，动画立即启动，sharp 到了再替换；新流程无预抓，打断时捕获最终 sharp（当前 mask 同帧）后才启动反向，之后绘制层序/α/面具补偿与原流程一致。暂停仅发生在打断瞬间抓下一实际绘制帧（约1帧），反向从当前进度，不回到首帧；第77节正常打开不再预抓的全屏性能收益保留。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign -P16 OK；cmd adb install-r 成功设备192.168.1.190:35541，lastUpdateTime=2026-12-20 15:03:09 pid880 crash空。`wyu-interruptfix-20261220-1503.apk` 7,055,215B sha256 `cb0eaf4084e4901c1269582b481afda278604126a2b39167f2717fdc9a6fed1b`。只编译安装启动/代码审查，未自行触控；用户自验打开中途 BACK/返回（早/中/晚阶段）不再出现卡片瞬间拉长到底部，反向从当前位置连贯回卡片。基线12eaf88。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
