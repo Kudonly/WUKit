@@ -101,22 +101,16 @@ enum class WyuWallpaper(val label: String) {
 
 /**
  * 自定义照片没有预设渐变标，但 [WyuAppearance.monetSeed] 已从照片量化出
- * 主题种子。默认主题的纯色玻璃卡用同一个种子算静态代表色：浅色向白提亮成
- * 壁纸同源的淡色玻璃，深色走 RegularMedium 的 face 响应。纯计算、不采样、
- * 不随动画帧重算；种子尚未就绪时返回 null，由调用方回退到主题容器色。
+ * 主题种子。仅浅色默认主题的纯色玻璃卡用同一个种子计算静态代表色：向白
+ * 提亮成壁纸同源的淡色玻璃。深色模式还原原来的中性主题容器取色，不走壁纸
+ * 染色。纯计算、不采样；种子尚未就绪时返回 null，由调用方回退到容器色。
  */
-internal fun wyuCustomWallpaperGlassColor(
+internal fun wyuCustomWallpaperLightGlassColor(
     seedArgb: Int?,
-    dark: Boolean,
     tint: Color? = null,
 ): Color? {
     if (seedArgb == null) return null
-    val source = Color(seedArgb)
-    return if (dark) {
-        source.wyuGlassFaceColor(dark = true, DefaultGlassDiffusion, tint)
-    } else {
-        source.wyuLightGlassFaceColor(tint)
-    }
+    return Color(seedArgb).wyuLightGlassFaceColor(tint)
 }
 
 /**

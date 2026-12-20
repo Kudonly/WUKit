@@ -214,14 +214,6 @@ fun SettingsScreen(
                     )
                 }
             }
-            Text(
-                text = "部分接口实现来源于 shiyi，在此感谢。",
-                style = WyuType.footnote1,
-                color = WyuColorScheme.current.primary,
-                modifier = Modifier
-                    .padding(start = WyuTextInset, end = 20.dp, top = 10.dp, bottom = 10.dp)
-                    .clickable { openLink(ShiyiUrl) },
-            )
             Spacer(Modifier.height(32.dp))
         }
     }
@@ -962,7 +954,6 @@ private fun PaletteStripe(colors: List<Color>?, height: Dp) {
     }
 }
 
-private const val ShiyiUrl = "https://github.com/aglorice/shiyi"
 private const val GitHubUrl = "https://github.com/Kudonly/WYUTools"
 
 private fun appVersionName(context: Context): String = runCatching {

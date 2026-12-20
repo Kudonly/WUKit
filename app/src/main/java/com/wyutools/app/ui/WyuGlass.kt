@@ -308,20 +308,20 @@ fun Card(
             (wallpaper != WyuWallpaper.Custom && !themedLiveGlass)
     )
     // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
-    // 预设壁纸用其玻璃代表色。自定义照片的 Default 主题（非 sheet 强实色）
-    // 用同一个已提取的壁纸 Monet 种子算壁纸同源的淡/深纯色玻璃，不再一律
-    // 落到纯白或中性深灰；种子尚未就绪时才回退主题容器色。sheet 强实色仍
-    // 保持中性高对比底色，不染上壁纸色。
+    // 预设壁纸用其玻璃代表色。浅色自定义照片的 Default 主题（非 sheet 强实色）
+    // 用已提取的壁纸 Monet 种子算壁纸同源淡色玻璃；深色模式保持还原后的
+    // 中性主题容器取色（浅色白/深色 surfaceContainer），不染壁纸色。
     val solidColor = remember(dark, wallpaper, customTint, solidGlass, customWallpaperSeed) {
         if (!solidGlass) {
             null
         } else {
             wallpaper.glassStateColor(dark, customTint) ?: if (
+                !dark &&
                 wallpaper == WyuWallpaper.Custom &&
                 cardTheme == WyuCardTheme.Default &&
                 !forceSolid
             ) {
-                wyuCustomWallpaperGlassColor(customWallpaperSeed, dark, customTint)
+                wyuCustomWallpaperLightGlassColor(customWallpaperSeed, customTint)
             } else {
                 null
             }
