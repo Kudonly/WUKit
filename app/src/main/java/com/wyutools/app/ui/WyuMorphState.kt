@@ -50,6 +50,12 @@ class MorphLiveSurface(val layer: GraphicsLayer) {
     fun updateFillTexture(texture: MorphFillTexture) {
         fillTexture = texture
     }
+
+    /** The pool layer is reused by different cards. Never let a new opening
+     *  stretch the previous owner's bottom row while its own capture is absent. */
+    fun resetForNewOwner() {
+        fillTexture = null
+    }
 }
 
 /**
@@ -68,6 +74,7 @@ class MorphLiveSurfacePool(layers: List<GraphicsLayer>) {
      *  same route is still retiring in parallel. */
     fun acquireNew(route: String): MorphLiveSurface? {
         val free = surfaces.firstOrNull { it !in inUse } ?: return null
+        free.resetForNewOwner()
         inUse[free] = route
         activeByRoute[route] = free
         return free

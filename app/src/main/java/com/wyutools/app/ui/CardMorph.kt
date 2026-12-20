@@ -472,12 +472,12 @@ private val MorphCloseTailSpring: SpringSpec<Float>
  * final frame still matches the live home exactly and nothing jumps when it
  * comes off.
  *
- * The backdrop is underdamped, so on its way home it is carried very slightly
- * past its resting size and pulled back; the pop the eye reads comes from the
- * exiting window itself ([animateExit]'s tail ring), not from this layer.
+ * The backdrop is critically damped. A retarget reverses its velocity toward
+ * the new target, bounded so it cannot cross the target (which would read as a
+ * re-expansion twitch in the background while the window is reversing).
  */
 private const val MorphBackdropStiffness = 110f
-private const val MorphBackdropDamping = 0.55f
+private const val MorphBackdropDamping = 1f
 private val MorphBackdropSpring = morphSpring(
     stiffness = speedUpStiffness(MorphBackdropStiffness),
     damping = MorphBackdropDamping,
@@ -1029,8 +1029,9 @@ private fun DrawScope.drawPageInMask(
  * own values and animations to completion, so no finish, interrupt or preempt
  * can retarget or cancel somebody else's motion.
  *
- * The clocks stay separate so the wallpaper remains the slowest layer, and only
- * the icons are allowed to overshoot on the way home.
+ * The clocks stay separate so the wallpaper remains the slowest layer. Both use
+ * the same critically damped spec in both directions: no direction-specific
+ * curve and no rebound impulse when a running animation is retargeted.
  */
 internal class MorphBackdropTrack(
     initialTravel: Float = 0f,
@@ -1040,6 +1041,7 @@ internal class MorphBackdropTrack(
      *  Animatable velocities, so there is no velocity jump between sessions. */
     initialTravelVelocity: Float = 0f,
     initialWallpaperVelocity: Float = 0f,
+    private val homeOwnerId: Long = 0L,
 ) {
     /** 0 = home at rest, 1 = fully pulled in. 每个 session 自己持有这两个值；
      *  新窗口从交接时屏幕上的值开始，旧窗口继续用自己的值，互不改写。 */
@@ -1048,6 +1050,7 @@ internal class MorphBackdropTrack(
     private var seedTravelVelocity: Float? = initialTravelVelocity
     private var seedWallpaperVelocity: Float? = initialWallpaperVelocity
     private var driverJob: Job? = null
+    private var homePublishJob: Job? = null
 
     private enum class Command(val target: Float) { OPEN(1f), CLOSE(0f) }
 
@@ -1073,13 +1076,27 @@ internal class MorphBackdropTrack(
      *  to the Activity scope, never to the window composable: a preempt removes
      *  that composable while this window's close must keep moving. */
     fun launch(scope: CoroutineScope) {
-        if (driverJob?.isActive == true) return
-        driverJob = scope.launch { runIn(this) }
+        if (driverJob?.isActive != true) driverJob = scope.launch { runIn(this) }
+        // The newest session owns the live home background for its whole
+        // lifetime, including opening and gaps between overlays. A newer
+        // session claims ownership immediately in newMorphSession(), so an
+        // older retiring track can never reset/steal the values on dispose.
+        if (homeOwnerId != 0L && homePublishJob?.isActive != true) {
+            WyuMorphPageState.claimHomeBackdrop(homeOwnerId)
+            homePublishJob = scope.launch {
+                snapshotFlow { travel.value to wallpaper.value }.collect { (t, w) ->
+                    WyuMorphPageState.publishHomeBackdrop(homeOwnerId, t, w)
+                }
+            }
+        }
     }
 
     fun dispose() {
         driverJob?.cancel()
         driverJob = null
+        homePublishJob?.cancel()
+        homePublishJob = null
+        if (homeOwnerId != 0L) WyuMorphPageState.releaseHomeBackdrop(homeOwnerId)
     }
 
     fun isDisposed(): Boolean = driverJob?.isActive != true
@@ -1104,21 +1121,43 @@ internal class MorphBackdropTrack(
         // reversal follows the same curve in reverse instead of switching from
         // an opening curve to a differently tuned exit curve.
         val target = command.target
-        // Preserve the real live velocity, with its actual sign. Flipping the
-        // velocity toward the new target is a velocity impulse (a visible
-        // jolt); keeping it makes the spring decelerate, stop and return
-        // naturally whether the new command interrupts after one frame, at
-        // peak speed, or during the landing overshoot. A new session seeded
-        // from the previous one consumes its copied velocity once, so a
-        // handoff between windows is C1-continuous too.
+        // Start immediately toward the new target using the speed the spring
+        // currently carries. The magnitude is bounded inside directionalLaunch
+        // so a critically damped return cannot cross its target: no pulsing
+        // re-expansion of the background during rapid open/cancel reversals.
+        // The seed carries the previous session's speed across handoffs.
         val travelVelocity = seedTravelVelocity ?: travel.velocityVector.value
         val wallpaperVelocity = seedWallpaperVelocity ?: wallpaper.velocityVector.value
         seedTravelVelocity = null
         seedWallpaperVelocity = null
+        val travelLaunch = directionalLaunch(
+            target, travel.value, travelVelocity,
+            omega = kotlin.math.sqrt(MorphBackdropStiffness) * WyuMotionSpeed,
+        )
+        val wallpaperLaunch = directionalLaunch(
+            target, wallpaper.value, wallpaperVelocity,
+            omega = kotlin.math.sqrt(MorphWallpaperStiffness) * WyuMotionSpeed,
+        )
         coroutineScope {
-            launch { travel.animateTo(target, MorphBackdropSpring, initialVelocity = travelVelocity) }
-            launch { wallpaper.animateTo(target, MorphWallpaperSpring, initialVelocity = wallpaperVelocity) }
+            launch { travel.animateTo(target, MorphBackdropSpring, initialVelocity = travelLaunch) }
+            launch { wallpaper.animateTo(target, MorphWallpaperSpring, initialVelocity = wallpaperLaunch) }
         }
+    }
+
+    /**
+     * The spring spec is shared by both directions; at a retarget the velocity
+     * is pointed at the new target immediately. Preserving an outward momentum
+     * after a reversal makes travel overshoot strongly in the old direction
+     * (the background visibly balloons while the window already shrinks).
+     */
+    private fun directionalLaunch(target: Float, value: Float, velocity: Float, omega: Float): Float {
+        val direction = if (target >= value) 1f else -1f
+        // Critically damped spring: starting toward the target faster than
+        // omega*distance crosses the target and creates a rebound pulse.
+        // Bound the launch by that no-overshoot speed, while still starting
+        // immediately in the requested direction (responsive reversal).
+        val noOvershoot = omega * abs(target - value)
+        return direction * min(abs(velocity), noOvershoot)
     }
 
     /**
@@ -1317,21 +1356,8 @@ internal fun CardMorphOverlay(
     val expand = remember(snapshot, home) { Animatable(0f) }
     // A preempt removes this overlay outright, so it never needs a generation
     // guard.
-    // 反向（BACK 打断打开）时，home 已经回到 NavHost 里 live 可见：把本
-    // session 的 backdrop 时钟发布给首页，让壁纸缩放、内容收拢/淡入与回弹
-    // 由真实首页自己画（与正常返回同一套视觉，不再需要捕获位图）。
-    LaunchedEffect(session.id, cancelRequested) {
-        if (!cancelRequested) return@LaunchedEffect
-        WyuMorphPageState.claimHomeBackdrop(session.id)
-        try {
-            snapshotFlow { backdrop.travel.value to backdrop.wallpaper.value }
-                .collect { (travel, wallpaper) ->
-                    WyuMorphPageState.publishHomeBackdrop(session.id, travel, wallpaper)
-                }
-        } finally {
-            WyuMorphPageState.releaseHomeBackdrop(session.id)
-        }
-    }
+    // Home backdrop publication is owned by the track for its whole lifetime
+    // (the opening background is live too); the overlay does not publish it.
     // Survives effect restarts, so a reversal never re-runs the navigation step.
     val started = remember(snapshot, home) { booleanArrayOf(false) }
     // Live shared element: the real card records its RenderNode into this
@@ -1737,22 +1763,6 @@ internal fun CardReturnOverlay(
     // up — sticky for the rest of this window, since a capture that came back
     // as the switch ended would jump to the zoom it was frozen at.
     val yielded = remember(snapshot) { mutableStateOf(false) }
-    // 返回期间把本 session 的 backdrop 时钟（travel/wallpaper）发布给 live
-    // 首页：壁纸按 wallpaper 缩放、内容按 travel 收拢并淡入，欠阻尼的 travel
-    // 带回弹。以前这套位移/回弹画在捕获的 home 位图上，现在直接作用在真实
-    // 首页，不再需要位图与擦除。并行收尾的旧窗口不发布。
-    LaunchedEffect(session.id, retiring) {
-        if (retiring) return@LaunchedEffect
-        WyuMorphPageState.claimHomeBackdrop(session.id)
-        try {
-            snapshotFlow { backdrop.travel.value to backdrop.wallpaper.value }
-                .collect { (travel, wallpaper) ->
-                    WyuMorphPageState.publishHomeBackdrop(session.id, travel, wallpaper)
-                }
-        } finally {
-            WyuMorphPageState.releaseHomeBackdrop(session.id)
-        }
-    }
     // The live home itself is the background for the whole return: the real
     // wallpaper and neighbouring cards are the live composables underneath,
     // never a captured bitmap that would have to be erased back out. Only the
