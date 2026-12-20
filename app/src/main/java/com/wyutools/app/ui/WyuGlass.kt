@@ -376,7 +376,13 @@ fun Card(
     ) {
         // Plan A-2: keep every dynamic card live (A-3 demotion was removed),
         // but halve the sampling resolution while a page/morph transition runs.
-        val transitionActive = LocalWyuPageSliding.current || WyuMorphPageState.morphActive
+        // The home-layer capture frame is excluded: that frame is baked into a
+        // static bitmap that morphs replay for the whole animation, so it must
+        // keep the normal resolution instead of freezing a quarter-res sample.
+        val captureFrame = WyuMorphPageState.homeCapturePending ||
+            WyuMorphPageState.suppressPageBackground
+        val transitionActive = !captureFrame &&
+            (LocalWyuPageSliding.current || WyuMorphPageState.morphActive)
         CompositionLocalProvider(
             LocalGlassSamplingScaleMultiplier provides if (transitionActive) {
                 WyuTransitionCardSamplingScaleMultiplier

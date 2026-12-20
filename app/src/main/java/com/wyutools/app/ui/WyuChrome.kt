@@ -311,14 +311,19 @@ fun WyuPageScaffold(
     val windowBackdrop = LocalGlassBackdrop.current
     val windowBlurBackdrop = LocalBlurBackdrop.current
     val pageSliding = LocalWyuPageSliding.current
+    // One capture frame: the home-layer capture suppresses this page's own
+    // wallpaper recording, so backgroundBackdrop comes out empty. Both flags
+    // cover the window (homeCapturePending from the tap, suppressPageBackground
+    // while recordHomeLayers runs) — neither may ever feed content glass the
+    // empty page layer, and both must stay on the root wallpaper.
+    val captureFrame = WyuMorphPageState.homeCapturePending ||
+        WyuMorphPageState.suppressPageBackground
     // Morph opening/return also transforms this whole page (mask scale/offset);
     // its dynamic glass must sample the page-local wallpaper recording that
-    // transforms with it, not the stationary root wallpaper. During the capture
-    // frame the page background is intentionally absent → keep root until the
-    // capture flag clears, otherwise captured glass would sample an empty layer.
-    val morphPageMoving = WyuMorphPageState.morphActive &&
-        !WyuMorphPageState.homeCapturePending
-    val sampledPageMoving = pageSliding || morphPageMoving
+    // transforms with it, not the stationary root wallpaper. The capture frame
+    // is the one exception (see captureFrame): fall back to root there.
+    val sampledPageMoving = !captureFrame &&
+        (pageSliding || WyuMorphPageState.morphActive)
     val pageBackdrop = rememberCombinedBackdrop(backgroundBackdrop, bodyBackdrop)
     // Plan C (cards only): flatten the card sampling source once per page and
     // let every dynamic card consume the same low-resolution raster. At rest
