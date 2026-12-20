@@ -287,6 +287,7 @@ private fun BindCampusCard(
         cornerRadius = 18.dp,
         insideMargin = PaddingValues(0.dp),
         pressFeedbackType = PressFeedbackType.Sink,
+        forceSolidGlass = true,
     ) {
         Row(
             modifier = Modifier
@@ -331,6 +332,7 @@ private fun BindOptionCard(
         cornerRadius = 18.dp,
         insideMargin = PaddingValues(0.dp),
         pressFeedbackType = PressFeedbackType.Sink,
+        forceSolidGlass = true,
     ) {
         Row(
             modifier = Modifier
