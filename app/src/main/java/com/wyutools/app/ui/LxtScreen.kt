@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,14 +58,15 @@ private fun formatCents(cents: Long): String =
 fun LxtScreen(
     vm: LxtViewModel,
     onBack: () -> Unit,
-    onBind: () -> Unit,
-    onBindValve: () -> Unit,
 ) {
     val ui by vm.ui.collectAsState()
     val scrollState = rememberScrollState()
     val collapseFraction = rememberWyuCollapseFraction(scrollState)
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showValveDialog by remember { mutableStateOf(false) }
+    var showBindSheet by remember { mutableStateOf(false) }
+    var bindForValve by remember { mutableStateOf(false) }
+    var bindLevel by remember { mutableIntStateOf(0) }
     // 顶栏原本是「刷新」「退出」并排两颗玻璃钮，收成一颗「更多」，点开是玻璃菜单。
     var showActions by remember { mutableStateOf(false) }
     val actionsAnchor = rememberWyuTopBarMenuAnchor()
@@ -139,8 +141,18 @@ fun LxtScreen(
                 // 冷水余额在上、热水余额在下：冷水是日常大头，热水附带开阀操作。
                 MergedBalanceCard(
                     ui = ui,
-                    onEditCold = onBind,
-                    onEditHot = onBindValve,
+                    onEditCold = {
+                        bindForValve = false
+                        bindLevel = 0
+                        vm.startBind(false)
+                        showBindSheet = true
+                    },
+                    onEditHot = {
+                        bindForValve = true
+                        bindLevel = 0
+                        vm.startBind(true)
+                        showBindSheet = true
+                    },
                     onOpenValve = { showValveDialog = true },
                 )
                 Spacer(Modifier.height(16.dp))
@@ -155,6 +167,15 @@ fun LxtScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+
+    LxtBindSheet(
+        vm = vm,
+        visible = showBindSheet,
+        forValve = bindForValve,
+        level = bindLevel,
+        onLevelChange = { bindLevel = it },
+        onDismiss = { showBindSheet = false },
+    )
 
     WyuConfirmDialog(
         show = showLogoutDialog,
@@ -429,15 +450,15 @@ private fun BalanceTitle(
 }
 
 /**
- * 余额数字：40sp + 最重字重，「元」退成 footnote 并跟数字基线对齐。
- * 热水、冷水共用这一套排版，两张卡除了标题与来源说明之外完全一致。
+ * 余额数字：48sp + 最重字重，「元」退成 footnote 并跟数字基线对齐。
+ * 热水、冷水共用这一套排版，合并成一张卡后余额是整页最醒目的信息。
  */
 @Composable
 private fun BalanceAmount(cents: Long?) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text(
             text = cents?.let { formatCents(it) } ?: "—",
-            style = WyuType.headline1.copy(fontSize = 40.sp),
+            style = WyuType.headline1.copy(fontSize = 48.sp, lineHeight = 54.sp),
             fontWeight = WyuEmphasisWeight,
             color = WyuColorScheme.current.onSurface,
         )
@@ -447,7 +468,7 @@ private fun BalanceAmount(cents: Long?) {
             style = WyuType.footnote1,
             fontWeight = FontWeight.Medium,
             color = WyuColorScheme.current.onSurfaceVariantSummary,
-            modifier = Modifier.padding(bottom = 8.dp),
+            modifier = Modifier.padding(bottom = 10.dp),
         )
     }
 }

@@ -92,7 +92,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.navigation3.runtime.NavEntry
-import com.wyutools.app.lxt.LxtViewModel
 import com.wyutools.app.ui.AuthLoginScreen
 import com.wyutools.app.ui.CampusAccountsScreen
 import com.wyutools.app.ui.CampusScreen
@@ -106,7 +105,6 @@ import com.wyutools.app.ui.GymScreen
 import com.wyutools.app.ui.HomeScreen
 import com.wyutools.app.ui.JxglWebScreen
 import com.wyutools.app.ui.LocalWyuDarkTheme
-import com.wyutools.app.ui.LxtBindScreen
 import com.wyutools.app.ui.LxtScreen
 import com.wyutools.app.ui.PhysicalScreen
 import com.wyutools.app.ui.ROUTE_CAMPUS
@@ -1273,116 +1271,8 @@ fun WyuApp(
                     LxtScreen(
                         vm = lxtVm,
                         onBack = { closeTool(ROUTE_LXT) },
-                        onBind = { openSubpage("lxt/bind") },
-                        onBindValve = { openSubpage("lxt/valve") },
                     )
                 }
-            }
-                    "lxt/bind" -> {
-                val lxtVm = remember { app.lxtViewModel }
-                LxtBindDestination(
-                    vm = lxtVm,
-                    level = 0,
-                    forValve = false,
-                    onBack = goBack,
-                    onNext = { openSubpage("lxt/bind/$it") },
-                    onDone = { goBackTo("lxt") },
-                )
-            }
-                    "lxt/bind/1" -> {
-                val lxtVm = remember { app.lxtViewModel }
-                LxtBindDestination(
-                    vm = lxtVm,
-                    level = 1,
-                    forValve = false,
-                    onBack = {
-                        lxtVm.goBindLevel(0)
-                        goBack()
-                    },
-                    onNext = { openSubpage("lxt/bind/$it") },
-                    onDone = { goBackTo("lxt") },
-                )
-            }
-                    "lxt/bind/2" -> {
-                val lxtVm = remember { app.lxtViewModel }
-                LxtBindDestination(
-                    vm = lxtVm,
-                    level = 2,
-                    forValve = false,
-                    onBack = {
-                        lxtVm.goBindLevel(1)
-                        goBack()
-                    },
-                    onNext = { openSubpage("lxt/bind/$it") },
-                    onDone = { goBackTo("lxt") },
-                )
-            }
-                    "lxt/bind/3" -> {
-                val lxtVm = remember { app.lxtViewModel }
-                LxtBindDestination(
-                    vm = lxtVm,
-                    level = 3,
-                    forValve = false,
-                    onBack = {
-                        lxtVm.goBindLevel(2)
-                        goBack()
-                    },
-                    onNext = { openSubpage("lxt/bind/$it") },
-                    onDone = { goBackTo("lxt") },
-                )
-            }
-                    "lxt/valve" -> {
-                val lxtVm = remember { app.lxtViewModel }
-                LxtBindDestination(
-                    vm = lxtVm,
-                    level = 0,
-                    forValve = true,
-                    onBack = goBack,
-                    onNext = { openSubpage("lxt/valve/$it") },
-                    onDone = { goBackTo("lxt") },
-                )
-            }
-                    "lxt/valve/1" -> {
-                val lxtVm = remember { app.lxtViewModel }
-                LxtBindDestination(
-                    vm = lxtVm,
-                    level = 1,
-                    forValve = true,
-                    onBack = {
-                        lxtVm.goBindLevel(0)
-                        goBack()
-                    },
-                    onNext = { openSubpage("lxt/valve/$it") },
-                    onDone = { goBackTo("lxt") },
-                )
-            }
-                    "lxt/valve/2" -> {
-                val lxtVm = remember { app.lxtViewModel }
-                LxtBindDestination(
-                    vm = lxtVm,
-                    level = 2,
-                    forValve = true,
-                    onBack = {
-                        lxtVm.goBindLevel(1)
-                        goBack()
-                    },
-                    onNext = { openSubpage("lxt/valve/$it") },
-                    onDone = { goBackTo("lxt") },
-                )
-            }
-                    "lxt/valve/3" -> {
-                val lxtVm = remember { app.lxtViewModel }
-                LxtBindDestination(
-                    vm = lxtVm,
-                    level = 3,
-                    forValve = true,
-                    onBack = {
-                        lxtVm.goBindLevel(2)
-                        goBack()
-                    },
-                    onNext = { openSubpage("lxt/valve/$it") },
-                    onDone = { goBackTo("lxt") },
-                )
             }
                     "elec" -> {
                 val elecVm = remember { app.elecViewModel }
@@ -1728,31 +1618,6 @@ private data class CardReturn(
     val retiring: Boolean = false,
     val initialFraction: Float = 0f,
 )
-
-/**
- * 绑定宿舍 / 热水设备的一级路由壳。每一级选择是独立 destination，选中后
- * 由 NavHost 的 push 转场推入下一级，返回时再逐级退回。
- */
-@Composable
-private fun LxtBindDestination(
-    vm: LxtViewModel,
-    level: Int,
-    forValve: Boolean,
-    onBack: () -> Unit,
-    onNext: (Int) -> Unit,
-    onDone: () -> Unit,
-) {
-    WyuRoutePage {
-        LxtBindScreen(
-            vm = vm,
-            onBack = onBack,
-            forValve = forValve,
-            level = level,
-            onNext = onNext,
-            onDone = onDone,
-        )
-    }
-}
 
 /**
  * 第一阶段去幽灵层：捕获的首页 content 位图里仍带着源卡片。把它在根窗口

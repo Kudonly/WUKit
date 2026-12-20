@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +39,8 @@ import io.github.neoruaa.glasmio.core.glasmioColorScheme
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetDarkBackground
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetDarkCell
 
 @Composable
 fun WyuTheme(
@@ -79,6 +82,14 @@ fun WyuTheme(
     val scheme = remember(seed, darkTheme, paletteScheme) {
         wyuScheme(seed, darkTheme, paletteScheme)
     }
+    // 深色 sheet 外壳不用中性近黑：在主题背景上掺一点主题主色，得到很深的主题色；
+    // 单元格填充沿用同一色相再提亮一档，保证 sheet 内卡片/列表仍有层级。
+    val sheetDarkBackground = remember(darkTheme, scheme) {
+        if (darkTheme) lerp(scheme.background, scheme.primary, 0.12f) else null
+    }
+    val sheetDarkCell = remember(darkTheme, scheme) {
+        if (darkTheme) lerp(scheme.surfaceContainer, scheme.primary, 0.12f) else null
+    }
     CompositionLocalProvider(
         LocalDensity provides density,
         LocalWyuDarkTheme provides darkTheme,
@@ -97,7 +108,11 @@ fun WyuTheme(
             tertiaryContent = scheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
             destructive = scheme.error,
         )
-        CompositionLocalProvider(LocalWyuColorScheme provides scheme) {
+        CompositionLocalProvider(
+            LocalWyuColorScheme provides scheme,
+            LocalGlasmioSheetDarkBackground provides sheetDarkBackground,
+            LocalGlasmioSheetDarkCell provides sheetDarkCell,
+        ) {
             GlasmioTheme(
                 isDark = darkTheme,
                 colorScheme = glasmioColorScheme(darkTheme, scheme.primary),

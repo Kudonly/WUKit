@@ -939,3 +939,15 @@
 - `ElecScreen.kt`：删除 `RechargeEntryCard` 与 `ElecGoodGreen`/低电量状态胶囊，`ResultCard` 标题行右侧改放「充值」按钮（`info != null` 可点）；顶栏菜单新增「充值记录」，`RechargeRecordSheet` 用 `GlasmioBottomSheet` + `GlasmioSheetTopToolbar` + 不透明外壳 + 恢复原玻璃 appearance 展示 `RechargeRecordCard`（`forceSolidGlass=true`，时间范围菜单保留）。
 - `MainActivity.kt`：修复转场屏蔽范围。原来的 `touchesToolHome` 只要 from/to 任一为工具首页就 `None`，把 `lxt → lxt/bind`、`lxt → lxt/valve` 等工具二级页推入和返回动画一并吃掉。改为 `isWyuTopLevelToolSwitch(from, to)`，只屏蔽「首页 ↔ 工具首页」顶层切换；工具首页进入二级页及返回恢复 iOS 推拉（含预测返回），右滑屏蔽集合仍只有工具首页。
 - 构建：`:app:assembleRelease` 成功；按用户要求未做真机验证。APK 已复制到桌面 `wyu-layout-20261220-1224.apk`（本轮验证用临时截图已清理）。
+
+## 71. 深色 sheet 取主题色 / 50% 玻璃按钮杂色 / 洗澡改宿舍改 sheet 两列卡片（12:45，产物 `wyu-sheetdark-20261220-1245.apk`）
+
+用户：①深色模式下 sheets 背景不要纯黑，改成很深的主题色；②50% 状态下右上角玻璃按钮渲染一次有杂色，改成跟 sheets 展开时的渲染方式一致；③洗澡卡片数字余额字体再加大；④修改宿舍二级页改用 sheets，选择楼栋及之后改成两列卡片。
+
+- Glasmio 库（`glasmio-src` 提交 `3c3e6a0`）：新增 `LocalGlasmioSheetDarkBackground` / `LocalGlasmioSheetDarkCell`，`IosSheetMaterial.tableColor` 深色分支取注入色；`IosOverlays` 的 sheet 外壳/单元格同色。`IosSheets` 中不透明 sheet 在 50%（partially expanded）时保持展开态的 glass 材质与 `directBackplate`，避免按钮采样到不透明黑底产生的杂色；顶栏按钮恢复原 `LocalGlassAppearance`。已临时关掉 glass native 编译并把 Java 目标降到 17 后 `publishToMavenLocal`，随后还原构建文件。
+- 应用 `Theme.kt`：深色时用 `lerp(scheme.background, scheme.primary, 0.12f)` 注入 sheet 深背景，`lerp(scheme.surfaceContainer, scheme.primary, 0.12f)` 注入单元格色，随主题/深浅实时变化。
+- `LxtScreen.kt`：`BalanceAmount` 数字 40sp → 48sp / lineHeight 54sp；删除 `onBind`/`onBindValve` 路由回调，改 `showBindSheet` + `bindForValve` + `bindLevel` 三个状态，直接挂 `LxtBindSheet`。
+- `LxtBindSheet.kt`（由 `LxtBindScreen.kt` 重命名重写）：四级选择（校区→楼栋→楼层→宿舍）共用一个 `GlasmioBottomSheet`，返回只切 `level` 不关窗；校区单列，楼栋/楼层/宿舍用 `LazyVerticalGrid(GridCells.Fixed(2))` 两列卡片；宿舍页底部固定 `SelectedRoomCard`（水表/热水机查询结果 + 确认绑定）；不透明外壳 + 原玻璃 appearance，符合既有 sheet 规则。
+- `MainActivity.kt`：删掉 `lxt/bind`、`lxt/bind/1..3`、`lxt/valve`、`lxt/valve/1..3` 共 8 个路由及 `LxtBindDestination` 壳。
+- 编译踩坑：项目用同包 `WyuIcons.Icons`，不是 `androidx.compose.material.icons`；`hapticClick` 具名参数是 `action`，且 `Card` 内部已自动 haptic，直接传 `onClick` 即可；`ui.bindMachine` 是委托属性，判空后需拷到局部 `val` 才能 smart cast。
+- 构建 `:app:assembleRelease` 成功，`adb install -r` 自动装机（设备 `192.168.1.190:40613`）。按用户要求未做 UI 验证。
