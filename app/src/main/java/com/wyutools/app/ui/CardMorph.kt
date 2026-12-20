@@ -272,31 +272,28 @@ private fun cornerFilled(src: Bitmap): Bitmap? = runCatching {
             android.graphics.Canvas(it).drawBitmap(src, 0f, 0f, null)
         }
     }.getOrNull() ?: return@runCatching null
-    // Same corner-fill decision per pixel as before, but one bulk getPixels /
-    // setPixels instead of 2*h JNI round-trips (the old per-row path was very
-    // costly for tall cards even after moving it off the UI thread).
-    val pixels = IntArray(w * h)
-    out.getPixels(pixels, 0, w, 0, 0, w, h)
+    val row = IntArray(w)
     var changed = false
     for (y in 0 until h) {
-        val base = y * w
+        out.getPixels(row, 0, w, 0, y, w, 1)
         var maxA = 0
         for (x in 0 until w) {
-            val a = pixels[base + x] ushr 24
+            val a = row[x] ushr 24
             if (a > maxA) maxA = a
         }
         if (maxA <= 0) continue
         val threshold = maxA - (maxA shr 4)
         var l = 0
-        while (l < w && (pixels[base + l] ushr 24) < threshold) l++
+        while (l < w && (row[l] ushr 24) < threshold) l++
         if (l >= w) continue
         var r = w - 1
-        while (r > l && (pixels[base + r] ushr 24) < threshold) r--
+        while (r > l && (row[r] ushr 24) < threshold) r--
         if (l == 0 && r == w - 1) continue
-        val leftColor = pixels[base + l] or (0xFF shl 24)
-        val rightColor = pixels[base + r] or (0xFF shl 24)
-        for (x in 0 until l) pixels[base + x] = leftColor
-        for (x in r + 1 until w) pixels[base + x] = rightColor
+        val leftColor = row[l] or (0xFF shl 24)
+        val rightColor = row[r] or (0xFF shl 24)
+        for (x in 0 until l) row[x] = leftColor
+        for (x in r + 1 until w) row[x] = rightColor
+        out.setPixels(row, 0, w, 0, y, w, 1)
         changed = true
     }
     if (!changed) {
@@ -304,7 +301,6 @@ private fun cornerFilled(src: Bitmap): Bitmap? = runCatching {
         out.recycle()
         return@runCatching null
     }
-    out.setPixels(pixels, 0, w, 0, 0, w, h)
     out
 }.getOrNull()
 

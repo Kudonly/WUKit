@@ -11,14 +11,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Stage-3 live shared element handle.
@@ -56,12 +50,6 @@ class MorphLiveSurface(val layer: GraphicsLayer) {
     fun updateFillTexture(texture: MorphFillTexture) {
         fillTexture = texture
     }
-
-    /** Reused pool layers must never flash the previous card's fill texture. */
-    fun resetForNewOwner() {
-        fillTexture = null
-        revision++
-    }
 }
 
 /**
@@ -71,10 +59,7 @@ class MorphLiveSurface(val layer: GraphicsLayer) {
  * a returning home card records its real current content into the same
  * surface, so the landing is live rather than the old release-time sample.
  */
-class MorphLiveSurfacePool(
-    layers: List<GraphicsLayer>,
-    private val scope: CoroutineScope,
-) {
+class MorphLiveSurfacePool(layers: List<GraphicsLayer>) {
     private val surfaces = layers.map(::MorphLiveSurface)
     private val inUse = mutableMapOf<MorphLiveSurface, String>()
     private val activeByRoute = mutableStateMapOf<String, MorphLiveSurface>()
@@ -83,44 +68,9 @@ class MorphLiveSurfacePool(
      *  same route is still retiring in parallel. */
     fun acquireNew(route: String): MorphLiveSurface? {
         val free = surfaces.firstOrNull { it !in inUse } ?: return null
-        free.resetForNewOwner()
         inUse[free] = route
         activeByRoute[route] = free
         return free
-    }
-
-    /**
-     * Stage-1 jank fix: never run the pixel-heavy fill-texture extraction on the
-     * UI thread or make the click wait for it. After the real card has recorded
-     * its first frame into the persistent pool layer, snapshot that layer on
-     * Main (GraphicsLayer readback is a frame-clock API), then move the
-     * corner-fill pixel loop + foot-row extraction to Dispatchers.Default.
-     * The overlay observes fillTexture state and swaps its short-lived fallback
-     * solid/gradient for the original texture when ready. The click/morph start
-     * is not blocked by any of this.
-     */
-    fun captureFillTextureInBackground(
-        surface: MorphLiveSurface,
-        recordedBefore: Int,
-        onDone: () -> Unit = {},
-    ) {
-        scope.launch {
-            try {
-                withTimeoutOrNull(1000L) {
-                    snapshotFlow { surface.revision }.first { it > recordedBefore }
-                }
-                if (surface.revision <= recordedBefore) return@launch
-                val bitmap = runCatching {
-                    surface.layer.toImageBitmap().asAndroidBitmap()
-                }.getOrNull() ?: return@launch
-                val texture = withContext(Dispatchers.Default) {
-                    runCatching { buildMorphFillTexture(bitmap) }.getOrNull()
-                } ?: return@launch
-                surface.updateFillTexture(texture)
-            } finally {
-                onDone()
-            }
-        }
     }
 
     /** The home card renders into whichever live surface is currently active

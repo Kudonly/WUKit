@@ -75,13 +75,11 @@ import io.github.neoruaa.glasmio.glass.render.configureGlassDynamicRange
 import io.github.neoruaa.glasmio.scaffold.navigation.iosPopTransitionSpec
 import io.github.neoruaa.glasmio.scaffold.navigation.iosPredictivePopTransitionSpec
 import io.github.neoruaa.glasmio.scaffold.navigation.iosTransitionSpec
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.withContext
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -332,7 +330,7 @@ fun WyuApp(
     var pagePrimeJob by remember { mutableStateOf<Job?>(null) }
     val openGen = remember { intArrayOf(0) }
     val scope = rememberCoroutineScope()
-    val morphSurfacePool = rememberWyuMorphSurfacePool(scope)
+    val morphSurfacePool = rememberWyuMorphSurfacePool()
 
     // ---------------------------------------------------------------------
     // Per-session motion ownership (stage 2).
@@ -622,14 +620,10 @@ fun WyuApp(
                 frames++
             }
             if (pageCaptureDone[0]) {
-                val raw = runCatching { pageLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
-                content = when {
-                    raw == null -> null
-                    cutout == null -> raw
-                    else -> withContext(Dispatchers.Default) {
-                        runCatching { cutOutMorphSource(raw, cutout) }.getOrNull()
-                    }
-                }
+                content = runCatching {
+                    val raw = pageLayer.toImageBitmap().asAndroidBitmap()
+                    if (cutout != null) cutOutMorphSource(raw, cutout) else raw
+                }.getOrNull()
             }
             if (wallpaperCaptureDone[0]) {
                 wallpaper = runCatching {
@@ -1638,7 +1632,7 @@ private data class CardReturn(
  *  belong to the Activity composition, not to a ToolCard that leaves the
  *  nav host, so the in-flight card RenderNode stays valid throughout. */
 @Composable
-private fun rememberWyuMorphSurfacePool(scope: kotlinx.coroutines.CoroutineScope): MorphLiveSurfacePool {
+private fun rememberWyuMorphSurfacePool(): MorphLiveSurfacePool {
     val l0 = rememberGraphicsLayer()
     val l1 = rememberGraphicsLayer()
     val l2 = rememberGraphicsLayer()
@@ -1647,7 +1641,7 @@ private fun rememberWyuMorphSurfacePool(scope: kotlinx.coroutines.CoroutineScope
     val l5 = rememberGraphicsLayer()
     val l6 = rememberGraphicsLayer()
     val l7 = rememberGraphicsLayer()
-    return remember { MorphLiveSurfacePool(listOf(l0, l1, l2, l3, l4, l5, l6, l7), scope) }
+    return remember { MorphLiveSurfacePool(listOf(l0, l1, l2, l3, l4, l5, l6, l7)) }
 }
 
 private fun cutOutMorphSource(capture: Bitmap, snapshot: SharedCardSnapshot): Bitmap? {

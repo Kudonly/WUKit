@@ -148,27 +148,30 @@ private fun ToolCard(
         if (cardBounds.isEmpty || launching) {
             if (!launching) onClick(null)
         } else {
-            val surface = surfacePool?.acquireNew(route)
-            if (surface == null) {
-                launching = false
-                onClick(null)
-            } else {
-                launching = true
-                val recordedBefore = surface.revision
-                // Start the morph in this same event. The expensive fill texture
-                // (cornerFilled per-pixel loop + footRow) now reads the persistent
-                // RenderNode later on Dispatchers.Default; no click delay.
-                onClick(
-                    SharedCardSnapshot(
-                        bounds = Rect(cardBounds),
-                        radiusPx = radiusPx,
-                        surface = surface,
-                        fillColors = listOf(cardColors.color),
-                    ),
-                )
-                surfacePool.captureFillTextureInBackground(surface, recordedBefore) {
-                    launching = false
+            launching = true
+            // 只为两套原有填充算法取纹理（底行 footStrip / 表面列 artwork）。
+            // 卡片表面本身仍是 live RenderNode，绝不再作为遮罩绘制。
+            scope.launch {
+                val bitmap = runCatching {
+                    graphicsLayer.toImageBitmap().asAndroidBitmap()
+                }.getOrNull()
+                val surface = surfacePool?.acquireNew(route)
+                if (bitmap != null && surface != null) {
+                    runCatching { buildMorphFillTexture(bitmap) }
+                        .getOrNull()
+                        ?.let(surface::updateFillTexture)
                 }
+                launching = false
+                onClick(
+                    surface?.let { live ->
+                        SharedCardSnapshot(
+                            bounds = Rect(cardBounds),
+                            radiusPx = radiusPx,
+                            surface = live,
+                            fillColors = listOf(cardColors.color),
+                        )
+                    },
+                )
             }
         }
     }

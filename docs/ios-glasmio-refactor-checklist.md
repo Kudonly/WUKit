@@ -1031,3 +1031,16 @@
 - 处理：将 `app/src/main/java/com/wyutools/app/MainActivity.kt`、`app/src/main/java/com/wyutools/app/ui/CardMorph.kt` 整体恢复到 `faa7855`（第76节性能第一批完成、尚未删除 prime/加入等待 guard 的版本）；删除仅用于诊断的未跟踪 `ui/WyuTrace.kt`。`git diff faa7855 -- MainActivity.kt CardMorph.kt` 为0行；即第77节(12eaf88)、第78节(db648e3)的 lazy pagePrime 删除/替代与快照等待 guard 全部撤回，`pagePrimeJob` 声明、三帧后抓 page 并写回 cardMorph.page、打断时取消 prime并立即反向的原有逻辑全部回来。保留 faa7855 的异步 fill texture/cornerFilled批量像素/cutout后台拷贝，不保留任何本轮临时日志。
 - 调查记录（为何撤回）：在设备上临时记录到快速回退时 `expand` 从约0.228直接到0.049（有一帧间隔约179ms），反向早期落入 artwork/foot 淡入区，卡片拉伸层就暴露；延迟启动反向无济于事，并影响连贯性。按用户决定不再继续此方向，恢复已验证正常的 prime 流程。后续如再优化只宜单独处理性能，不改打断时序/首帧垫底。
 - 验证：`:app:assembleRelease`成功（恢复版本命中已有缓存），git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541（从临时debug换回release），lastUpdateTime=2026-12-20 15:16:50 pid19887 crash空。`wyu-restoreprime-20261220-1516.apk` 7,055,215B sha256 `d7f37a38a5832878bff6e859e6ce538af87f3c87e9a6c7d35b3e468da95bdf3b`。已按用户授权用 adb input操作过设备复现快速返回并采集临时日志，临时trace sink已移除；`run-as`临时文件位于debug app私有目录但debug已被release覆盖不可访问。用户可正常操作。基线db648e3（源文件恢复至faa7855）。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
+
+
+## 80. 按用户要求回退全部性能优化（第一阶段实验全部撤销）（15:18，产物 `wyu-revertperf-20261220-1518.apk`）
+
+- 用户：“把优化全部回退”。
+- 将 faa7855（第76节第一阶段性能优化）改动的5个源码文件全部恢复到其父提交 `fac0117`：`MainActivity.kt`、`ui/CardMorph.kt`、`ui/ToolsScreen.kt`、`ui/MoreScreen.kt`、`ui/WyuMorphState.kt`。`git diff fac0117 -- 这5文件`为0行，即：
+  - ToolCard/MoreToolCell 恢复为点击时先 `graphicsLayer.toImageBitmap().asAndroidBitmap()` + 主线程 `buildMorphFillTexture`，完成后才 `onClick`（原来的首帧foot纹理同步保证）。
+  - `cornerFilled` 恢复原来逐行 `getPixels/setPixels` 的2*h JNI往返写法。
+  - `MorphLiveSurfacePool` 恢复原构造(无 Activity scope)、无 `resetForNewOwner`、无后台 fill capture；`MorphLiveSurface` 仅原 markRecorded/updateFillTexture。
+  - `recordHomeLayers` 恢复主线程先pageLayer.toImageBitmap再 `cutOutMorphSource(raw,cutout)`（全屏拷贝/擦洞在主线程）。
+  - `pagePrimeJob` 等 morph 打断流程/所有其它功能代码保持恢复后原状（已在 ec2da8b 恢复为 faa 版，当前又随faa整体回退到 fac0117，两版这些morph代码相同）。
+- 第76~79节是试验/撤回历史，源码现回到第75节 fac0117 行为；第75节之前的 UI 功能（学期卡片、实色sheet、实际背景dialog等）不在优化范围，保留。诊断临时文件/日志早已删除。未动 `.workbuddy`。
+- 验证：`:app:assembleRelease`成功（恢复的源码匹配原构建缓存），git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 15:18:04 pid21435 crash空。`wyu-revertperf-20261220-1518.apk` 7,055,215B sha256 `850b2b29cc414f3c95a4c90a05aba90183c82287e64cf57c3136e2e3e00b6674`。用户可正常使用设备。独立记忆 `memory/2026-12-20.md`。

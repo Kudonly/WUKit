@@ -406,29 +406,33 @@ private fun MoreToolCell(
             if (bounds.isEmpty) {
                 onOpen(null)
             } else {
-                val surface = surfacePool?.acquireNew(tool.route)
-                if (surface == null) {
-                    launching = false
-                    onOpen(null)
-                } else {
-                    launching = true
-                    val recordedBefore = surface.revision
-                    // Open immediately; original fill texture is prepared from the
-                    // persistent live RenderNode on Default, never blocking click.
-                    onOpen(
-                        SharedCardSnapshot(
-                            bounds = Rect(bounds),
-                            radiusPx = radiusPx,
-                            surface = surface,
-                            fillColors = listOf(
-                                lerp(tool.iconColor, Color.White, 0.22f),
-                                tool.iconColor,
-                            ),
-                        ),
-                    )
-                    surfacePool.captureFillTextureInBackground(surface, recordedBefore) {
-                        launching = false
+                launching = true
+                // 真正的图标节点作为 live shared element。局部层只截取原来
+                // 的表面列/底行填充纹理；overlay 的卡面仍是 pool RenderNode。
+                scope.launch {
+                    val bitmap = runCatching {
+                        graphicsLayer.toImageBitmap().asAndroidBitmap()
+                    }.getOrNull()
+                    val surface = surfacePool?.acquireNew(tool.route)
+                    if (bitmap != null && surface != null) {
+                        runCatching { buildMorphFillTexture(bitmap) }
+                            .getOrNull()
+                            ?.let(surface::updateFillTexture)
                     }
+                    launching = false
+                    onOpen(
+                        surface?.let { live ->
+                            SharedCardSnapshot(
+                                bounds = Rect(bounds),
+                                radiusPx = radiusPx,
+                                surface = live,
+                                fillColors = listOf(
+                                    lerp(tool.iconColor, Color.White, 0.22f),
+                                    tool.iconColor,
+                                ),
+                            )
+                        },
+                    )
                 }
             }
         }
