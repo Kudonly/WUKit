@@ -1117,3 +1117,13 @@
 - **A-3 主次卡降级**：`WyuGlass.Card` 新增 `keepLiveGlassInTransition:Boolean=false`；`demoteGlass=themedLiveGlass && transitionActive && !keepLive...`，并入 solidGlass。转场期间未被显式指定为主的 Custom Clear/SoftGlass 动态卡走 `RegularMedium,sampleBackdrop=false` 的实色玻璃 fallback（光面/圆角/布局不变），结束自动恢复动态；`LocalWyuSolidButtons provides(parent||force||demote)`让被降级卡的嵌套玻璃按钮也纯色，避免子控件继续采样/导出。浅色 custom 降级 fallback 用已有 wallpaper seed 淡色，深色用原 neutral container（不改上轮深色还原）。hero 当前只在首页 `ToolsContent` 用 `forEachIndexed` 把最前两张 `primaryGlass=index<2` 传入 ScheduleToolEntry/TodayToolEntry/ToolEntry→ToolCard→Card.keepLiveGlassInTransition；首页其余卡及其他页面的动态卡转场阶段默认都降级（每屏无显式hero则该页全降）。`Card` 的 keepLive 默认false，后续可逐步给别的页面 top1–2加。
 - 其它：未改 WyoGlass Button正常配色、WyuChrome、导航/动画弹簧、深色取色还原；A3各层恢复依赖既有 pageSliding/morphActive 状态，无新增动画时钟。B 方案未启用，C未动。
 - 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 17:10:33 pid30990 crash空。本轮仅编译安装启动/代码审查，未专门切Custom Clear/Soft做Perfetto前后量化；需用户在该档下自验转场流畅度、hero实时/其余落定后恢复是否跳色，以及带按钮卡在静止时是否仍显示正常。APK `wyu-glassplanA-20261220-1710.apk` 7,055,215B sha256 `5df602a76765753856184a7a4dc4c6f392c44f24e76e82a51b4c056abb91636c`。基线e5cbc5c。未改 `.workbuddy`，独立记忆 `memory/2026-12-20.md`。
+
+
+## 88. 去除方案 A-3 主次卡转场降级，仅保留 A-1、A-2（17:15，产物 `wyu-glassplanA12-20261220-1715.apk`）
+
+- 用户：“A-3去除”。
+- `ToolsScreen.kt` 恢复 01c43ba^：删除 `forEachIndexed primaryGlass=index<2`、ToolCard/三入口的 `keepLiveGlassInTransition` 参数透传与显式 hero 标记。
+- `WyuGlass.kt` 删除 `keepLiveGlassInTransition` 参数、`transitionActive` 驱动的 `demoteGlass`、solidGlass中的demotion条件、向子控件 `LocalWyuSolidButtons provides ...||demoteGlass`、为demoted临时卡定制的浅色seed tint放宽，恢复 01c43ba^ 的取色条件（浅色仅 Custom+Default+非force使用seed淡色，深色保持中性容器）。
+- A-1保留：`exportCardLens = glassChildren && !solidGlass`，所有17处显式 glassChildren=true仍在未改。
+- A-2保留：`Card` 内部转场检测 `LocalWyuPageSliding.current || WyuMorphPageState.morphActive`，仅用于采样倍率0.25→落定0.5；不再改变任何卡片的 solidGlass/live状态或配色，转场期间所有动态卡仍实时通透/着色，只降低临场采样分辨率。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 17:15:14 pid5711 crash空。APK `wyu-glassplanA12-20261220-1715.apk` 7,055,215B sha256 `091399950d860da5722869d102f8a559e41ac85ad45aad2ca8e271e8ef1df265`。基线01c43ba，新提交见git log最新。未做Custom档Perfetto复测。`.workbuddy`未改，独立记忆`memory/2026-12-20.md`。

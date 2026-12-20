@@ -75,16 +75,12 @@ fun ToolsContent(
         // MeContent starts its first card at topInset + 8dp column padding
         // + 14dp spacedBy, so match that exact offset here.
         Spacer(Modifier.height(topInset + 22.dp))
-        tools.forEachIndexed { index, tool ->
-            // Keep only the first two primary cards live while a transition is
-            // running; the rest fall back to solid glass until it lands.
-            val primaryGlass = index < 2
+        tools.forEach { tool ->
             when (tool) {
                 WyuTool.Schedule -> ScheduleToolEntry(
                     route = tool.route,
                     focus = scheduleFocus,
                     week = scheduleWeek,
-                    keepLiveGlassInTransition = primaryGlass,
                     onClick = { snap -> onOpen(tool, snap) },
                 )
 
@@ -92,7 +88,6 @@ fun ToolsContent(
                     route = tool.route,
                     todoCount = todayTodoCount,
                     courseCount = todayCourseCount,
-                    keepLiveGlassInTransition = primaryGlass,
                     onClick = { snap -> onOpen(tool, snap) },
                 )
 
@@ -101,7 +96,6 @@ fun ToolsContent(
                     icon = tool.icon,
                     title = tool.title,
                     summary = tool.summary,
-                    keepLiveGlassInTransition = primaryGlass,
                     onClick = { snap -> onOpen(tool, snap) },
                 )
             }
@@ -131,7 +125,6 @@ private fun ToolCard(
     cornerRadius: Dp = WyuCardCornerRadius,
     color: Color? = null,
     contentColor: Color? = null,
-    keepLiveGlassInTransition: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cardColors = if (color != null && contentColor != null) {
@@ -184,7 +177,6 @@ private fun ToolCard(
     }
     Card(
         onClick = openCard,
-        keepLiveGlassInTransition = keepLiveGlassInTransition,
         modifier = modifier
             // The card in flight leaves its slot empty; layout stays put so the
             // morph target never shifts.
@@ -249,14 +241,9 @@ private fun ToolEntry(
     icon: ImageVector,
     title: String,
     summary: String,
-    keepLiveGlassInTransition: Boolean,
     onClick: (SharedCardSnapshot?) -> Unit,
 ) {
-    ToolCard(
-        onClick = onClick,
-        route = route,
-        keepLiveGlassInTransition = keepLiveGlassInTransition,
-    ) {
+    ToolCard(onClick = onClick, route = route) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -304,7 +291,6 @@ private fun TodayToolEntry(
     route: String,
     todoCount: Int,
     courseCount: Int?,
-    keepLiveGlassInTransition: Boolean,
     onClick: (SharedCardSnapshot?) -> Unit,
 ) {
     val primary = WyuColorScheme.current.primary
@@ -322,11 +308,7 @@ private fun TodayToolEntry(
             append(" 节课")
         }
     }
-    ToolCard(
-        onClick = onClick,
-        route = route,
-        keepLiveGlassInTransition = keepLiveGlassInTransition,
-    ) {
+    ToolCard(onClick = onClick, route = route) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -370,7 +352,6 @@ private fun ScheduleToolEntry(
     route: String,
     focus: ScheduleFocus?,
     week: Int,
-    keepLiveGlassInTransition: Boolean,
     onClick: (SharedCardSnapshot?) -> Unit,
 ) {
     val primary = WyuColorScheme.current.primary
@@ -391,11 +372,7 @@ private fun ScheduleToolEntry(
         }.filter { it.isNotBlank() }.joinToString(" · ")
     }.orEmpty().ifBlank { "好好休息吧！( ˘ω˘ )" }
 
-    ToolCard(
-        onClick = onClick,
-        route = route,
-        keepLiveGlassInTransition = keepLiveGlassInTransition,
-    ) {
+    ToolCard(onClick = onClick, route = route) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
