@@ -3,9 +3,13 @@ package com.wyutools.app.ui
 import android.graphics.Rect
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -142,29 +146,45 @@ fun HomeScreen(
                     title = HomeTabs[page],
                     collapsedFraction = { activeFraction.value },
                     floatingAction = {
-                        when (page) {
-                            0 -> TopBarActionDefocus(alpha = 1f) {
-                                WyuTopBarIconButton(
-                                    icon = Icons.Outlined.DashboardCustomize,
-                                    contentDescription = "常用卡片显示",
-                                    onClick = onOpenCommon,
-                                )
-                            }
+                        // 参考 Glasmio demo 顶栏动作切换：旧按钮淡出缩回、新按钮
+                        // 从 0.2 弹入；三个 tab 的右上玻璃按钮不再硬切。
+                        val actionKey = page to (page == 1 && moreEditing)
+                        AnimatedContent(
+                            targetState = actionKey,
+                            transitionSpec = {
+                                val spec = spring<Float>(dampingRatio = 0.5f, stiffness = 463f)
+                                (fadeIn(tween(160)) + scaleIn(initialScale = 0.2f, animationSpec = spec))
+                                    .togetherWith(
+                                        fadeOut(tween(110)) + scaleOut(targetScale = 0.2f, animationSpec = spec),
+                                    )
+                                    .using(SizeTransform(clip = false))
+                            },
+                            label = "homeTopBarAction",
+                        ) { state ->
+                            when (state.first) {
+                                0 -> TopBarActionDefocus(alpha = 1f) {
+                                    WyuTopBarIconButton(
+                                        icon = Icons.Outlined.DashboardCustomize,
+                                        contentDescription = "常用卡片显示",
+                                        onClick = onOpenCommon,
+                                    )
+                                }
 
-                            1 -> TopBarActionDefocus(alpha = 1f) {
-                                WyuTopBarIconButton(
-                                    icon = if (moreEditing) {
-                                        Icons.Outlined.Check
-                                    } else {
-                                        Icons.Outlined.Edit
-                                    },
-                                    contentDescription = if (moreEditing) "完成" else "编辑",
-                                    onClick = { moreEditing = !moreEditing },
-                                )
-                            }
+                                1 -> TopBarActionDefocus(alpha = 1f) {
+                                    WyuTopBarIconButton(
+                                        icon = if (moreEditing) {
+                                            Icons.Outlined.Check
+                                        } else {
+                                            Icons.Outlined.Edit
+                                        },
+                                        contentDescription = if (moreEditing) "完成" else "编辑",
+                                        onClick = { moreEditing = !moreEditing },
+                                    )
+                                }
 
-                            else -> TopBarActionDefocus(alpha = 1f) {
-                                SettingsEntry(onOpen = onOpenSettings)
+                                else -> TopBarActionDefocus(alpha = 1f) {
+                                    SettingsEntry(onOpen = onOpenSettings)
+                                }
                             }
                         }
                     },
@@ -188,6 +208,8 @@ fun HomeScreen(
                         todayTodoCount = todayTodos.size,
                         todayCourseCount = todayCourseCount,
                         onOpen = onOpenCard,
+                        // 常用卡片改普通左右推入转场，点击不再申请 morph surface。
+                        morphOnOpen = false,
                     )
 
                     1 -> MoreContent(

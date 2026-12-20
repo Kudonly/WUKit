@@ -66,6 +66,9 @@ import com.wyutools.app.ui.PageMask
 import com.wyutools.app.ui.SharedCardSnapshot
 import com.wyutools.app.ui.SharedHomeLayers
 import com.wyutools.app.ui.WyuMorphPageState
+import com.wyutools.app.ui.clearMorphOpened
+import com.wyutools.app.ui.isMorphOpened
+import com.wyutools.app.ui.markMorphOpened
 import com.wyutools.app.ui.WyuWallpaper
 import com.wyutools.app.ui.WyuMorphStyle
 import com.wyutools.app.ui.WyuTool
@@ -248,27 +251,35 @@ fun WyuApp(
         if (backStack.lastOrNull() != route) backStack.add(route)
     }
     fun navPushFromHome(route: String) {
-        while (backStack.size > 1 && backStack.lastOrNull() != "home") backStack.removeLast()
+        while (backStack.size > 1 && backStack.lastOrNull() != "home") {
+            clearMorphOpened(backStack.removeLast())
+        }
         if (backStack.lastOrNull() != route) backStack.add(route)
     }
     fun navPop(): Boolean {
         if (backStack.size > 1) {
-            backStack.removeLast()
+            clearMorphOpened(backStack.removeLast())
             return true
         }
         return false
     }
     fun navPopTo(route: String, inclusive: Boolean) {
-        while (backStack.size > 1 && backStack.lastOrNull() != route) backStack.removeLast()
+        while (backStack.size > 1 && backStack.lastOrNull() != route) {
+            clearMorphOpened(backStack.removeLast())
+        }
         if (inclusive && backStack.lastOrNull() == route && backStack.size > 1) {
-            backStack.removeLast()
+            clearMorphOpened(backStack.removeLast())
         }
     }
     fun navResetToHome() {
-        while (backStack.size > 1 && backStack.lastOrNull() != "home") backStack.removeLast()
+        while (backStack.size > 1 && backStack.lastOrNull() != "home") {
+            clearMorphOpened(backStack.removeLast())
+        }
     }
     fun goBackTo(route: String) {
-        while (backStack.size > 1 && backStack.lastOrNull() != route) backStack.removeLast()
+        while (backStack.size > 1 && backStack.lastOrNull() != route) {
+            clearMorphOpened(backStack.removeLast())
+        }
     }
     fun openSubpage(route: String, prepare: () -> Unit = {}) {
         if (backStack.lastOrNull() == route) return
@@ -280,6 +291,9 @@ fun WyuApp(
         // happens, otherwise a dropped tap would leave the open page showing the
         // second tap's term.
         prepare()
+        // Ordinary push: this route (even a tool route) is not morph-entered, so
+        // it keeps edge-swipe back and uses the iOS left/right transition.
+        markMorphOpened(route, false)
         backStack.add(route)
     }
 
@@ -690,6 +704,7 @@ fun WyuApp(
         }
         val snapshot = cardSnapshots[toolRoute]
         if (snapshot != null &&
+            isMorphOpened(toolRoute) &&
             (backStack.size >= 2 && backStack[backStack.size - 2] == "home") &&
             activity != null
         ) {
@@ -965,6 +980,7 @@ fun WyuApp(
                         // while the window is still growing instead of only
                         // appearing once the animation has finished.
                         val top = backStack.lastOrNull()
+                        markMorphOpened(toolRoute, true)
                         if (top != toolRoute) {
                             if (top == "home") {
                                 navPush(toolRoute)
@@ -1012,6 +1028,7 @@ fun WyuApp(
                         morphSurfacePool.release(toolRoute, card.surface)
                         WyuMorphPageState.clearFlying()
                         WyuMorphPageState.morphSettled = true
+                        markMorphOpened(toolRoute, false)
                         navPush(toolRoute)
                     }
                 }
@@ -1021,6 +1038,7 @@ fun WyuApp(
             // still on screen, hand the surface to this navigation immediately:
             // the old session fades out as retiring while the new page slides.
             yieldMorphForLiveNavigation()
+            markMorphOpened(toolRoute, false)
             navPush(toolRoute)
         }
     }
@@ -1134,7 +1152,11 @@ fun WyuApp(
                     HomeScreen(
                         authVm = authVm,
                         scheduleVm = app.scheduleViewModel,
-                        onOpenCard = { tool, card -> openTool(tool.route, card, WyuMorphStyle.Card) },
+                        // 常用卡片不再走一镜到底：普通左右推入转场（Glasmio iOS
+                        // transition），进入页面也不是 morph-entered，保留右滑返回。
+                        onOpenCard = { tool, _ ->
+                            openSubpage(tool.route) { yieldMorphForLiveNavigation() }
+                        },
                         onOpenIcon = { tool, card -> openTool(tool.route, card, WyuMorphStyle.Tile) },
                         onLogin = { openSubpage("me/login") },
                         onOpenJxgl = { openSubpage("me/jxgl") },
@@ -1686,18 +1708,21 @@ private val wyuToolHomeRoutes: Set<String> =
     WyuTool.entries.map { it.route }.toSet()
 
 /**
- * 只有「首页 ↔ 工具首页」的顶层切换屏蔽横向转场（一镜到底期间避免叠加推拉动画）。
+ * 只有「首页 ↔ 一镜到底打开的工具首页」的顶层切换屏蔽横向转场（一镜到底
+ * 期间避免叠加推拉动画）。同一个工具路由如果是从常用卡片普通左右推入的，
+ * 就不是 top-level switch，照常走 iOS 推入/返回转场。
  * 工具首页进入二级子页（绑定宿舍、登录等）以及从子页返回仍走普通推拉转场，
  * 否则修改宿舍这类页面的进入/退出动画会被一并吃掉。
  */
 private fun isWyuTopLevelToolSwitch(from: String?, to: String?): Boolean =
-    (from == "home" && to != null && to in wyuToolHomeRoutes) ||
-        (to == "home" && from != null && from in wyuToolHomeRoutes)
+    (from == "home" && to != null && to in wyuToolHomeRoutes && isMorphOpened(to)) ||
+        (to == "home" && from != null && from in wyuToolHomeRoutes && isMorphOpened(from))
 
 /**
- * 只有工具首页屏蔽边缘右滑。设置和常用卡片页面保留普通横向转场，并恢复右滑退出手势。
+ * 只有一镜到底进入的页面屏蔽边缘右滑（morph 由自己的手势/返回接管，不能再叠
+ * 预测返回）。普通左右推入的工具页恢复 iOS 侧滑返回；设置、常用卡片以及二级
+ * 子页本来就不在屏蔽范围里。
  */
-private val wyuSwipeBackBlockedRoutes: Set<String> = wyuToolHomeRoutes
 
 /**
  * Destination wrapper kept as the single place pages are composed into the
@@ -1706,9 +1731,9 @@ private val wyuSwipeBackBlockedRoutes: Set<String> = wyuToolHomeRoutes
  */
 @Composable
 private fun WyuRoutePage(content: @Composable () -> Unit) {
-    // 只有工具一级首页屏蔽 GlasmioNavDisplay 的边缘右滑返回：页内横向手势
-    // （课表翻周、横向 chips、体育馆 tab）不该顺带触发返回。设置、常用卡片
-    // 以及二级子页不在集合里，右滑退出保留。
+    // 只有从一镜到底进入的页面屏蔽 GlasmioNavDisplay 的边缘右滑返回：morph
+    // 由自己的返回/手势接管，不能再叠预测返回。普通左右推入的工具页（常用
+    // 卡片进入）、设置、常用卡片以及二级子页都保留右滑退出。
     val route = LocalWyuMorphRoute.current
     // 默认/晨雾壁纸都不提供主题选择：固定默认主题（纯色卡），且整页所有玻璃统一回
     // 通透档（home0、其它路由库默认.5）。自定义照片仍由主题决定其它玻璃档位。
@@ -1749,7 +1774,9 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .swipeBackExcluded(route != null && route in wyuSwipeBackBlockedRoutes),
+                    // 只有一镜到底进入的页面屏蔽右滑返回；同一工具路由从常用
+                    // 卡片左右推入时保留 iOS 侧滑返回（按进入方式区分的状态）。
+                    .swipeBackExcluded(route != null && isMorphOpened(route)),
             ) {
                 content()
             }

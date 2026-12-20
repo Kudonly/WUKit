@@ -129,6 +129,24 @@ internal val LocalWyuMorphRoute = androidx.compose.runtime.compositionLocalOf<St
  */
 internal val LocalWyuPageSliding = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/**
+ * Which route on the stack was entered through the one-take card morph (true)
+ * versus an ordinary left/right push (false). The same tool route can be opened
+ * either way — 常用卡片 pushes, 更多 icons morph — so edge-swipe back is disabled
+ * per entry method, not per route: only a morph-entered page refuses swipe back.
+ */
+internal val morphOpenedRoutes = mutableStateMapOf<String, Boolean>()
+
+internal fun markMorphOpened(route: String, opened: Boolean) {
+    morphOpenedRoutes[route] = opened
+}
+
+internal fun isMorphOpened(route: String): Boolean = morphOpenedRoutes[route] == true
+
+internal fun clearMorphOpened(route: String) {
+    morphOpenedRoutes.remove(route)
+}
+
 
 internal object WyuMorphPageState {
     /** False while the open morph runs; tool data refreshes wait until it lands. */

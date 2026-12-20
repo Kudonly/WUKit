@@ -64,6 +64,8 @@ fun ToolsContent(
     /** 今日的课有几节；null 表示还没有课表（未登录或未加载）。 */
     todayCourseCount: Int?,
     onOpen: (WyuTool, SharedCardSnapshot?) -> Unit,
+    /** false: 常用卡片改走普通左右推入，点击不再截位图/申请 morph surface。 */
+    morphOnOpen: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -82,6 +84,7 @@ fun ToolsContent(
                     focus = scheduleFocus,
                     week = scheduleWeek,
                     onClick = { snap -> onOpen(tool, snap) },
+                    morphOnOpen = morphOnOpen,
                 )
 
                 WyuTool.Today -> TodayToolEntry(
@@ -89,6 +92,7 @@ fun ToolsContent(
                     todoCount = todayTodoCount,
                     courseCount = todayCourseCount,
                     onClick = { snap -> onOpen(tool, snap) },
+                    morphOnOpen = morphOnOpen,
                 )
 
                 else -> ToolEntry(
@@ -97,6 +101,7 @@ fun ToolsContent(
                     title = tool.title,
                     summary = tool.summary,
                     onClick = { snap -> onOpen(tool, snap) },
+                    morphOnOpen = morphOnOpen,
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -122,6 +127,7 @@ private fun ToolCard(
     onClick: (SharedCardSnapshot?) -> Unit,
     route: String,
     modifier: Modifier = Modifier,
+    morphOnOpen: Boolean = true,
     cornerRadius: Dp = WyuCardCornerRadius,
     color: Color? = null,
     contentColor: Color? = null,
@@ -144,6 +150,10 @@ private fun ToolCard(
     val cardBounds = remember { Rect() }
     var launching by remember { mutableStateOf(false) }
     val openCard: () -> Unit = {
+        if (!morphOnOpen) {
+            // 常用卡片改走普通左右推入转场：不申请 live surface、不截位图。
+            onClick(null)
+        } else {
         WyuMorphPageState.interruptMorph()
         if (cardBounds.isEmpty || launching) {
             if (!launching) onClick(null)
@@ -173,6 +183,7 @@ private fun ToolCard(
                     },
                 )
             }
+        }
         }
     }
     Card(
@@ -242,8 +253,9 @@ private fun ToolEntry(
     title: String,
     summary: String,
     onClick: (SharedCardSnapshot?) -> Unit,
+    morphOnOpen: Boolean = true,
 ) {
-    ToolCard(onClick = onClick, route = route) {
+    ToolCard(onClick = onClick, route = route, morphOnOpen = morphOnOpen) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -292,6 +304,7 @@ private fun TodayToolEntry(
     todoCount: Int,
     courseCount: Int?,
     onClick: (SharedCardSnapshot?) -> Unit,
+    morphOnOpen: Boolean = true,
 ) {
     val primary = WyuColorScheme.current.primary
     val secondary = WyuColorScheme.current.onSurfaceVariantSummary
@@ -308,7 +321,7 @@ private fun TodayToolEntry(
             append(" 节课")
         }
     }
-    ToolCard(onClick = onClick, route = route) {
+    ToolCard(onClick = onClick, route = route, morphOnOpen = morphOnOpen) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -353,6 +366,7 @@ private fun ScheduleToolEntry(
     focus: ScheduleFocus?,
     week: Int,
     onClick: (SharedCardSnapshot?) -> Unit,
+    morphOnOpen: Boolean = true,
 ) {
     val primary = WyuColorScheme.current.primary
     val onSurface = WyuColorScheme.current.onSurface
@@ -372,7 +386,7 @@ private fun ScheduleToolEntry(
         }.filter { it.isNotBlank() }.joinToString(" · ")
     }.orEmpty().ifBlank { "好好休息吧！( ˘ω˘ )" }
 
-    ToolCard(onClick = onClick, route = route) {
+    ToolCard(onClick = onClick, route = route, morphOnOpen = morphOnOpen) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

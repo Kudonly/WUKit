@@ -656,7 +656,7 @@ fun WyuActionBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (navigationIcon != null) {
-                    navigationIcon()
+                    WyuTopBarActionAppear { navigationIcon() }
                     Spacer(Modifier.width(2.dp))
                 }
                 Box(
@@ -677,11 +677,13 @@ fun WyuActionBar(
                         },
                     )
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = actions,
-                )
+                WyuTopBarActionAppear {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = actions,
+                    )
+                }
             }
             if (largeTitle) {
                 Box(
@@ -740,9 +742,43 @@ fun WyuActionBar(
                         translationY = -effectiveFraction() * 51.dp.toPx()
                     },
             ) {
-                floatingAction()
+                WyuTopBarActionAppear { floatingAction() }
             }
         }
+    }
+}
+
+/**
+ * 顶栏玻璃按钮进入页面的显现动画，对齐 Glasmio demo 的 header action：
+ * 与滑动转场同一帧起步，用 HeaderSprings.geometry 轨道驱动 alpha、
+ * scale（0.2 → 1）和 10dp 模糊渐清，像一颗玻璃按钮从页面里“弹出来”。
+ * tab 内按钮切换的退出/切入由调用方的 AnimatedContent 负责。
+ */
+@Composable
+private fun WyuTopBarActionAppear(content: @Composable () -> Unit) {
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(appear) {
+        appear.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.75f, stiffness = 228f),
+        )
+    }
+    Box(
+        modifier = Modifier.graphicsLayer {
+            val p = appear.value.coerceIn(0f, 1f)
+            alpha = p
+            val s = 0.2f + 0.8f * p
+            scaleX = s
+            scaleY = s
+            if (p < 0.995f) {
+                val px = 10.dp.toPx() * (1f - p)
+                renderEffect = BlurEffect(px, px)
+            } else {
+                renderEffect = null
+            }
+        },
+    ) {
+        content()
     }
 }
 
