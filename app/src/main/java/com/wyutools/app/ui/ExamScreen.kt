@@ -604,6 +604,7 @@ private fun ExamInfoRow(text: String, highlight: Boolean = false) {
 @Composable
 private fun ExamEmptyCard(onRefresh: () -> Unit) {
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
         samplePageContent = false,

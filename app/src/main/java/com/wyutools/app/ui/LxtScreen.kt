@@ -227,6 +227,7 @@ private fun LoginCard(ui: LxtUiState, vm: LxtViewModel) {
     }
     val reloadCaptcha = hapticClick { vm.loadCaptcha() }
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(20.dp),
     ) {
@@ -489,6 +490,7 @@ private fun MergedBalanceCard(
     val hotRoom = ui.valveDevice
         ?.let { (it.buildingName + it.roomName).trim().ifBlank { null } }
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
     ) {

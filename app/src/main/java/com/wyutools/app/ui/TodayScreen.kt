@@ -357,6 +357,7 @@ private fun TodaySectionHeader(
 @Composable
 private fun TodayCourseLoginCard(onLogin: () -> Unit) {
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(20.dp),
     ) {
@@ -393,6 +394,7 @@ private fun TodayCourseStateCard(
 ) {
     val secondary = WyuColorScheme.current.onSurfaceVariantSummary
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
     ) {
@@ -444,6 +446,7 @@ private fun TodayTodoCard(
     val view = LocalView.current
     val canAdd = draft.isNotBlank()
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     ) {

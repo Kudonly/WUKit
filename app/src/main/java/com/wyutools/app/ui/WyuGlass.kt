@@ -60,6 +60,8 @@ import io.github.neoruaa.glasmio.ui.GlasmioTextField
  * 仅作用于 WyuGlass.Card 的实时 GlassSurface，不动底栏和顶栏小控件。
  */
 private const val WyuLargeCardSamplingScaleMultiplier = 0.5f
+/** Primary live cards keep sampling during motion, at half their rest resolution. */
+private const val WyuTransitionCardSamplingScaleMultiplier = 0.25f
 private const val CardGlassAlpha = 0.55f
 private const val CardSoftGlassAlpha = 0f
 
@@ -267,6 +269,11 @@ fun Card(
     @Suppress("UNUSED_PARAMETER") showIndication: Boolean = false,
     @Suppress("UNUSED_PARAMETER") holdDownState: Boolean = false,
     glassChildren: Boolean = false,
+    /** Only the one or two primary cards on a screen should opt into this.
+     *  They keep live glass during a page/morph transition (at reduced
+     *  sampling); every other dynamic card falls back to solid glass until
+     *  the transition lands. */
+    keepLiveGlassInTransition: Boolean = false,
     liveBackdrop: Backdrop? = null,
     forceSolidGlass: Boolean = false,
     onClick: (() -> Unit)? = null,
@@ -279,7 +286,8 @@ fun Card(
     // explicit forceSolidGlass for every WyuGlass surface in the sheet, so no
     // Clear/SoftGlass themed card can leak live/dynamic backdrop sampling into
     // an opaque sheet. Explicit forceSolidGlass on a call site still works.
-    val forceSolid = forceSolidGlass || LocalWyuSolidButtons.current
+    val parentSolidButtons = LocalWyuSolidButtons.current
+    val forceSolid = forceSolidGlass || parentSolidButtons
     // 深色下展开后的体测 sheet 背景是不透明深灰，默认 surfaceContainer 会和背景糊在一起；
     // 强制纯色的卡片抬高一级到 surfaceContainerHigh，保持同色系但能清楚分辨卡片轮廓。
     val baseContainer = if (dark) {
@@ -303,8 +311,15 @@ fun Card(
     // 都不做背景磨砂采样，只用预定的纯色玻璃色。
     val themedLiveGlass = liveBackdrop == null && !forceSolid &&
         (cardTheme == WyuCardTheme.Clear || cardTheme == WyuCardTheme.SoftGlass)
+    // Plan A: during any one-take or ordinary page transition dynamic cards
+    // are the dominant RenderThread/GPU cost. Keep only explicitly designated
+    // primary cards live; all remaining dynamic cards temporarily use the
+    // solid-glass recipe (same geometry/corners, no per-frame backdrop work)
+    // and return to real glass when the transition lands.
+    val transitionActive = LocalWyuPageSliding.current || WyuMorphPageState.morphActive
+    val demoteGlass = themedLiveGlass && transitionActive && !keepLiveGlassInTransition
     val solidGlass = liveBackdrop == null && (
-        forceSolid || cardTheme == WyuCardTheme.Default ||
+        forceSolid || demoteGlass || cardTheme == WyuCardTheme.Default ||
             (wallpaper != WyuWallpaper.Custom && !themedLiveGlass)
     )
     // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
@@ -318,7 +333,6 @@ fun Card(
             wallpaper.glassStateColor(dark, customTint) ?: if (
                 !dark &&
                 wallpaper == WyuWallpaper.Custom &&
-                cardTheme == WyuCardTheme.Default &&
                 !forceSolid
             ) {
                 wyuCustomWallpaperLightGlassColor(customWallpaperSeed, customTint)
@@ -354,9 +368,11 @@ fun Card(
     //
     // 预设壁纸下卡片和包装过的按钮都已纯色化，绝大多数卡片没有子控件再读这份
     // 表面层；以前无条件导出会让库在每次绘制卡片时都 recordLayer 一整张卡片。
-    // 预设卡片改为显式声明 glassChildren 才建层；自定义照片保留原来的实时路径。
-    // Custom 的实时卡需要给卡内控件导出表面；强制纯色（展开后的体测 sheet）不再建层。
-    val exportCardLens = glassChildren || (wallpaper == WyuWallpaper.Custom && !solidGlass)
+    // Plan A-1: exporting the whole card surface is strictly opt-in via
+    // glassChildren (cards with nested glass controls), and only while the card
+    // is actually live. A plain dynamic card no longer records a lens layer;
+    // a demoted/solid card never exports one because its children are solid.
+    val exportCardLens = glassChildren && !solidGlass
     val cardLensBackdrop = if (exportCardLens) rememberLayerBackdrop() else null
     // 通透档遵循旧液态玻璃通透档：保持 RegularMedium 的底色/折射，
     // 不切到完全透明的 NavigationGlassMaterial.Clear。
@@ -366,7 +382,12 @@ fun Card(
         LocalGlassContentColor provides colors.contentColor,
     ) {
         CompositionLocalProvider(
-            LocalGlassSamplingScaleMultiplier provides WyuLargeCardSamplingScaleMultiplier,
+            LocalWyuSolidButtons provides (parentSolidButtons || forceSolid || demoteGlass),
+            LocalGlassSamplingScaleMultiplier provides if (transitionActive) {
+                WyuTransitionCardSamplingScaleMultiplier
+            } else {
+                WyuLargeCardSamplingScaleMultiplier
+            },
         ) {
         GlassSurface(
             modifier = modifier,

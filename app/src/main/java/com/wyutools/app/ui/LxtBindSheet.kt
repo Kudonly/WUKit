@@ -384,6 +384,7 @@ private fun SelectedRoomCard(
     modifier: Modifier = Modifier,
 ) {
     Card(
+        glassChildren = true,
         modifier = modifier,
         forceSolidGlass = true,
         insideMargin = PaddingValues(16.dp),

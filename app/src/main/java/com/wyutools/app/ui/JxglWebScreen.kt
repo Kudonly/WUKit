@@ -249,6 +249,7 @@ private fun JxglAuthOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Card(
+            glassChildren = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(24.dp),

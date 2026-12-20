@@ -297,7 +297,7 @@ private fun StatusCard(ui: CampusUiState, vm: CampusViewModel) {
 
 @Composable
 private fun ActionCard(ui: CampusUiState, vm: CampusViewModel, onOpenAccounts: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
+    Card(glassChildren = true, modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
         if (!ui.hasAccount) {
             Text(text = "还没有保存账号", style = WyuType.title3)
             Spacer(Modifier.height(4.dp))

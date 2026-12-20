@@ -570,6 +570,7 @@ internal fun VenueCard(
     onSelectSlots: () -> Unit,
 ) {
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         forceSolidGlass = true,
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -842,6 +843,7 @@ internal fun RecordCard(
     onCancel: () -> Unit,
 ) {
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         forceSolidGlass = true,
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -933,6 +935,7 @@ private fun EmptyHint(
     retryLabel: String = "刷新",
 ) {
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(24.dp),
     ) {

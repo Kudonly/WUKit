@@ -133,7 +133,7 @@ private fun LoggedOutContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(topPadding))
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(glassChildren = true, modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

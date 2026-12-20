@@ -344,6 +344,7 @@ fun ElecScreen(vm: ElecViewModel, onBack: () -> Unit) {
 @Composable
 private fun QueryCard(ui: ElecUiState, vm: ElecViewModel) {
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(20.dp),
     ) {
@@ -440,6 +441,7 @@ private fun QueryCard(ui: ElecUiState, vm: ElecViewModel) {
 @Composable
 private fun ElecErrorBanner(message: String, onRetry: () -> Unit) {
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         colors = CardDefaults.defaultColors(
@@ -472,6 +474,7 @@ private fun ResultCard(
     val secondary = WyuColorScheme.current.onSurfaceVariantSummary
 
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
     ) {
@@ -775,6 +778,7 @@ private fun RechargeRecordCard(
     onRetry: () -> Unit,
 ) {
     Card(
+        glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         forceSolidGlass = true,
         insideMargin = PaddingValues(20.dp),
