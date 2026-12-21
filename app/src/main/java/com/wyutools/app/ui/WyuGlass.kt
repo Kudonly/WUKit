@@ -287,7 +287,8 @@ fun Card(
     // explicit forceSolidGlass for every WyuGlass surface in the sheet, so no
     // Clear/SoftGlass themed card can leak live/dynamic backdrop sampling into
     // an opaque sheet. Explicit forceSolidGlass on a call site still works.
-    val forceSolid = forceSolidGlass || LocalWyuSolidButtons.current
+    val forceSolid = forceSolidGlass || LocalWyuSolidButtons.current ||
+        WyuPerfFlags.on(WyuPerfFlags.CardsSolid)
     // 深色下展开后的体测 sheet 背景是不透明深灰，默认 surfaceContainer 会和背景糊在一起；
     // 强制纯色的卡片抬高一级到 surfaceContainerHigh，保持同色系但能清楚分辨卡片轮廓。
     val baseContainer = if (dark) {
@@ -390,6 +391,13 @@ fun Card(
                 WyuLargeCardSamplingScaleMultiplier
             },
         ) {
+        // 转场期间整块卡片冻结成起始帧的渲染结果：不再每帧重跑玻璃着色器，也不再
+        // 每帧为它重录 backdrop 采样源。卡片在转场里只有位移/缩放/透明度变化，这些
+        // 照旧实时算在冻结层外。只有真正采 backdrop 的卡片值得冻——纯色玻璃卡本来
+        // 就不采样，冻它只是白花一次 readback。
+        val freezing = transitionActive && !solidGlass &&
+            !WyuPerfFlags.on(WyuPerfFlags.CardsFreeze)
+        WyuTransitionFreeze(freezing = freezing) {
         GlassSurface(
             modifier = modifier,
             shape = shape,
@@ -419,6 +427,7 @@ fun Card(
             } else {
                 Column(modifier = Modifier.padding(insideMargin), content = content)
             }
+        }
         }
         }
     }

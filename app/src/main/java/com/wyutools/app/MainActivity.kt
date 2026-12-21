@@ -1,13 +1,18 @@
 package com.wyutools.app
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import android.graphics.Bitmap
@@ -41,6 +46,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.asImageBitmap
@@ -50,6 +57,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.zIndex
 import com.wyutools.app.ui.CardMorphOverlay
 import com.wyutools.app.ui.activePageMask
@@ -73,6 +83,7 @@ import com.wyutools.app.ui.MorphLiveSurfacePool
 import com.wyutools.app.ui.LocalWyuPageSliding
 import com.wyutools.app.ui.MorphBackdropTrack
 import com.wyutools.app.ui.MorphSession
+import com.wyutools.app.ui.WyuPerfFlags
 import com.wyutools.app.ui.PageMask
 import com.wyutools.app.ui.SharedCardSnapshot
 import com.wyutools.app.ui.SharedHomeLayers
@@ -84,6 +95,11 @@ import com.wyutools.app.ui.WyuWallpaper
 import com.wyutools.app.ui.WyuMorphStyle
 import com.wyutools.app.ui.WyuTool
 import com.wyutools.app.ui.WyuAppearance
+import com.wyutools.app.ui.LocalWyuWallpaper
+import com.wyutools.app.ui.LocalWyuCustomWallpaper
+import com.wyutools.app.ui.WyuColorScheme
+import com.wyutools.app.ui.wyuCustomWallpaperDim
+import com.wyutools.app.ui.renderWyuWallpaperBitmap
 import com.wyutools.app.ui.WyuWindowBackdrop
 import io.github.neoruaa.glasmio.glass.render.configureGlassDynamicRange
 import io.github.neoruaa.glasmio.scaffold.navigation.iosPopTransitionSpec
@@ -98,6 +114,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -162,6 +179,7 @@ import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationOperation
 import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationPhase
 
 private const val MotionSpeedSettingKey = "wyu_motion_speed"
+private const val PerfAction = "com.wyutools.app.PERF"
 
 private const val MorphOpenZ = 100f
 private const val MorphReturnZ = 10f
@@ -170,6 +188,23 @@ class MainActivity : ComponentActivity() {
     private val motionSpeedObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = applyMotionSpeed()
         override fun onChange(selfChange: Boolean, uri: Uri?) = applyMotionSpeed()
+    }
+
+    // 性能排查开关：adb shell am broadcast -a com.wyutools.app.PERF --ei mask N -p com.wyutools.app
+    private val perfReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            WyuPerfFlags.set(intent?.getIntExtra("mask", 0) ?: 0)
+            recreate()
+        }
+    }
+
+    private fun registerPerfReceiver() {
+        val filter = IntentFilter(PerfAction)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(perfReceiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            registerReceiver(perfReceiver, filter)
+        }
     }
 
     private fun observeMotionSpeed() {
@@ -196,6 +231,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         runCatching { contentResolver.unregisterContentObserver(motionSpeedObserver) }
+        runCatching { unregisterReceiver(perfReceiver) }
         super.onDestroy()
     }
 
@@ -206,6 +242,7 @@ class MainActivity : ComponentActivity() {
         configureGlassDynamicRange(window, WyuAppearance.hdrEffects.value)
         enableEdgeToEdge()
         observeMotionSpeed()
+        registerPerfReceiver()
         val initialRoute = featureRouteOrNull(intent.getStringExtra(EXTRA_START_ROUTE)) ?: "home"
         setContent {
             WyuTheme {
@@ -439,6 +476,10 @@ fun WyuApp(
         // the very next operation.
         WyuMorphPageState.openingOnly =
             cardMorph != null && !openCancel.value
+        // An opening window covers the screen with the captured home layers, so
+        // the live home page underneath is invisible until BACK interrupts and
+        // the reverse starts showing the real home around the window.
+        WyuMorphPageState.homeCoveredByCapture = cardMorph != null && !openCancel.value
     }
     // Exit snapshots are recorded from the NavHost layer while the live page
     // hides its title, so no title pixels have to be painted out afterwards.
@@ -452,11 +493,33 @@ fun WyuApp(
     // which then shows up as the level above flashing inside the window. The
     // hook skips such frames and waits for the requested destination instead.
     var pageCaptureRoute by remember { mutableStateOf<String?>(null) }
-    // The wallpaper is recorded from the window backdrop: it paints the
-    // wallpaper for every page and is not part of the NavHost.
+    // The wallpaper used to be recorded from the window backdrop and read back
+    // from the GPU like the page layer. That second full-screen readback landed
+    // on the very first transition frame and stalled the RenderThread for
+    // ~13ms, which is what made every opening drop frames. It is rendered on
+    // the CPU instead (same parameters WyuWindowBackdrop paints with), so only
+    // the page layer still goes through the GPU.
     val wallpaperLayer = rememberGraphicsLayer()
     var wallpaperCaptureRequested by remember { mutableStateOf(false) }
     val wallpaperCaptureDone = remember { booleanArrayOf(false) }
+    val wallpaperKind = LocalWyuWallpaper.current
+    val wallpaperDark = LocalWyuDarkTheme.current
+    val wallpaperSurface = WyuColorScheme.current.surface
+    val wallpaperCustom = if (wallpaperKind == WyuWallpaper.Custom) {
+        LocalWyuCustomWallpaper.current
+    } else {
+        null
+    }
+    val wallpaperBrightnessLight by WyuAppearance.customBrightnessLight.collectAsState()
+    val wallpaperBrightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
+    val wallpaperDim = wyuCustomWallpaperDim(
+        if (wallpaperDark) wallpaperBrightnessDark else wallpaperBrightnessLight,
+    )
+    val windowSize = with(LocalDensity.current) {
+        LocalConfiguration.current.let {
+            IntSize(it.screenWidthDp.dp.roundToPx(), it.screenHeightDp.dp.roundToPx())
+        }
+    }
     // Pages first composed during the cold start appear without a slide, so
     // the page-card corners must not play for them. Pages composed underneath
     // a card morph are covered by the overlay and must start square too.
@@ -643,26 +706,23 @@ fun WyuApp(
         // 擦成透明（wallpaper 层保留），返回/反转时仍得到原来的无卡背景。
         WyuMorphPageState.suppressPageBackground = true
         pageCaptureRequested = true
-        wallpaperCaptureRequested = true
         pageCaptureDone[0] = false
-        wallpaperCaptureDone[0] = false
         var content: Bitmap? = null
-        var wallpaper: Bitmap? = null
         try {
             var frames = 0
-            while ((!pageCaptureDone[0] || !wallpaperCaptureDone[0]) && frames < 100) {
+            while (!pageCaptureDone[0] && frames < 100) {
                 withFrameNanos { }
                 frames++
             }
             if (pageCaptureDone[0]) {
                 content = runCatching {
                     val raw = pageLayer.toImageBitmap().asAndroidBitmap()
-                    if (cutout != null) cutOutMorphSource(raw, cutout) else raw
-                }.getOrNull()
-            }
-            if (wallpaperCaptureDone[0]) {
-                wallpaper = runCatching {
-                    wallpaperLayer.toImageBitmap().asAndroidBitmap()
+                    val cut = if (cutout != null) cutOutMorphSource(raw, cutout) else raw
+                    // Freeze before handing it to the overlay. A mutable bitmap
+                    // cannot be cached as a GPU texture, so every drawImage of
+                    // the morph backdrop re-uploads 10MB — that is what kept the
+                    // opening's frames at ~20ms of GPU time.
+                    cut?.copy(Bitmap.Config.ARGB_8888, false)
                 }.getOrNull()
             }
         } finally {
@@ -671,10 +731,22 @@ fun WyuApp(
             // wallpaper off the live home page for good.
             WyuMorphPageState.suppressPageBackground = false
             pageCaptureRequested = false
-            wallpaperCaptureRequested = false
             pageCaptureDone[0] = false
-            wallpaperCaptureDone[0] = false
         }
+        // The wallpaper layer is painted on the CPU (see renderWyuWallpaperBitmap)
+        // instead of being read back from the GPU, so it costs no RenderThread
+        // time on the first transition frame.
+        val wallpaper = runCatching {
+            renderWyuWallpaperBitmap(
+                wallpaper = wallpaperKind,
+                dark = wallpaperDark,
+                surface = wallpaperSurface,
+                custom = wallpaperCustom,
+                dim = wallpaperDim,
+                widthPx = windowSize.width,
+                heightPx = windowSize.height,
+            )?.copy(Bitmap.Config.ARGB_8888, false)
+        }.getOrNull()
         if (content == null || wallpaper == null) {
             Log.w("WyuMorph", "home capture incomplete, content=" + (content != null) +
                 " wallpaper=" + (wallpaper != null))
@@ -968,6 +1040,7 @@ fun WyuApp(
                     // 源卡片在捕获期间保持 live 可见；捕获完成后从 content
                     // 图层擦除它的矩形，壁纸层仍完整。这样无幽灵层也不会出现
                     // 空洞，返回落地回弹时背景层也不会留下重复的源卡片。
+                    //
                     val layers = recordHomeLayers(cutout = card)
                     if (openGen[0] != gen) return@launch
                     openPending.value = false
@@ -1022,8 +1095,20 @@ fun WyuApp(
                         // this job at all.
                         pagePrimeJob?.cancel()
                         pagePrimeJob = scope.launch {
-                            withFrameNanos { }
-                            withFrameNanos { }
+                            // Priming used to run three frames into the opening,
+                            // which put a third full-screen GPU readback right
+                            // on top of the two home layers — all three landed
+                            // inside the first transition frames and stalled the
+                            // RenderThread. Wait until the window has essentially
+                            // landed: the reverse still finds pixels in hand for
+                            // any BACK that arrives late in the opening, and the
+                            // interrupt path takes its own capture for an early
+                            // one.
+                            var waited = 0
+                            while (WyuMorphPageState.morphWindowProgress < 0.95f && waited < 40) {
+                                withFrameNanos { }
+                                waited++
+                            }
                             withFrameNanos { }
                             val page = recordNavHostPage(expectedRoute = toolRoute)
                             // A shot without a mask was taken on a frame the
@@ -1811,18 +1896,30 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
         else -> 1f
     }
     // GlasmioNavDisplay 在普通推/拉/预测返回期间把离场/入场 scene 的 lifecycle 设为 STARTED，
-    // 落定才是 RESUMED；特殊卡片 morph 已被 morphActive 排除，且首页保持 live。普通左滑
-    // 转场期间不改变 appearance/不通明化：WyuFrozenHomeHost 把首页当前实时玻璃原样录成静态
+    // 落定才是 RESUMED；特殊卡片 morph 已被 morphActive 排除。普通推拉转场期间不改变
+    // appearance/不通明化：WyuFrozenPageHost 把正在滑动的页面当前实时玻璃原样录成静态
     // 位图并只重放该位图，既保留完整玻璃观感，又停止玻璃的逐帧采样/折射。落定后恢复 live。
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val pageSliding = lifecycleState != Lifecycle.State.RESUMED &&
         !WyuMorphPageState.morphActive
-    val homeGlassFrozen = isHome && pageSliding
+    // 普通左右转场里 pageSliding 只对非首页可靠（首页在转场中保持 RESUMED/live），
+    // 所以冻结信号再加上真实的滑动状态：只要正在左右滑动就定格。
+    val navSliding = LocalWyuNavMotion.current?.slide?.value?.sliding == true
+    // 2026-12-21 整页冻结从首页推广到所有页面（照一镜到底的做法）：转场中离场页
+    // 和入场页都各自定格成静态位图只重放位图——页内所有玻璃（卡片、chrome、其它
+    // glass surface）与逐帧 backdrop 采样/折射全部退出绘制，两页只剩位移/缩放/透明度。
+    // 设置→个性化这类「两页都非首页」的转场此前是两个全 live 玻璃页同屏。
+    // PageFreeze 位是调试对照（关掉整页冻结）。morph 走自己的 capture 管线，保持排除。
+    val glassFrozen = !WyuMorphPageState.morphActive &&
+        (pageSliding || navSliding) &&
+        !WyuPerfFlags.on(WyuPerfFlags.PageFreeze)
     val baseGlassAppearance = LocalGlassAppearance.current
-    val pageGlassAppearance = remember(baseGlassAppearance, pageGlassDiffusion) {
+    // 调试开关：转场期强制整页玻璃降级成纯色，用来量化玻璃 backdrop 采样的总占比。
+    val slideReduce = pageSliding && WyuPerfFlags.on(WyuPerfFlags.SlideReduceTransparency)
+    val pageGlassAppearance = remember(baseGlassAppearance, pageGlassDiffusion, slideReduce) {
         GlassAppearance(
             liquidGlassEnabled = baseGlassAppearance.liquidGlassEnabled,
-            reduceTransparency = baseGlassAppearance.reduceTransparency,
+            reduceTransparency = baseGlassAppearance.reduceTransparency || slideReduce,
             adaptiveColorScheme = baseGlassAppearance.adaptiveColorScheme,
             glassDiffusion = pageGlassDiffusion,
         )
@@ -1844,18 +1941,19 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
                 content()
             }
         }
-        if (isHome) {
-            WyuFrozenHomeHost(active = homeGlassFrozen, modifier = Modifier.fillMaxSize()) {
+        if (pageSliding && WyuPerfFlags.on(WyuPerfFlags.SlideSkipIncoming)) {
+            // 调试：转场期入场页完全不组合/绘制。
+            Spacer(Modifier.fillMaxSize())
+        } else {
+            WyuFrozenPageHost(active = glassFrozen, modifier = Modifier.fillMaxSize()) {
                 pageContent()
             }
-        } else {
-            pageContent()
         }
     }
 }
 
 /**
- * 首页普通导航转场时把实时玻璃原样定格：不更改 LocalGlassAppearance / 卡片回退 / 性能模式。
+ * 任意页面（含首页）普通导航转场时把实时玻璃原样定格：不更改 LocalGlassAppearance / 卡片回退 / 性能模式。
  *
  * active 首次为 true：正常 drawContent 录进一整页 GraphicsLayer 并冻结重放；随后
  * layer.toImageBitmap() 转成静态位图，之后只 drawImage 这张位图，子级玻璃 Composable
@@ -1883,7 +1981,7 @@ private fun WyuHeaderBackdropHost(
 }
 
 @Composable
-private fun WyuFrozenHomeHost(
+private fun WyuFrozenPageHost(
     active: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
@@ -1899,8 +1997,9 @@ private fun WyuFrozenHomeHost(
         }
         snapshot.value = null
         recorded[0] = false
-        // 等冻结后的第一帧 drawWithContent 把原实时玻璃录进 layer，再转成静态位图。
-        repeat(12) {
+        // 等冻结后的第一帧 drawWithContent 把原实时内容录进 layer，然后立刻转成静态位图。
+        // 上限放宽到 40 帧：转场本身 20~30 帧，中途放弃就等于整场转场都在重放 display list。
+        repeat(40) {
             withFrameNanos { }
             if (recorded[0] && snapshot.value == null) {
                 snapshot.value = runCatching { layer.toImageBitmap() }.getOrNull()
@@ -1908,11 +2007,31 @@ private fun WyuFrozenHomeHost(
             if (snapshot.value != null) return@LaunchedEffect
         }
     }
+    val useOffscreen = WyuPerfFlags.on(WyuPerfFlags.HomeOffscreen)
     Box(
         modifier
             .fillMaxSize()
+            .graphicsLayer {
+                // 离屏合成层：整页渲染进一张 GPU 纹理后由合成器缓存，转场期间每帧只做
+                // 一次带变换的合成，不再重放整页 display list，也不需要 CPU readback。
+                compositingStrategy = if (active && useOffscreen) {
+                    CompositingStrategy.Offscreen
+                } else {
+                    CompositingStrategy.Auto
+                }
+            }
             .drawWithContent {
-                if (active) {
+                if (WyuPerfFlags.on(WyuPerfFlags.SlideSkipHome)) {
+                    return@drawWithContent
+                }
+                if (WyuPerfFlags.on(WyuPerfFlags.MorphSkipHome) &&
+                    WyuMorphPageState.homeCoveredByCapture
+                ) {
+                    // Opening window paints the whole screen from the captured
+                    // home layers; this page cannot be seen.
+                    return@drawWithContent
+                }
+                if (active && !useOffscreen) {
                     val frozen = snapshot.value
                     if (frozen != null) {
                         drawImage(frozen)

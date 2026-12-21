@@ -1479,8 +1479,12 @@ internal fun CardMorphOverlay(
                         style = style,
                         allowOvershoot = true,
                     )
-                    clipPath(squirclePath(hole.rect, hole.radius), ClipOp.Difference) {
+                    if (WyuPerfFlags.on(WyuPerfFlags.MorphSkipHoleClip)) {
                         this@drawWithContent.drawContent()
+                    } else {
+                        clipPath(squirclePath(hole.rect, hole.radius), ClipOp.Difference) {
+                            this@drawWithContent.drawContent()
+                        }
                     }
                 },
         ) {

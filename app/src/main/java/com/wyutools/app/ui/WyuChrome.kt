@@ -95,6 +95,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -102,7 +103,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -111,6 +114,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -142,13 +150,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material3.Text
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.createAnimatedBlurComposeRenderEffect
 import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
-import io.github.neoruaa.glasmio.glass.scrollEdgeContentFade
 import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.emptyBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.glass.rememberSharedGlassBackdrop
@@ -347,10 +356,19 @@ fun WyuPageScaffold(
     val contentBackdrop = if (sampledPageMoving) backgroundBackdrop else windowBackdrop
     val contentBlurBackdrop = if (sampledPageMoving) backgroundBackdrop else windowBlurBackdrop
     val captureBackdrop = rememberCombinedBackdrop(windowBackdrop, bodyBackdrop)
-    val chromeBackdrop = if (WyuMorphPageState.suppressPageBackground) {
-        captureBackdrop
-    } else {
-        pageBackdrop
+    // 内容层始终录制：实测「滑动期不录、落定再录」反而更慢——每次转场开始/结束
+    // 挂/卸 layerBackdrop 都要重录，切换那几帧 RenderThread 被占住（sync 1.84ms
+    // vs 始终录的 0.29ms，慢帧 38/32 vs 4/15）。真正省时间的是让 chrome 滑动期
+    // 不去采样它（见 chromeBackdrop）。BodyBackdrop 开关仅留作「永不录」的对照。
+    val recordBody = !WyuPerfFlags.on(WyuPerfFlags.BodyBackdrop)
+    // 滑动/morph 期间 chrome 只采本页壁纸层，和内容槽玻璃同一口径：bodyBackdrop
+    // 每帧要把整页内容重放到离屏纹理，两页转场时就是两份全页离屏渲染。实测这是
+    // 转场掉帧的最大单项（改后慢帧 88/33→4/15、均帧 18.5ms→11.8ms）。滑动时内容
+    // 在快速位移，玻璃里少一层内容几乎看不出；静止后回到含内容的 pageBackdrop。
+    val chromeBackdrop = when {
+        WyuMorphPageState.suppressPageBackground -> captureBackdrop
+        sampledPageMoving && !WyuPerfFlags.on(WyuPerfFlags.ChromeBodyBackdrop) -> backgroundBackdrop
+        else -> pageBackdrop
     }
     // 顶栏玻璃按钮由根层 header overlay 渲染时，静止状态下沿用本页的 chrome 采样源
     // 与外观档位，保证按钮从页内搬到 overlay 后观感完全一致。
@@ -466,34 +484,23 @@ fun WyuPageScaffold(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .layerBackdrop(bodyBackdrop, reuseContent = true)
+                                .then(
+                                    if (recordBody) {
+                                        Modifier.layerBackdrop(bodyBackdrop, reuseContent = true)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .trackBackdropPosition(bodyBackdrop)
                                 .nestedScroll(pull.connection)
                                 .graphicsLayer {
                                     translationY = pull.contentOffset
                                 },
                         ) {
-                            // GlasmioPageBody 的 scrollEdgeContentFade：内容滑到顶栏下方时
-                            // 从栏底到栏顶渐隐（顶部约保留 25%），和上面的渐进模糊带一起
-                            // 形成 iOS 的栏下过渡。放在 bodyBackdrop 录制内部，chrome 玻璃
-                            // 采样到的也是已经渐隐的内容。
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .then(
-                                        if (topBarBlur) {
-                                            Modifier.scrollEdgeContentFade(
-                                                progress = topMaskAlpha,
-                                                headerHeight = collapsedHeaderHeight,
-                                                headerTop = statusBarTop,
-                                            )
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                            ) {
-                                content(PaddingValues(top = topHeight.toDp()))
-                            }
+                            // 内容渐隐不再挂在这一层：scrollEdgeContentFade 在壁纸背景上
+                            // 会给整页开全屏 saveLayer + DstIn，转场两页同时跑直接掉帧。
+                            // 渐隐改由顶栏模糊带那层（wyu-top-mask）一起做，见 WyuTopBarMask。
+                            content(PaddingValues(top = topHeight.toDp()))
                         }
                     }
                 }.map { it.measure(constraints) }
@@ -509,7 +516,10 @@ fun WyuPageScaffold(
                         WyuTopBarMask(
                             active = topMaskActive,
                             alpha = topMaskAlpha,
-                            blur = topBarBlur,
+                            blur = topBarBlur && !WyuPerfFlags.on(WyuPerfFlags.TopBarMask),
+                            wallpaper = backgroundBackdrop,
+                            headerTop = statusBarTop,
+                            headerHeight = collapsedHeaderHeight,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -577,19 +587,128 @@ private fun WyuTopBarMask(
     active: Boolean,
     alpha: () -> Float,
     blur: Boolean,
+    wallpaper: Backdrop,
+    headerTop: Dp,
+    headerHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
     if (!blur) return
     // 只经 PageGlassBackdrop(chromeBackdrop) 取源，和顶栏/底栏/overlay 同一口径。
     // 半径取 GlasmioPageBody / progressiveBlurBackdrop 的默认 10dp。
+    // 内容渐隐也并进这一层：在模糊带之上按壁纸层补回顶部渐变，等价于 demo 的
+    // scrollEdgeContentFade（顶部内容等效淡出到 25%），但只在顶栏带高度内离屏。
     Box(
-        modifier.progressiveBlurBackdrop(
-            backdrop = LocalGlassBackdrop.current,
-            active = active,
-            alpha = alpha,
-            maxRadius = 10.dp,
-        ),
+        modifier
+            .progressiveBlurBackdrop(
+                backdrop = LocalGlassBackdrop.current,
+                active = active,
+                alpha = alpha,
+                maxRadius = 10.dp,
+            )
+            .wyuTopBarContentFade(
+                wallpaper = wallpaper,
+                alpha = alpha,
+                headerTop = headerTop,
+                headerHeight = headerHeight,
+            ),
     )
+}
+
+/**
+ * 顶栏带内的内容渐隐：模糊带画完后，用 [wallpaper] 在 [headerTop]..[headerHeight]
+ * 区间按 [alpha] 线性叠回壁纸（顶部保留 75%，底部 0）。模糊带本身在顶部不透明，
+ * 叠上 75% 壁纸后顶部 ≈ 75% 壁纸 + 25% 模糊带，与 demo 的「内容淡出 75% 再模糊」
+ * 观感一致。离屏范围只有本节点高度（顶栏带），不会像内容层那样覆盖整页。
+ */
+private fun Modifier.wyuTopBarContentFade(
+    wallpaper: Backdrop,
+    alpha: () -> Float,
+    headerTop: Dp,
+    headerHeight: Dp,
+): Modifier = this then WyuTopBarContentFadeElement(wallpaper, alpha, headerTop, headerHeight)
+
+private class WyuTopBarContentFadeElement(
+    val wallpaper: Backdrop,
+    val alpha: () -> Float,
+    val headerTop: Dp,
+    val headerHeight: Dp,
+) : ModifierNodeElement<WyuTopBarContentFadeNode>() {
+    override fun create(): WyuTopBarContentFadeNode =
+        WyuTopBarContentFadeNode(wallpaper, alpha, headerTop, headerHeight)
+
+    override fun update(node: WyuTopBarContentFadeNode) {
+        node.wallpaper = wallpaper
+        node.alpha = alpha
+        node.headerTop = headerTop
+        node.headerHeight = headerHeight
+        node.invalidateDraw()
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "wyuTopBarContentFade"
+        properties["headerTop"] = headerTop
+        properties["headerHeight"] = headerHeight
+    }
+
+    override fun equals(other: Any?): Boolean = this === other || (
+        other is WyuTopBarContentFadeElement &&
+            wallpaper == other.wallpaper &&
+            alpha == other.alpha &&
+            headerTop == other.headerTop &&
+            headerHeight == other.headerHeight
+        )
+
+    override fun hashCode(): Int {
+        var result = wallpaper.hashCode()
+        result = 31 * result + alpha.hashCode()
+        result = 31 * result + headerTop.hashCode()
+        result = 31 * result + headerHeight.hashCode()
+        return result
+    }
+}
+
+private class WyuTopBarContentFadeNode(
+    var wallpaper: Backdrop,
+    var alpha: () -> Float,
+    var headerTop: Dp,
+    var headerHeight: Dp,
+) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
+    private var layoutCoordinates: LayoutCoordinates? = null
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        if (coordinates.isAttached) layoutCoordinates = coordinates
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val reveal = alpha().coerceIn(0f, 1f)
+        if (reveal <= 0f) return
+        val coordinates = layoutCoordinates?.takeIf { it.isAttached } ?: return
+        val top = headerTop.toPx().coerceIn(0f, (size.height - 1f).coerceAtLeast(0f))
+        val bottom = headerHeight.toPx().coerceAtLeast(top + 1f)
+        val fadeHeight = ceil(minOf(size.height, bottom)).coerceAtLeast(1f)
+        val canvas = drawContext.canvas.nativeCanvas
+        val save = canvas.saveLayer(0f, 0f, size.width, fadeHeight, null)
+        try {
+            with(wallpaper) {
+                drawBackdrop(density = this@draw, coordinates = coordinates)
+            }
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = reveal * 0.75f),
+                        Color.White.copy(alpha = 0f),
+                    ),
+                    startY = top,
+                    endY = bottom,
+                ),
+                size = Size(size.width, fadeHeight),
+                blendMode = BlendMode.DstIn,
+            )
+        } finally {
+            canvas.restoreToCount(save)
+        }
+    }
 }
 
 private object WyuNoOpOverscrollEffect : OverscrollEffect {
@@ -701,8 +820,11 @@ fun WyuActionBar(
     // 一镜到底（morph）期间回到页内渲染，让按钮跟着页面遮罩一起缩放。
     val headerPortal = LocalWyuHeaderPortal.current
     val headerRoute = LocalWyuMorphRoute.current
-    val useHeaderOverlay = headerPortal != null && headerRoute != null &&
-        LocalWyuHeaderOverlayActive.current.value
+    // 顶栏玻璃按钮的转场动画永久关闭（2026-12-21 用户要求）：不再交给根层
+    // header overlay 播放固定位置/脉冲缩放/交叉淡入淡出动画，改为页内直接渲染、
+    // 随页面一起平移，即引入该 overlay 之前的行为。需恢复时把下面这行改回原来的
+    // useHeaderOverlay 计算即可。
+    val useHeaderOverlay = false
     val headerSlot = if (useHeaderOverlay) headerPortal!!.slot(headerRoute!!) else null
     val headerOwner = remember(headerRoute) { Any() }
     if (headerSlot != null) {
@@ -747,7 +869,8 @@ fun WyuActionBar(
                 }
                 Box(
                     modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart,
+                    // 折叠标题在顶栏整行水平居中（2026-12-21 用户要求）。
+                    contentAlignment = Alignment.Center,
                 ) {
                     WyuSwitchingTitle(
                         primary = title,
@@ -763,9 +886,10 @@ fun WyuActionBar(
                             val s = 0.92f + 0.08f * p
                             scaleX = s
                             scaleY = s
-                            // 标题左对齐，缩放锚在左边线才不会横向漂移。
                             transformOrigin = TransformOrigin(0f, 0.5f)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                !WyuPerfFlags.on(WyuPerfFlags.TitleBlur)
+                            ) {
                                 val blurPx = 8.dp.toPx() * (1f - p)
                                 clip = blurPx >= 0.5f
                                 renderEffect = if (blurPx >= 0.5f) {
@@ -819,7 +943,9 @@ fun WyuActionBar(
                             transformOrigin = TransformOrigin(0f, 0.5f)
                             scaleX = s
                             scaleY = s
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                !WyuPerfFlags.on(WyuPerfFlags.TitleBlur)
+                            ) {
                                 val blurPx = 6.dp.toPx() * c
                                 clip = blurPx >= 0.5f
                                 renderEffect = if (blurPx >= 0.5f) {
@@ -969,6 +1095,7 @@ internal fun WyuTopBarGlassButton(
                     role = Role.Button
                 },
             enabled = enabled,
+            sampleBackdrop = !WyuPerfFlags.on(WyuPerfFlags.TopBarGlass),
             size = 44.dp,
             content = {
                 Icon(
@@ -1166,7 +1293,11 @@ fun WyuFloatingTabs(
                 compactProgress = compactProgress,
                 compactSize = 48.dp,
                 modifier = Modifier.fillMaxWidth(),
-                backdrop = LocalGlassBackdrop.current,
+                backdrop = if (WyuPerfFlags.on(WyuPerfFlags.NavBarGlass)) {
+                    emptyBackdrop()
+                } else {
+                    LocalGlassBackdrop.current
+                },
             )
         }
         Row(
@@ -1273,12 +1404,14 @@ fun WyuWindowBackdrop(modifier: Modifier = Modifier) {
     val brightnessLight by WyuAppearance.customBrightnessLight.collectAsState()
     val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
     val customDim = wyuCustomWallpaperDim(if (dark) brightnessDark else brightnessLight)
+    val sliding = LocalWyuPageSliding.current
+    val skipWallpaper = sliding && WyuPerfFlags.on(WyuPerfFlags.SkipWallpaperOnSlide)
     Box(
         modifier
             .fillMaxSize()
             .then(
                 when {
-                    customWallpaper != null -> Modifier.drawBehind {
+                    customWallpaper != null && !skipWallpaper -> Modifier.drawBehind {
                         drawWyuImageCover(customWallpaper, customDim)
                     }
 
@@ -1587,18 +1720,29 @@ fun WyuNavigatorBar(
         modifier = modifier.fillMaxWidth().padding(bottom = bottomMargin),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        // 转场期间底栏玻璃冻结成起始帧的渲染结果，不再每帧重跑着色器和它的整屏采样源。
+        // 默认关：实测冻结底栏要多花一次 readback，首帧 GPU 反而更抖；卡片侧同理但
+        // 只在真正采 backdrop 时才触发，Custom 壁纸 / 通透 / 着色主题下才有收益。
+        val navFreezing = WyuPerfFlags.on(WyuPerfFlags.NavBarFreeze) &&
+            (LocalWyuPageSliding.current || WyuMorphPageState.morphActive)
         CompositionLocalProvider(LocalGlassAppearance provides barAppearance) {
-            GlasmioNavigationBar(
-                items = items,
-                selectedKey = selectedIndex,
-                onSelected = onSelect,
-                onReselect = onSelect,
-                onExpand = {},
-                compactProgress = compactProgress,
-                compactSize = 48.dp,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                backdrop = LocalGlassBackdrop.current,
-            )
+            WyuTransitionFreeze(freezing = navFreezing) {
+                GlasmioNavigationBar(
+                    items = items,
+                    selectedKey = selectedIndex,
+                    onSelected = onSelect,
+                    onReselect = onSelect,
+                    onExpand = {},
+                    compactProgress = compactProgress,
+                    compactSize = 48.dp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    backdrop = if (WyuPerfFlags.on(WyuPerfFlags.NavBarGlass)) {
+                        emptyBackdrop()
+                    } else {
+                        LocalGlassBackdrop.current
+                    },
+                )
+            }
         }
     }
 }

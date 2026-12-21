@@ -251,6 +251,14 @@ internal object WyuMorphPageState {
      *  work out where its own visible square sits without knowing anything
      *  about the overlay. Written on the first frame of an opening, cleared once
      *  it lands. */
+    /** True while an opening window paints the whole screen from the captured
+     *  home layers, i.e. the live home underneath is completely invisible.
+     *  Drawing it anyway costs the full home page — every glass card included —
+     *  on the first transition frames, which is what pushes them past budget.
+     *  Flips false the moment BACK interrupts, because from then on the reverse
+     *  shows the real home around the shrinking window. */
+    var homeCoveredByCapture by mutableStateOf(false)
+
     var morphStartRect: Rect? by mutableStateOf(null)
     var morphStartRadius = 0f
     var morphScreenRadius = 0f

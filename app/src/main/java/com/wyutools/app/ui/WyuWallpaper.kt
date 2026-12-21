@@ -11,6 +11,7 @@ import android.graphics.Shader
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.IntOffset
@@ -666,6 +668,57 @@ object WyuAppearance {
         if (result !== source) source.recycle()
         return result
     }
+}
+
+/**
+ * 一镜到底打开时首页壁纸层的 CPU 渲染。
+ *
+ * 与 [WyuWindowBackdrop] 画的是同一套参数（预设渐变，或自定义照片 + 压暗），但直接
+ * 用软件 Canvas 画进位图，不再对整屏 GraphicsLayer 做 GPU→CPU readback。那次
+ * readback 会把 RenderThread 压住十几毫秒，正好压在转场首帧上，是打开时掉帧的最大
+ * 单项（实测首帧 SyncQueued→SyncStart 排队 13ms）。壁纸层在 morph 里只做缩放合成，
+ * 不会放大回原尺寸，半分辨率足够。
+ */
+internal fun renderWyuWallpaperBitmap(
+    wallpaper: WyuWallpaper,
+    dark: Boolean,
+    surface: Color,
+    custom: ImageBitmap?,
+    dim: Float,
+    widthPx: Int,
+    heightPx: Int,
+): Bitmap? {
+    if (widthPx <= 0 || heightPx <= 0) return null
+    val w = (widthPx / 2).coerceAtLeast(1)
+    val h = (heightPx / 2).coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    if (wallpaper == WyuWallpaper.Custom && custom != null && custom.width > 0 && custom.height > 0) {
+        val scale = max(w / custom.width.toFloat(), h / custom.height.toFloat())
+        val dw = custom.width * scale
+        val dh = custom.height * scale
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(
+            custom.asAndroidBitmap(),
+            Rect(0, 0, custom.width, custom.height),
+            RectF((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f),
+            paint,
+        )
+        if (dim > 0f) {
+            canvas.drawColor(Color.Black.copy(alpha = dim.coerceAtMost(0.92f)).toArgb())
+        }
+        return bitmap
+    }
+    val stops = wallpaper.backgroundStops(dark, surface) ?: return null
+    val shader = LinearGradient(
+        0f, 0f, 0f, h.toFloat(),
+        IntArray(stops.size) { stops[it].second.toArgb() },
+        FloatArray(stops.size) { stops[it].first },
+        Shader.TileMode.CLAMP,
+    )
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { this.shader = shader }
+    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+    return bitmap
 }
 
 val LocalWyuWallpaper = staticCompositionLocalOf { WyuWallpaper.Mist }
