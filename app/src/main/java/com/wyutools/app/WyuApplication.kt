@@ -3,6 +3,7 @@ package com.wyutools.app
 import android.app.Application
 import com.wyutools.app.academics.AcademicsViewModel
 import com.wyutools.app.auth.AuthViewModel
+import com.wyutools.app.campus.CampusNetGate
 import com.wyutools.app.campus.CampusViewModel
 import com.wyutools.app.elec.ElecViewModel
 import com.wyutools.app.exam.ExamViewModel
@@ -28,6 +29,8 @@ class WyuApplication : Application() {
         // it has to be known before the first frame paints.
         WyuToolLayoutStore.ensureLoaded(this)
         appScope.launch { WyuAppearance.loadCustomWallpaper(this@WyuApplication) }
+        // 从校园 WLAN 切到流量时自动解除进程级网络绑定，避免全 app 请求走失效接口。
+        CampusNetGate.startWatching(this)
     }
 
     val authViewModel: AuthViewModel by lazy { AuthViewModel(this) }

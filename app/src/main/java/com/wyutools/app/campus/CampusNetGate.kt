@@ -64,6 +64,38 @@ object CampusNetGate {
     }
 
     /**
+     * 进程级网络绑定（bindProcessToNetwork）会让整个 app 的请求都走校园 WLAN。
+     * 从 WLAN 切到流量后那个 Network 已失效，若不解除绑定，所有 OkHttp 请求
+     * 仍从旧接口发出、全部超时，只能靠重启恢复。这里注册默认网络回调：
+     * 一旦不再有 WLAN/以太网（即只剩流量），且当前处于绑定状态，就自动
+     * release，让系统默认网络（流量）接管。只注册一次，随进程存活。
+     */
+    private var watcher: ConnectivityManager.NetworkCallback? = null
+
+    fun startWatching(context: Context) {
+        if (watcher != null) return
+        val cm = connectivity(context) ?: return
+        val app = context.applicationContext
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = onChanged(null)
+            override fun onLost(network: Network) = onChanged(network)
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = onChanged(null)
+            private fun onChanged(lost: Network?) {
+                val current = bound ?: return
+                // 绑定的那个网络丢了，或已无 WLAN/以太网（只剩流量）：
+                // 解除进程绑定，让系统默认网络（流量）接管。
+                // 仍有可用 WLAN/以太网时不动——校园网认证需要保持绑定。
+                if (lost == current || pick(app) == null) release(app)
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(cb)
+            watcher = cb
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
      * Transport of the network currently in use. Deliberately says nothing about
      * whether it works: the system's VALIDATED flag disagrees with reality on
      * campus WLANs (it flips as soon as *any* traffic gets through), so the probe
