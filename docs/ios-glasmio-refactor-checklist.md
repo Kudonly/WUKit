@@ -1136,3 +1136,11 @@
 - `WyuChrome.kt` WyoPageScaffold：导入/调用库现有 `rememberSharedGlassBackdrop(base, source)`（glasmio-glass：SharedGlassBackdrop 把 source LayerBackdrop 压平成共享的 half-resolution sampled textures/full+bottom band，多个consumer共用层缓存；只采样像素降分辨率，轮廓/高光/文字仍原生）。每 page 取 `cardGlassSource = if(sampledPageMoving) backgroundBackdrop else (windowBackdrop as? LayerBackdrop) ?: backgroundBackdrop`，然后 `val sharedCardGlassBackdrop = rememberSharedGlassBackdrop(cardGlassSource, cardGlassSource)`；在现有 CompositionLocalProvider 内 `LocalWyuCardGlassBackdrop provides sharedCardGlassBackdrop`。静止动态卡采样根壁纸共享纹理；slide/morph采样本页随动壁纸层的同一共享栅格，避免每卡重放源DisplayList和嵌套纪录。
 - 预期：一页N张动态玻璃卡由N份各自采样源/图层遍历变为1份共享低清栅格，多张卡只从同一纹理按自身位置/shape执行原生材质；进一步减少A1/A2后的RenderThread/GPU/recordLayer成本。A2倍率仍作用在卡自身材质采样的scale上。未改library源码，使用其0.1.7公开API。
 - 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 17:21:33 pid13132 crash空。本轮只编译安装启/代码审查，没有切Custom Clear/Soft做逐帧或Perfetto前后量化；用户需实测高占用卡片页滚动/普通转场/一镜到底与返回是否更稳，动态玻璃是否仍实时通透且无明显糊/错位，其它非卡片玻璃观感不变。APK `wyu-glassplanC-20261220-1721.apk` 7,055,215B sha256 `dba5089da78b06b2c80aabf0c301f3b034048549097a8310424f69759c9a05e2`。基线9fc6821，未改`.workbuddy`，独立记忆`memory/2026-12-20.md`。
+
+## 72. 电费充值记录 sheet 布局对齐截图（00:42，产物 `wyu-elecrecord-20261224-0042.apk`）
+
+- `RechargeRecordCard`：标题「充值记录」+ 右侧点击范围改为 `WyuPopUpButton` 蓝色「近3个月」上下 chevron（原「时间范围」行去掉）；顶部说明文案删除。
+- 三列统计改 `RechargeStatColumn`（无胶囊底）：合计 / 笔数 / 笔均，标签灰色小字在上，数值 28sp Bold 白色 + 单位灰字基线对齐；合计整数不留小数，笔均四舍五入取整。
+- `RechargeMonthlyBars`：实心 `primary` 柱、宽 28dp、四角 8dp 圆角，柱高 `14+86*ratio`，柱顶数值无货币符号、柱底月份，去掉横向 spacedBy。
+- `RechargeRow`：左列时间（body2 SemiBold）+ 次行 `record.method`（灰色 footnote2），右侧 `+80.00` 两位小数加号加粗；去掉金额胶囊、订单号与「已充值」；不再折叠前 5 条，全部记录直排。图表与列表之间保留 `dividerLine` 分隔线。
+- 删除不再使用的 `formatYuanCompact`。构建成功，自动装机（`Success`，`altdb-2f947b5806609d914bcf97cecd966cd2._adb-tls-connect._tcp`）。未做 UI 验证。

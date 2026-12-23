@@ -753,13 +753,6 @@ private fun RechargeRecordSheet(
                             bottom = sheetPadding.calculateBottomPadding() + 28.dp,
                         ),
                 ) {
-                    Text(
-                        text = "从学校电费系统读取的历史充值，可对照余额判断补电节奏",
-                        style = WyuType.footnote1,
-                        color = WyuColorScheme.current.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                    )
-                    Spacer(Modifier.height(10.dp))
                     RechargeRecordCard(
                         ui = ui,
                         onSelectPeriod = onSelectPeriod,
@@ -781,13 +774,13 @@ private fun RechargeRecordCard(
         glassChildren = true,
         modifier = Modifier.fillMaxWidth(),
         forceSolidGlass = true,
-        insideMargin = PaddingValues(20.dp),
+        insideMargin = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "时间范围",
-                style = WyuType.body1,
-                fontWeight = FontWeight.Medium,
+                text = "充值记录",
+                style = WyuType.title3,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
             RechargePeriodMenu(
@@ -796,94 +789,124 @@ private fun RechargeRecordCard(
                 onSelect = onSelectPeriod,
             )
         }
-        Spacer(Modifier.height(12.dp))
         val error = ui.rechargeError
         when {
-            ui.rechargeLoading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    size = 18.dp,
-                    strokeWidth = 2.dp,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "正在读取充值记录…",
-                    style = WyuType.footnote1,
-                    color = WyuColorScheme.current.onSurfaceVariantSummary,
-                )
-            }
-
-            error != null -> Column {
-                Text(
-                    text = error,
-                    style = WyuType.footnote1,
-                    color = WyuColorScheme.current.error,
-                )
-                TextButton(text = "重试", onClick = onRetry)
-            }
-
-            else -> {
-                val page = ui.recharge
-                if (ui.result == null) {
-                    Text(
-                        text = "查询电费后自动读取充值记录",
-                        style = WyuType.footnote1,
-                        color = WyuColorScheme.current.onSurfaceVariantSummary,
+            ui.rechargeLoading -> {
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(
+                        size = 18.dp,
+                        strokeWidth = 2.dp,
                     )
-                } else if (page == null) {
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "暂无充值记录",
+                        text = "正在读取充值记录…",
                         style = WyuType.footnote1,
-                        color = WyuColorScheme.current.onSurfaceVariantSummary,
-                    )
-                } else if (page.records.isEmpty()) {
-                    Text(
-                        text = "${ui.period.label}内没有充值记录",
-                        style = WyuType.footnote1,
-                        color = WyuColorScheme.current.onSurfaceVariantSummary,
-                    )
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatCell(
-                            label = "充值总额",
-                            value = formatYuan(page.totalAmountYuan),
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatCell(
-                            label = "充值笔数",
-                            value = "${page.total} 笔",
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatCell(
-                            label = "平均每笔",
-                            value = formatYuan(page.averageAmountYuan),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (page.records.count { it.paidAt != null } >= 2) {
-                        Spacer(Modifier.height(16.dp))
-                        RechargeMonthlyBars(records = page.records)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider()
-                    Spacer(Modifier.height(4.dp))
-                    val expanded = remember(ui.period, page.total) { mutableStateOf(false) }
-                    val visible = if (expanded.value) page.records else page.records.take(5)
-                    visible.forEach { RechargeRow(it) }
-                    if (page.records.size > 5) {
-                        TextButton(
-                            text = if (expanded.value) "收起" else "查看全部 ${page.records.size} 条",
-                            onClick = { expanded.value = !expanded.value },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "共 ${page.total} 笔，当前展示 ${page.records.size} 笔；仅显示已成功到账的充值",
-                        style = WyuType.footnote2,
                         color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }
+
+            error != null -> {
+                Spacer(Modifier.height(12.dp))
+                Column {
+                    Text(
+                        text = error,
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.error,
+                    )
+                    TextButton(text = "重试", onClick = onRetry)
+                }
+            }
+
+            else -> {
+                val page = ui.recharge
+                when {
+                    ui.result == null -> {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "查询电费后自动读取充值记录",
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        )
+                    }
+
+                    page == null || page.records.isEmpty() -> {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = if (page == null) "暂无充值记录" else "${ui.period.label}内没有充值记录",
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        )
+                    }
+
+                    else -> {
+                        Spacer(Modifier.height(14.dp))
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            RechargeStatColumn(
+                                label = "合计",
+                                value = formatAmountNumber(page.totalAmountYuan),
+                                unit = "元",
+                                modifier = Modifier.weight(1f),
+                            )
+                            RechargeStatColumn(
+                                label = "笔数",
+                                value = "${page.total}",
+                                unit = "笔",
+                                modifier = Modifier.weight(1f),
+                            )
+                            RechargeStatColumn(
+                                label = "笔均",
+                                value = "${Math.round(page.averageAmountYuan)}",
+                                unit = "元",
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (page.records.count { it.paidAt != null } >= 2) {
+                            Spacer(Modifier.height(16.dp))
+                            RechargeMonthlyBars(records = page.records)
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        HorizontalDivider(
+                            color = WyuColorScheme.current.dividerLine,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        page.records.forEach { RechargeRow(it) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RechargeStatColumn(
+    label: String,
+    value: String,
+    unit: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
+        )
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = value,
+                style = WyuType.headline1.copy(fontSize = 28.sp, lineHeight = 32.sp),
+                fontWeight = FontWeight.Bold,
+                color = WyuColorScheme.current.onSurface,
+            )
+            Spacer(Modifier.width(2.dp))
+            Text(
+                text = unit,
+                style = WyuType.footnote1,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
         }
     }
 }
@@ -1482,44 +1505,43 @@ private fun RechargeRow(record: ElecRechargeRecord) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = WyuColorScheme.current.primaryContainer.copy(alpha = 0.55f),
-            contentColor = WyuColorScheme.current.onPrimaryContainer,
-        ) {
-            Text(
-                text = formatYuan(record.amountYuan),
-                style = WyuType.footnote1,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = record.method,
+                text = formatRechargeTime(record),
                 style = WyuType.body2,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
+                color = WyuColorScheme.current.onSurface,
             )
+            Spacer(Modifier.height(2.dp))
             Text(
-                text = "${formatRechargeTime(record)} · 订单 ${shortOrderCode(record.orderCode)}",
+                text = record.method,
                 style = WyuType.footnote2,
                 color = WyuColorScheme.current.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
-            text = "已充值",
-            style = WyuType.footnote2,
-            color = WyuColorScheme.current.primary,
+            text = formatSignedAmount(record.amountYuan),
+            style = WyuType.body1,
+            fontWeight = FontWeight.Bold,
+            color = WyuColorScheme.current.onSurface,
         )
     }
 }
+
+/** 统计大数字：整数不留小数，非整数最多两位。 */
+private fun formatAmountNumber(value: Double): String =
+    if (value == value.toLong().toDouble()) "${value.toLong()}"
+    else String.format(Locale.CHINA, "%.2f", value).trimEnd('0').trimEnd('.')
+
+/** 列表金额带正号，固定两位小数，如 +80.00。 */
+private fun formatSignedAmount(value: Double): String =
+    String.format(Locale.CHINA, "+%.2f", value)
 
 private data class RechargeMonthBar(val label: String, val amountYuan: Double)
 
@@ -1532,13 +1554,13 @@ private fun RechargeMonthlyBars(records: List<ElecRechargeRecord>) {
         Text(
             text = "按月充值",
             style = WyuType.title4,
+            fontWeight = FontWeight.Bold,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(150.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             bars.forEach { bar ->
@@ -1550,27 +1572,23 @@ private fun RechargeMonthlyBars(records: List<ElecRechargeRecord>) {
                     verticalArrangement = Arrangement.Bottom,
                 ) {
                     Text(
-                        text = formatYuanCompact(bar.amountYuan),
+                        text = formatAmountNumber(bar.amountYuan),
                         style = WyuType.footnote2,
                         color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                     Spacer(Modifier.height(4.dp))
                     Box(
                         modifier = Modifier
-                            .width(26.dp)
-                            .height((12 + 70 * (bar.amountYuan / maxAmount)).dp)
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = 8.dp,
-                                    topEnd = 8.dp,
-                                ),
-                            )
-                            .background(WyuColorScheme.current.primary.copy(alpha = 0.75f)),
+                            .width(28.dp)
+                            .height((14 + 86 * (bar.amountYuan / maxAmount)).dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(WyuColorScheme.current.primary),
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = bar.label,
                         style = WyuType.footnote2,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -1598,10 +1616,6 @@ private fun shortOrderCode(code: String): String {
     if (code.isBlank()) return "—"
     return if (code.length > 12) "…${code.takeLast(12)}" else code
 }
-
-private fun formatYuanCompact(value: Double): String =
-    if (value == value.toLong().toDouble()) "¥${value.toLong()}"
-    else String.format(Locale.CHINA, "¥%.1f", value)
 
 @Composable
 private fun HistoryCard(history: List<ElecSnapshot>, stats: ElecStats) {
