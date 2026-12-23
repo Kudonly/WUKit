@@ -129,7 +129,6 @@ import androidx.navigation3.runtime.NavEntry
 import com.wyutools.app.ui.AuthLoginScreen
 import com.wyutools.app.ui.CampusAccountsScreen
 import com.wyutools.app.ui.CampusScreen
-import com.wyutools.app.ui.CommonCardsScreen
 import com.wyutools.app.ui.ElecScreen
 import com.wyutools.app.ui.EvalScreen
 import com.wyutools.app.ui.ExamScreen
@@ -143,7 +142,6 @@ import com.wyutools.app.ui.LxtScreen
 import com.wyutools.app.ui.PhysicalScreen
 import com.wyutools.app.ui.ROUTE_CAMPUS
 import com.wyutools.app.ui.ROUTE_CAMPUS_ACCOUNTS
-import com.wyutools.app.ui.ROUTE_COMMON
 import com.wyutools.app.ui.ROUTE_EVAL
 import com.wyutools.app.ui.ROUTE_SETTINGS
 import com.wyutools.app.ui.ROUTE_SETTINGS_EXPERIMENTAL
@@ -349,7 +347,7 @@ fun WyuApp(
     }
 
     val morphRoutes = remember {
-        WyuTool.entries.map { it.route }.toSet() + ROUTE_COMMON
+        WyuTool.entries.map { it.route }.toSet()
     }
 
     val cardSnapshots = remember { mutableMapOf<String, SharedCardSnapshot>() }
@@ -1300,7 +1298,6 @@ fun WyuApp(
                         onLogin = { openSubpage("me/login") },
                         onOpenJxgl = { openSubpage("me/jxgl") },
                         onOpenSettings = { openTool(ROUTE_SETTINGS, null, WyuMorphStyle.Tile) },
-                        onOpenCommon = { openTool(ROUTE_COMMON, null, WyuMorphStyle.Tile) },
                     )
                 }
             }
@@ -1344,11 +1341,6 @@ fun WyuApp(
                     ROUTE_SETTINGS_EXPERIMENTAL -> {
                 WyuRoutePage {
                     ExperimentalScreen(onBack = goBack)
-                }
-            }
-                    ROUTE_COMMON -> {
-                WyuRoutePage {
-                    CommonCardsScreen(onBack = { closeTool(ROUTE_COMMON) })
                 }
             }
                     ROUTE_CAMPUS -> {

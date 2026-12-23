@@ -52,7 +52,6 @@ fun HomeScreen(
     onLogin: () -> Unit,
     onOpenJxgl: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenCommon: () -> Unit,
 ) {
     // Tabs switch by tap only: the home page no longer scrolls horizontally.
     // The transition matches the Glasmio demo root-tab crossfade.
@@ -78,7 +77,10 @@ fun HomeScreen(
     val authUi by authVm.ui.collectAsState()
     val layout by WyuToolLayoutStore.state.collectAsState()
     var moreEditing by remember { mutableStateOf(false) }
-    BackHandler(enabled = moreEditing) { moreEditing = false }
+    var showCommonSheet by remember { mutableStateOf(false) }
+    BackHandler(enabled = showCommonSheet || moreEditing) {
+        if (showCommonSheet) showCommonSheet = false else moreEditing = false
+    }
     val now = rememberCurrentMinute()
     val today = now.toLocalDate()
     val context = LocalContext.current
@@ -157,7 +159,7 @@ fun HomeScreen(
                                 0 -> WyuTopBarIconButton(
                                     icon = Icons.Outlined.DashboardCustomize,
                                     contentDescription = "常用卡片显示",
-                                    onClick = onOpenCommon,
+                                    onClick = { showCommonSheet = true },
                                 )
 
                                 1 -> WyuTopBarIconButton(
@@ -220,6 +222,10 @@ fun HomeScreen(
                 }
             }
         }
+        CommonCardsSheet(
+            visible = showCommonSheet,
+            onDismiss = { showCommonSheet = false },
+        )
     }
 }
 

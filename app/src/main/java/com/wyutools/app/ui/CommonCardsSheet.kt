@@ -24,9 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,6 +59,15 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
+import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
+import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
+import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
+import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetOpaqueBackground
+import io.github.neoruaa.glasmio.ui.rememberGlasmioSheetState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -127,9 +139,22 @@ private sealed interface CommonItem {
  * lift; on release it flies home along a decelerating curve.
  */
 @Composable
-fun CommonCardsScreen(onBack: () -> Unit) {
+internal fun CommonCardsSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+) {
     val scroll = rememberScrollState()
-    val fraction = rememberWyuCollapseFraction(scroll)
+    // 与其他 sheet 一致：顶栏渐进模糊随内容滚动淡入。
+    val edgeProgress by remember(scroll) {
+        derivedStateOf { (scroll.value / 80f).coerceIn(0f, 1f) }
+    }
+    // 常用卡片编辑需要一眼看全两列列表，直接完全展开，不走 50% 半档。
+    val sheetState = rememberGlasmioSheetState(
+        skipPartiallyExpanded = true,
+        initialValue = GlasmioSheetValue.Large,
+    )
+    val originalGlassAppearance = LocalGlassAppearance.current
+    val sheetGlassAppearance = originalGlassAppearance.copy(reduceTransparency = true)
     val layout by WyuToolLayoutStore.state.collectAsState()
     val commonTools = layout.commonTools
     // Ordered by the stored layout so a card dropped into 更多 keeps the slot it
@@ -239,34 +264,55 @@ fun CommonCardsScreen(onBack: () -> Unit) {
         tick()
     }
 
-    WyuPageScaffold(
-        progress = { fraction.value },
-        maskCollapseHeight = WyuLargeTitleHeight,
-        topBar = {
-            WyuActionBar(
-                title = "常用卡片",
-                collapsedFraction = { fraction.value },
-                navigationIcon = {
-                    WyuTopBarIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
-                        onClick = onBack,
+    // 外壳与其它 sheet 同一套规则：不透明纯色外壳，顶栏取纯色 appearance，
+    // 内容恢复原玻璃 appearance、按钮纯色、卡片 forceSolidGlass。
+    CompositionLocalProvider(
+        LocalGlasmioSheetOpaqueBackground provides true,
+        LocalGlassAppearance provides sheetGlassAppearance,
+    ) {
+        GlasmioBottomSheet(
+            visible = visible,
+            skipPartiallyExpanded = true,
+            sheetState = sheetState,
+            onDismissRequest = onDismiss,
+            backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+            topBarBlurProgress = edgeProgress,
+            topBar = {
+                CompositionLocalProvider(LocalGlassAppearance provides sheetGlassAppearance) {
+                    GlasmioSheetTopToolbar(
+                        title = "常用卡片",
+                        actions = {
+                            GlasmioSheetToolbarButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "关闭",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
                     )
-                },
-            )
-        },
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .onGloballyPositioned { boxTop = it.positionInRoot().y },
+                }
+            },
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scroll)
-                    .padding(top = padding.calculateTopPadding()),
+            CompositionLocalProvider(
+                LocalWyuSolidButtons provides true,
+                LocalGlassAppearance provides originalGlassAppearance,
             ) {
+                val sheetPadding = LocalGlasmioSheetContentPadding.current
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { boxTop = it.positionInRoot().y },
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scroll)
+                            .padding(
+                                top = sheetPadding.calculateTopPadding() + 8.dp,
+                                bottom = sheetPadding.calculateBottomPadding() + 28.dp,
+                            ),
+                    ) {
                 SmallTitle(
                     text = "显示的卡片",
                     // 与顶栏大标题同一条左边线（卡片仍在 16dp 页边距上）。
@@ -402,12 +448,15 @@ fun CommonCardsScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = WyuCardCornerRadius,
                         insideMargin = PaddingValues(0.dp),
+                        forceSolidGlass = true,
                     ) {
                         ToolRow(
                             tool = dragged,
                             handle = { _ -> DragHandle(active = lift > 0.5f) },
                         )
                     }
+                }
+            }
                 }
             }
         }
@@ -442,6 +491,7 @@ private fun ToolCardRow(
                 .alpha(if (dragging) 0f else 1f),
             cornerRadius = WyuCardCornerRadius,
             insideMargin = PaddingValues(0.dp),
+            forceSolidGlass = true,
         ) {
             ToolRow(
                 tool = tool,
