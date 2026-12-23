@@ -15,7 +15,7 @@ struct LxtView: View {
             if store.loggedIn {
                 mergedBalanceCard
                 Text("账号使用乐校园通，充值请到支付宝")
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
             } else {
@@ -24,7 +24,7 @@ struct LxtView: View {
 
             if let message = store.message, !message.isEmpty {
                 Text(message)
-                    .font(.system(size: 12))
+                    .wkFont(size: 12)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
             }
@@ -96,15 +96,15 @@ struct LxtView: View {
                         Circle()
                             .fill(settings.accentColor.opacity(0.16))
                         Image(systemName: "drop.fill")
-                            .font(.system(size: 19, weight: .medium))
+                            .wkFont(size: 19, weight: .medium)
                             .foregroundStyle(settings.accentColor)
                     }
                     .frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("登录洗澡")
-                            .font(.system(size: 20, weight: .semibold))
+                            .wkFont(size: 20, weight: .semibold)
                         Text("使用乐校通账号登录")
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -123,10 +123,10 @@ struct LxtView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: store.rememberPassword ? "checkmark.square.fill" : "square")
-                            .font(.system(size: 18))
+                            .wkFont(size: 18)
                             .foregroundStyle(store.rememberPassword ? settings.accentColor : .secondary)
                         Text("记住密码")
-                            .font(.system(size: 14))
+                            .wkFont(size: 14)
                             .foregroundStyle(.primary)
                         Spacer()
                     }
@@ -142,7 +142,7 @@ struct LxtView: View {
                         set: { store.captchaCode = String($0.filter(\.isNumber).prefix(5)) }
                     ))
                     .keyboardType(.numberPad)
-                    .font(.system(size: 16, weight: .medium))
+                    .wkFont(size: 16, weight: .medium)
                     .padding(.horizontal, 12)
                     .frame(height: 48)
                     .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -162,7 +162,7 @@ struct LxtView: View {
                                 ProgressView().controlSize(.small)
                             } else {
                                 Text("获取验证码")
-                                    .font(.system(size: 12))
+                                    .wkFont(size: 12)
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -177,13 +177,13 @@ struct LxtView: View {
                 .padding(.top, 4)
 
                 Text("看不清？点击图片换一张")
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.secondary)
                     .padding(.top, 6)
 
                 if let error = store.loginError, !error.isEmpty {
                     Text(error)
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.red)
                         .padding(.top, 12)
                 }
@@ -195,12 +195,12 @@ struct LxtView: View {
                         if store.loginBusy {
                             ProgressView()
                                 .controlSize(.small)
-                                .tint(.white)
+                                .tint(settings.onAccentColor)
                         }
                         Text(store.loginBusy ? "登录中…" : "登录")
-                            .font(.system(size: 16, weight: .semibold))
+                            .wkFont(size: 16, weight: .semibold)
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(settings.onAccentColor)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
                     .background(settings.accentColor.gradient, in: Capsule())
@@ -211,7 +211,7 @@ struct LxtView: View {
                 .padding(.top, 20)
 
                 Text("密码仅用于向热水平台换取登录凭证；勾选记住密码后使用系统密钥库加密保存在本机。")
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
@@ -234,7 +234,7 @@ struct LxtView: View {
                     ))
                 }
             }
-            .font(.system(size: 16, weight: .medium))
+            .wkFont(size: 16, weight: .medium)
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
 
@@ -242,7 +242,7 @@ struct LxtView: View {
                 passwordVisible.toggle()
             } label: {
                 Image(systemName: passwordVisible ? "eye.slash" : "eye")
-                    .font(.system(size: 16, weight: .medium))
+                    .wkFont(size: 16, weight: .medium)
                     .foregroundStyle(.secondary)
                     .frame(width: 32, height: 32)
             }
@@ -288,7 +288,7 @@ struct LxtView: View {
 
                 if let error = store.hotError {
                     Text(error)
-                        .font(.system(size: 15))
+                        .wkFont(size: 15)
                         .foregroundStyle(.red)
                         .padding(.top, 6)
                 } else {
@@ -302,7 +302,7 @@ struct LxtView: View {
                 }
 
                 Text(valveFootnote(device: device, supported: remoteSupported))
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.secondary)
                     .padding(.top, 14)
 
@@ -313,17 +313,17 @@ struct LxtView: View {
                         if store.valveOpening {
                             ProgressView()
                                 .controlSize(.small)
-                                .tint(.white)
+                                .tint(settings.onAccentColor)
                             Text("正在开阀…")
-                                .font(.system(size: 16, weight: .semibold))
+                                .wkFont(size: 16, weight: .semibold)
                         } else {
                             Image(systemName: "drop.fill")
-                                .font(.system(size: 15, weight: .semibold))
+                                .wkFont(size: 15, weight: .semibold)
                             Text("热水开阀")
-                                .font(.system(size: 16, weight: .semibold))
+                                .wkFont(size: 16, weight: .semibold)
                         }
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(settings.onAccentColor)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
                     .background(settings.accentColor.gradient, in: Capsule())
@@ -337,7 +337,7 @@ struct LxtView: View {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text("正在确认热水阀状态…")
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.top, 10)
@@ -360,13 +360,13 @@ struct LxtView: View {
             BalanceAmount(cents: nil)
         } else if let error, !error.isEmpty {
             Text(error)
-                .font(.system(size: 15))
+                .wkFont(size: 15)
                 .foregroundStyle(.red)
         } else if busy && cents == nil {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text("正在读取余额…")
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.secondary)
             }
         } else {
@@ -386,7 +386,7 @@ struct LxtView: View {
             .keyboardType(.numbersAndPunctuation)
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
-            .font(.system(size: 16, weight: .medium))
+            .wkFont(size: 16, weight: .medium)
             .padding(.horizontal, 12)
             .frame(height: 48)
             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -402,9 +402,9 @@ private struct BalanceTitle: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 20, weight: .semibold))
+                .wkFont(size: 20, weight: .semibold)
             Text(room ?? "未绑定宿舍")
-                .font(.system(size: 14))
+                .wkFont(size: 14)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .padding(.horizontal, 8)
@@ -414,7 +414,7 @@ private struct BalanceTitle: View {
             Spacer(minLength: 0)
             Button(action: onEdit) {
                 Text("修改")
-                    .font(.system(size: 13, weight: .medium))
+                    .wkFont(size: 13, weight: .medium)
                     .foregroundStyle(settings.accentColor)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -431,11 +431,11 @@ private struct BalanceAmount: View {
     var body: some View {
         HStack(alignment: .lastTextBaseline, spacing: 4) {
             Text(cents.map { String(format: "%.2f", Double($0) / 100) } ?? "—")
-                .font(.system(size: 48, weight: .bold, design: .rounded))
+                .wkFont(size: 48, weight: .bold, design: .rounded)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text("元")
-                .font(.system(size: 13, weight: .medium))
+                .wkFont(size: 13, weight: .medium)
                 .foregroundStyle(.secondary)
         }
     }
@@ -452,7 +452,7 @@ private struct ValveUsingCapsule: View {
                     .fill(Color.green.opacity(0.85))
                     .frame(width: 6, height: 6)
                 Text("使用中 · 已约 \(minutes) 分钟")
-                    .font(.system(size: 12, weight: .semibold))
+                    .wkFont(size: 12, weight: .semibold)
                     .lineLimit(1)
             }
             .foregroundStyle(.primary)
@@ -487,13 +487,13 @@ struct LxtBindSheet: View {
                 Spacer()
                 VStack(spacing: 8) {
                     Text(store.bindError ?? "该层级暂无可选内容")
-                        .font(.system(size: 15))
+                        .wkFont(size: 15)
                         .foregroundStyle(store.bindError != nil ? Color.red : Color.secondary)
                         .multilineTextAlignment(.center)
                     Button("重新加载") {
                         Task { await store.goBindLevel(store.bindLevel) }
                     }
-                    .font(.system(size: 14, weight: .semibold))
+                    .wkFont(size: 14, weight: .semibold)
                     .foregroundStyle(settings.accentColor)
                 }
                 .padding(24)
@@ -503,7 +503,7 @@ struct LxtBindSheet: View {
                     VStack(alignment: .leading, spacing: 10) {
                         if let caption {
                             Text(caption)
-                                .font(.system(size: 13))
+                                .wkFont(size: 13)
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 2)
@@ -547,7 +547,7 @@ struct LxtBindSheet: View {
                     Task { await store.goBindLevel(store.bindLevel - 1) }
                 } label: {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
+                        .wkFont(size: 16, weight: .semibold)
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
@@ -558,7 +558,7 @@ struct LxtBindSheet: View {
 
             Spacer()
             Text(sheetTitle)
-                .font(.system(size: 17, weight: .semibold))
+                .wkFont(size: 17, weight: .semibold)
                 .lineLimit(1)
             Spacer()
 
@@ -566,7 +566,7 @@ struct LxtBindSheet: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .semibold))
+                    .wkFont(size: 15, weight: .semibold)
                     .frame(width: 36, height: 36)
             }
             .buttonStyle(.plain)
@@ -614,16 +614,16 @@ struct LxtBindSheet: View {
         } label: {
             HStack(spacing: 8) {
                 Text(node.name)
-                    .font(.system(size: 17, weight: .medium))
+                    .wkFont(size: 17, weight: .medium)
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if selected {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 14, weight: .semibold))
+                        .wkFont(size: 14, weight: .semibold)
                         .foregroundStyle(settings.accentColor)
                 }
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .wkFont(size: 13, weight: .semibold)
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 18)
@@ -640,14 +640,14 @@ struct LxtBindSheet: View {
         } label: {
             HStack(spacing: 6) {
                 Text(node.name)
-                    .font(.system(size: 15, weight: .medium))
+                    .wkFont(size: 15, weight: .medium)
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if selected {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 13, weight: .semibold))
+                        .wkFont(size: 13, weight: .semibold)
                         .foregroundStyle(settings.accentColor)
                 }
             }
@@ -675,24 +675,24 @@ struct LxtBindSheet: View {
 
         return VStack(alignment: .leading, spacing: 0) {
             Text("已选宿舍：\(room.name)")
-                .font(.system(size: 17, weight: .semibold))
+                .wkFont(size: 17, weight: .semibold)
 
             Group {
                 if !store.bindMachineChecked {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text(store.bindForValve ? "正在查询房间热水机…" : "正在查询房间水表…")
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                     }
                     .padding(.top, 4)
                 } else if let machine {
                     Text("\(store.bindForValve ? "热水机：" : "冷水表：")\(machine.machineId)\(machine.deviceMac.isEmpty ? "" : "  ·  \(machine.deviceMac)")")
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.secondary)
                         .padding(.top, 4)
                 } else {
                     Text(store.bindError ?? (store.bindForValve ? "该房间未查询到热水机，无法绑定" : "该房间未查询到冷水表，无法绑定"))
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
@@ -701,14 +701,14 @@ struct LxtBindSheet: View {
 
             if let error = store.bindError, !error.isEmpty, machine != nil {
                 Text(error)
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.red)
                     .padding(.top, 4)
             }
 
             if valveUnsupported || valveIncomplete {
                 Text(valveIncomplete ? "设备信息不完整，无法绑定" : "该设备不支持远程开阀，请现场操作")
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.red)
                     .padding(.top, 4)
             }
@@ -719,8 +719,8 @@ struct LxtBindSheet: View {
                 }
             } label: {
                 Text("确认绑定")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .wkFont(size: 16, weight: .semibold)
+                    .foregroundStyle(settings.onAccentColor)
                     .frame(maxWidth: .infinity)
                     .frame(height: 46)
                     .background(settings.accentColor.gradient, in: Capsule())

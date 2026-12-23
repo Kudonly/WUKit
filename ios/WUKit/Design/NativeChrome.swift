@@ -15,9 +15,9 @@ extension View {
         #endif
     }
 
-    /// 详情页整页铺开，底栏让位——和 Android 的整页打开一致。
+    /// 详情页整页铺开；底栏已改为根页面内悬浮胶囊，这里保留为无操作占位。
     func wkFullScreenDetail() -> some View {
-        toolbar(.hidden, for: .tabBar)
+        self
     }
 }
 
@@ -30,7 +30,8 @@ struct WKToolbarIcon: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
+                .wkFont(size: 16, weight: .semibold)
+                .foregroundStyle(.primary)
                 .frame(width: 28, height: 28)
         }
         .accessibilityLabel(label)
@@ -51,12 +52,12 @@ struct WKProminentButton: View {
             HStack(spacing: 8) {
                 if let symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: 15, weight: .semibold))
+                        .wkFont(size: 15, weight: .semibold)
                 }
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .wkFont(size: 16, weight: .semibold)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(settings.onAccentColor)
             .frame(maxWidth: .infinity)
             .frame(height: 50)
             .background(settings.accentColor.gradient, in: Capsule())

@@ -96,63 +96,33 @@ enum WKCardStyle: String, CaseIterable, Identifiable {
     }
 }
 
-/// 强调色：跟随系统蓝，也可以换成别的。
-enum WKAccent: String, CaseIterable, Identifiable {
-    case blue
-    case indigo
-    case teal
-    case green
-    case orange
-    case pink
-    case graphite
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .blue: return "蓝色"
-        case .indigo: return "靛蓝"
-        case .teal: return "青色"
-        case .green: return "绿色"
-        case .orange: return "橙色"
-        case .pink: return "粉色"
-        case .graphite: return "石墨"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .blue: return Color(hex: 0x2F6BFF)
-        case .indigo: return Color(hex: 0x6A5AE0)
-        case .teal: return Color(hex: 0x1F9C96)
-        case .green: return Color(hex: 0x2E9E5B)
-        case .orange: return Color(hex: 0xE08616)
-        case .pink: return Color(hex: 0xD94F8E)
-        case .graphite: return Color(hex: 0x5B6470)
-        }
-    }
-}
-
 /// 全局外观与偏好。和 Android 的 WyuAppearance + WyuToolLayoutStore 对齐，
 /// 只是这里用 @Observable + UserDefaults，SwiftUI 直接读。
 @Observable
 final class AppSettings {
     static let shared = AppSettings()
 
+    /// 字号：0 表示跟随系统，其余是绝对缩放（1.0 = 标准）。
+    static let textScaleFollowSystem = 0.0
+    static let textScaleMin = 0.85
+    static let textScaleMax = 1.40
+    static let brightnessDefaultDark = 0.6
+
     private enum Key {
         static let themeMode = "wk.appearance.themeMode"
         static let wallpaper = "wk.appearance.wallpaper"
         static let cardStyle = "wk.appearance.cardStyle"
-        static let accent = "wk.appearance.accent"
-        static let glassStrength = "wk.appearance.glassStrength"
-        static let wallpaperBrightness = "wk.appearance.wallpaperBrightness"
+        static let legacyBrightness = "wk.appearance.wallpaperBrightness"
+        static let brightnessLight = "wk.appearance.wallpaperBrightnessLight"
+        static let brightnessDark = "wk.appearance.wallpaperBrightnessDark"
+        static let textScale = "wk.appearance.textScale"
+        static let paletteScheme = "wk.appearance.paletteScheme"
+        static let monetSeed = "wk.appearance.monetSeed"
         static let common = "wk.layout.common"
         static let more = "wk.layout.more"
-        static let showWeekend = "wk.schedule.showWeekend"
-        static let doublePeriod = "wk.schedule.doublePeriod"
+        static let smartWeekend = "wk.schedule.smartWeekend"
+        static let weekendHintSeen = "wk.schedule.weekendHintSeen"
         static let demoMode = "wk.profile.demoMode"
-        static let reminderOn = "wk.reminder.on"
-        static let reminderLead = "wk.reminder.lead"
     }
 
     private static let defaultCommon: [WKTool] = [.schedule, .today, .lxt, .elec, .gym]
@@ -172,38 +142,36 @@ final class AppSettings {
         didSet { defaults.set(cardStyle.rawValue, forKey: Key.cardStyle) }
     }
 
-    var accent: WKAccent {
-        didSet { defaults.set(accent.rawValue, forKey: Key.accent) }
+    /// 自定义壁纸亮度：浅色深色各存一份（0.5…1）。
+    var wallpaperBrightnessLight: Double {
+        didSet { defaults.set(wallpaperBrightnessLight, forKey: Key.brightnessLight) }
     }
 
-    /// 液态玻璃的着色强度（0…1）。0 是纯系统玻璃，越大越吃强调色。
-    var glassStrength: Double {
-        didSet { defaults.set(glassStrength, forKey: Key.glassStrength) }
+    var wallpaperBrightnessDark: Double {
+        didSet { defaults.set(wallpaperBrightnessDark, forKey: Key.brightnessDark) }
     }
 
-    /// 自定义壁纸亮度（0.5…1），深色浅色各存一份，这里只存当前模式在读的那份。
-    var wallpaperBrightness: Double {
-        didSet { defaults.set(wallpaperBrightness, forKey: Key.wallpaperBrightness) }
+    /// 应用内字号。0 = 跟随系统；其余是绝对缩放。
+    var textScale: Double {
+        didSet { defaults.set(textScale, forKey: Key.textScale) }
     }
 
-    var showWeekend: Bool {
-        didSet { defaults.set(showWeekend, forKey: Key.showWeekend) }
+    var paletteScheme: WKPaletteScheme {
+        didSet { defaults.set(paletteScheme.rawValue, forKey: Key.paletteScheme) }
     }
 
-    var doublePeriod: Bool {
-        didSet { defaults.set(doublePeriod, forKey: Key.doublePeriod) }
+    /// 从自定义壁纸量化出的取色种子（ARGB）。
+    private(set) var monetSeed: UInt32?
+
+    /// 智能周末：默认开启，关闭时固定显示七天。
+    var smartWeekend: Bool {
+        didSet { defaults.set(smartWeekend, forKey: Key.smartWeekend) }
     }
+
+    private(set) var weekendHintSeen: Bool
 
     var demoMode: Bool {
         didSet { defaults.set(demoMode, forKey: Key.demoMode) }
-    }
-
-    var reminderOn: Bool {
-        didSet { defaults.set(reminderOn, forKey: Key.reminderOn) }
-    }
-
-    var reminderLead: Int {
-        didSet { defaults.set(reminderLead, forKey: Key.reminderLead) }
     }
 
     /// 常用页卡片，顺序就是显示顺序。
@@ -228,7 +196,6 @@ final class AppSettings {
         if let kind = WKWallpaperKind(rawValue: storedWallpaper) {
             wallpaper = kind
         } else if ["jade", "dusk", "aurora"].contains(storedWallpaper) {
-            // 旧的青岚 / 晚霞 / 极光并入「性能」预设。
             wallpaper = .performance
         } else {
             wallpaper = .mist
@@ -247,14 +214,25 @@ final class AppSettings {
         default:
             cardStyle = .plain
         }
-        accent = WKAccent(rawValue: d.string(forKey: Key.accent) ?? "") ?? .blue
-        glassStrength = d.object(forKey: Key.glassStrength) as? Double ?? 0.55
-        wallpaperBrightness = d.object(forKey: Key.wallpaperBrightness) as? Double ?? 1.0
-        showWeekend = d.object(forKey: Key.showWeekend) as? Bool ?? true
-        doublePeriod = d.object(forKey: Key.doublePeriod) as? Bool ?? true
+        let legacyBrightness = d.object(forKey: Key.legacyBrightness) as? Double
+        wallpaperBrightnessLight = ((d.object(forKey: Key.brightnessLight) as? Double) ?? legacyBrightness ?? 1.0)
+            .clamped(to: 0.5...1)
+        wallpaperBrightnessDark = ((d.object(forKey: Key.brightnessDark) as? Double) ?? Self.brightnessDefaultDark)
+            .clamped(to: 0.5...1)
+        if d.object(forKey: Key.textScale) != nil {
+            textScale = Self.quantizeTextScale(d.object(forKey: Key.textScale) as? Double ?? 0)
+        } else {
+            textScale = Self.textScaleFollowSystem
+        }
+        paletteScheme = WKPaletteScheme(rawValue: d.string(forKey: Key.paletteScheme) ?? "") ?? .expressive
+        if let storedSeed = d.object(forKey: Key.monetSeed) as? NSNumber, storedSeed.uint32Value != 0 {
+            monetSeed = storedSeed.uint32Value
+        } else {
+            monetSeed = nil
+        }
+        smartWeekend = d.object(forKey: Key.smartWeekend) as? Bool ?? true
+        weekendHintSeen = d.bool(forKey: Key.weekendHintSeen)
         demoMode = d.object(forKey: Key.demoMode) as? Bool ?? true
-        reminderOn = d.object(forKey: Key.reminderOn) as? Bool ?? false
-        reminderLead = d.object(forKey: Key.reminderLead) as? Int ?? 15
 
         let storedCommon = (d.array(forKey: Key.common) as? [String])?.compactMap(WKTool.init(rawValue:))
         let storedMore = (d.array(forKey: Key.more) as? [String])?.compactMap(WKTool.init(rawValue:))
@@ -272,6 +250,28 @@ final class AppSettings {
         if wallpaper == .custom && customWallpaper == nil {
             wallpaper = .mist
         }
+        if monetSeed == nil, let image = customWallpaper {
+            let seed = WKThemePalette.seed(from: image)
+            monetSeed = seed
+            if let seed {
+                defaults.set(NSNumber(value: seed), forKey: Key.monetSeed)
+            }
+        }
+    }
+
+    // MARK: - 字号
+
+    static func quantizeTextScale(_ scale: Double) -> Double {
+        if scale <= textScaleFollowSystem { return textScaleFollowSystem }
+        let rounded = (scale * 100).rounded() / 100
+        return rounded.clamped(to: textScaleMin...textScaleMax)
+    }
+
+    func setTextScale(_ scale: Double) {
+        let target = Self.quantizeTextScale(scale)
+        if textScale != target {
+            textScale = target
+        }
     }
 
     // MARK: - 壁纸
@@ -283,16 +283,95 @@ final class AppSettings {
 
     func setCustomWallpaper(_ image: UIImage) {
         let scaled = image.wkScaled(maxSide: 2560)
-        guard let data = scaled.jpegData(compressionQuality: 0.88) else { return }
+        guard let data = scaled.jpegData(compressionQuality: 0.90) else { return }
         try? data.write(to: Self.customWallpaperURL, options: .atomic)
         customWallpaper = scaled
+        applyMonetSeed(WKThemePalette.seed(from: scaled))
         wallpaper = .custom
     }
 
     func clearCustomWallpaper() {
         try? FileManager.default.removeItem(at: Self.customWallpaperURL)
         customWallpaper = nil
+        applyMonetSeed(nil)
         if wallpaper == .custom { wallpaper = .mist }
+    }
+
+    private func applyMonetSeed(_ seed: UInt32?) {
+        monetSeed = seed
+        if let seed {
+            defaults.set(NSNumber(value: seed), forKey: Key.monetSeed)
+        } else {
+            defaults.removeObject(forKey: Key.monetSeed)
+        }
+    }
+
+    func setWallpaper(_ kind: WKWallpaperKind) {
+        if kind == .custom && !hasCustomWallpaper { return }
+        if wallpaper != kind {
+            wallpaper = kind
+        }
+    }
+
+    func wallpaperBrightness(dark: Bool) -> Double {
+        (dark ? wallpaperBrightnessDark : wallpaperBrightnessLight).clamped(to: 0.5...1)
+    }
+
+    func setCustomBrightness(_ brightness: Double, dark: Bool) {
+        let clamped = brightness.clamped(to: 0.5...1)
+        if dark {
+            if wallpaperBrightnessDark != clamped { wallpaperBrightnessDark = clamped }
+        } else if wallpaperBrightnessLight != clamped {
+            wallpaperBrightnessLight = clamped
+        }
+    }
+
+    /// 自定义壁纸压暗程度，与 Android 的 wyuCustomWallpaperDim 一致。
+    func wallpaperDim(dark: Bool) -> Double {
+        (1 - wallpaperBrightness(dark: dark)).clamped(to: 0...0.92)
+    }
+
+    // MARK: - 主题与取色
+
+    /// 主题只对自定义照片壁纸开放；预设壁纸固定使用默认主题。
+    var effectiveCardStyle: WKCardStyle {
+        wallpaper == .custom ? cardStyle : .plain
+    }
+
+    func paletteSeed(dark: Bool) -> UInt32? {
+        if wallpaper == .custom {
+            return monetSeed
+        }
+        return WKThemePalette.presetSeed(dark: dark)
+    }
+
+    func resolvedPrimary(dark: Bool) -> UInt32 {
+        WKThemePalette.scheme(seed: paletteSeed(dark: dark), dark: dark, palette: paletteScheme).primary
+    }
+
+    func palettePreview(dark: Bool) -> [Color] {
+        WKThemePalette.preview(seed: paletteSeed(dark: dark), dark: dark, palette: paletteScheme)
+    }
+
+    /// 当前强调色：按深浅色动态解析，供全项目读。
+    var accentColor: Color {
+        let light = resolvedPrimary(dark: false)
+        let dark = resolvedPrimary(dark: true)
+        return Color(uiColor: UIColor { traits in
+            UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
+        })
+    }
+
+    /// 强调色上的文字色：浅色主题用白，深色主题主色偏亮时用深色。
+    var onAccentColor: Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(hex: 0x1B1B1F) : UIColor.white
+        })
+    }
+
+    func markWeekendHintSeen() {
+        weekendHintSeen = true
+        defaults.set(true, forKey: Key.weekendHintSeen)
     }
 
     // MARK: - 工具布局
@@ -334,10 +413,6 @@ final class AppSettings {
         next.insert(from, at: max(0, min(next.count, target)))
         moreTools = next
     }
-
-    // MARK: - 其它
-
-    var accentColor: Color { accent.color }
 }
 
 extension UIImage {
@@ -375,5 +450,15 @@ extension UIImage {
                 )
                 draw(in: rect)
             }
+    }
+
+    /// 把 EXIF 方向烘进像素，裁切前用。
+    func wkWKNormalized() -> UIImage {
+        if imageOrientation == .up { return self }
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            draw(in: CGRect(origin: .zero, size: size))
+        }
     }
 }

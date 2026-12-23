@@ -47,7 +47,7 @@ struct HomeView: View {
                     showCardPicker = true
                 } label: {
                     Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 16, weight: .semibold))
+                        .wkFont(size: 16, weight: .semibold)
                 }
                 .accessibilityLabel("常用卡片显示")
             }
@@ -81,23 +81,23 @@ struct HomeView: View {
                 HStack(spacing: 12) {
                     ToolGlyph(tool: .schedule, size: 26)
                     Text("课表")
-                        .font(.system(size: 17, weight: .medium))
+                        .wkFont(size: 17, weight: .medium)
                     Spacer(minLength: 8)
                     chevron
                 }
 
                 Text(focusStatus)
-                    .font(.system(size: 13, weight: .semibold))
+                    .wkFont(size: 13, weight: .semibold)
                     .foregroundStyle(focus?.ongoing == true ? settings.accentColor : Color.secondary)
                     .padding(.top, 16)
 
                 Text(focus?.course.name ?? "没有课哦")
-                    .font(.system(size: 24, weight: .bold))
+                    .wkFont(size: 24, weight: .bold)
                     .lineLimit(2)
                     .padding(.top, 4)
 
                 Text(focusDetail)
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .padding(.top, 8)
@@ -113,9 +113,9 @@ struct HomeView: View {
                 ToolGlyph(tool: .today, size: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("今日")
-                        .font(.system(size: 17, weight: .medium))
+                        .wkFont(size: 17, weight: .medium)
                     todaySummary
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
@@ -130,9 +130,9 @@ struct HomeView: View {
                 ToolGlyph(tool: tool, size: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tool.title)
-                        .font(.system(size: 17, weight: .medium))
+                        .wkFont(size: 17, weight: .medium)
                     Text(tool.summary)
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -145,7 +145,7 @@ struct HomeView: View {
     private var emptyCard: some View {
         GlassCard {
             Text("常用还没有卡片，点右上角的按钮从「更多」里挑几个。")
-                .font(.system(size: 13))
+                .wkFont(size: 13)
                 .foregroundStyle(.secondary)
         }
     }
@@ -156,7 +156,7 @@ struct HomeView: View {
                 ? "更多工具可在「更多」页查看与管理"
                 : "更多工具可在「更多」页查看与管理"
         )
-        .font(.system(size: 12))
+        .wkFont(size: 12)
         .foregroundStyle(.tertiary)
         .frame(maxWidth: .infinity)
         .padding(.top, 6)
@@ -164,7 +164,7 @@ struct HomeView: View {
 
     private var chevron: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 13, weight: .semibold))
+            .wkFont(size: 13, weight: .semibold)
             .foregroundStyle(WKInk.tertiary)
     }
 

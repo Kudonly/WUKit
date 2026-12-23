@@ -33,9 +33,9 @@ struct LoginView: View {
                                 Toggle(isOn: $remember) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("记住密码")
-                                            .font(.system(size: 14))
+                                            .wkFont(size: 14)
                                         Text("只存在本机钥匙串，会话过期时静默重登")
-                                            .font(.system(size: 12))
+                                            .wkFont(size: 12)
                                             .foregroundStyle(.secondary)
                                     }
                                 }
@@ -45,7 +45,7 @@ struct LoginView: View {
 
                         if let error = auth.loginError {
                             Text(error)
-                                .font(.system(size: 13))
+                                .wkFont(size: 13)
                                 .foregroundStyle(.red)
                                 .padding(.horizontal, 4)
                         }
@@ -63,7 +63,7 @@ struct LoginView: View {
                         }
 
                         Text("登录信息只用于访问学校系统，不会上传到任何第三方。")
-                            .font(.system(size: 12))
+                            .wkFont(size: 12)
                             .foregroundStyle(.tertiary)
                             .padding(.horizontal, 4)
                     }
@@ -116,9 +116,9 @@ struct LoginView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("五邑大学统一身份认证")
-                .font(.system(size: 22, weight: .bold))
+                .wkFont(size: 22, weight: .bold)
             Text("登录后课表、成绩、考试、教评、体育馆都能直接用；密码用教务的 AES 加密后再提交。")
-                .font(.system(size: 13))
+                .wkFont(size: 13)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -134,7 +134,7 @@ struct LoginView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 12))
+                .wkFont(size: 12)
                 .foregroundStyle(.secondary)
             Group {
                 if secure {
@@ -147,13 +147,14 @@ struct LoginView: View {
                         .textInputAutocapitalization(.never)
                 }
             }
-            .font(.system(size: 16))
+            .wkFont(size: 16)
         }
     }
 }
 
 /// 滑块验证：拖动拼图到缺口，松手提交轨迹。
 struct SliderCaptchaView: View {
+    @Environment(AppSettings.self) private var settings
     let challenge: SliderChallenge
     let verifying: Bool
     let error: String?
@@ -176,16 +177,16 @@ struct SliderCaptchaView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("请完成安全验证")
-                    .font(.system(size: 16, weight: .semibold))
+                    .wkFont(size: 16, weight: .semibold)
                 Spacer()
                 Button(action: onRefresh) {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 15, weight: .semibold))
+                        .wkFont(size: 15, weight: .semibold)
                 }
                 .disabled(verifying)
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .semibold))
+                        .wkFont(size: 15, weight: .semibold)
                 }
                 .disabled(verifying)
             }
@@ -195,7 +196,7 @@ struct SliderCaptchaView: View {
             slider
 
             Text(hint)
-                .font(.system(size: 12))
+                .wkFont(size: 12)
                 .foregroundStyle(error != nil ? Color.red : Color.secondary)
                 .frame(maxWidth: .infinity, alignment: .center)
         }
@@ -221,7 +222,7 @@ struct SliderCaptchaView: View {
                     .clipped()
             } else {
                 Text("验证码图片加载失败，点右上角刷新")
-                    .font(.system(size: 12))
+                    .wkFont(size: 12)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
             }
@@ -254,19 +255,19 @@ struct SliderCaptchaView: View {
                 .frame(width: canvasWidth, height: handleSize)
 
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.accentColor.opacity(0.18))
+                .fill(settings.accentColor.opacity(0.18))
                 .frame(width: offset + handleSize, height: handleSize)
 
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(dragging ? Color.accentColor : Color(.secondarySystemBackground))
+                .fill(dragging ? settings.accentColor : Color(.secondarySystemBackground))
                 .frame(width: handleSize, height: handleSize)
                 .overlay {
                     if verifying {
                         ProgressView().controlSize(.mini)
                     } else {
                         Image(systemName: "chevron.right.2")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(dragging ? Color.white : Color.secondary)
+                            .wkFont(size: 14, weight: .semibold)
+                            .foregroundStyle(dragging ? settings.onAccentColor : Color.secondary)
                     }
                 }
                 .offset(x: offset)

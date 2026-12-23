@@ -2,7 +2,7 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-/// 设置：个性化、实验性功能与关于，结构对齐 Android 最新版设置页。
+/// 设置：个性化与关于，结构对齐 Android 最新版设置页（HDR 实验页与接口连通性检测已移除）。
 struct SettingsView: View {
     @State private var checkingUpdate = false
     @State private var outcome: UpdateOutcome?
@@ -22,11 +22,6 @@ struct SettingsView: View {
                     title: "个性化",
                     summary: "壁纸、外观与演示模式",
                     destination: PersonalizationView()
-                )
-                navCard(
-                    title: "实验性功能",
-                    summary: "HDR 效果等仍在验证中的能力",
-                    destination: ExperimentalView()
                 )
 
                 WKSectionTitle(text: "关于")
@@ -73,7 +68,7 @@ struct SettingsView: View {
             GlassCard(padding: 0) {
                 rowContent(title: title, summary: summary) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 14, weight: .semibold))
+                        .wkFont(size: 14, weight: .semibold)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -97,7 +92,7 @@ struct SettingsView: View {
                             .controlSize(.small)
                     } else {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 14, weight: .semibold))
+                            .wkFont(size: 14, weight: .semibold)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -115,7 +110,7 @@ struct SettingsView: View {
                     summary: "Kudonly/WYUTools · 查看源码与发布版本"
                 ) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 14, weight: .semibold))
+                        .wkFont(size: 14, weight: .semibold)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -131,10 +126,10 @@ struct SettingsView: View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .wkFont(size: 16, weight: .semibold)
                     .foregroundStyle(.primary)
                 Text(summary)
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -242,58 +237,20 @@ private enum UpdateOutcome {
     }
 }
 
-// MARK: - 实验性功能
-
-struct ExperimentalView: View {
-    @Environment(AppSettings.self) private var settings
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                WKSectionTitle(text: "显示")
-                    .padding(.top, 8)
-
-                GlassCard {
-                    Toggle(isOn: .constant(false)) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("HDR 效果")
-                                .font(.system(size: 16, weight: .semibold))
-                            Text("当前设备或系统不支持运行时着色器，无法开启 HDR 效果")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .tint(settings.accentColor)
-                    .disabled(true)
-                }
-
-                Text("实验性功能可能因设备或系统支持情况调整，后续会继续补充。")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 4)
-
-                Color.clear.frame(height: 32)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-        }
-        .background(WKWallpaperBackground())
-        .scrollIndicators(.hidden)
-        .navigationTitle("实验性功能")
-        .toolbarTitleDisplayMode(.inlineLarge)
-    }
-}
-
 // MARK: - 个性化
 
 struct PersonalizationView: View {
     @Bindable private var settings = AppSettings.shared
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var photoItem: PhotosPickerItem?
+    @State private var importing = false
+    @State private var cropSource: CropSource?
+    @State private var palettePickerOpen = false
+    @State private var dragScale: Double?
 
+    private var dark: Bool { scheme == .dark }
     private var photoKey: String { photoItem?.itemIdentifier ?? "" }
 
     var body: some View {
@@ -304,7 +261,6 @@ struct PersonalizationView: View {
                 wallpaperPicker
                 if settings.wallpaper == .custom && settings.hasCustomWallpaper {
                     brightnessCard
-                    Spacer().frame(height: 12)
                 }
 
                 WKSectionTitle(text: "外观")
@@ -316,9 +272,10 @@ struct PersonalizationView: View {
                         .padding(.top, 12)
                 }
 
-                WKSectionTitle(text: "课表")
+                fontCard
                     .padding(.top, 4)
-                scheduleCard
+
+                paletteCard
 
                 WKSectionTitle(text: "其他")
                     .padding(.top, 4)
@@ -334,35 +291,24 @@ struct PersonalizationView: View {
         .navigationTitle("个性化")
         .toolbarTitleDisplayMode(.inlineLarge)
         .onChange(of: photoKey) { _, _ in
-            guard let item = photoItem else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let image = UIImage(data: data) {
-                    await MainActor.run {
-                        settings.setCustomWallpaper(image)
-                    }
-                }
-                await MainActor.run { photoItem = nil }
-            }
+            importWallpaper()
         }
-        .onChange(of: settings.reminderOn) { _, enabled in
-            if enabled {
-                Task {
-                    let granted = await CourseReminder.requestAuthorization()
-                    await MainActor.run {
-                        if granted {
-                            CourseReminder.sync()
-                        } else {
-                            settings.reminderOn = false
-                        }
-                    }
-                }
-            } else {
-                CourseReminder.sync()
-            }
+        .fullScreenCover(item: $cropSource) { item in
+            WallpaperCropView(
+                source: item.image,
+                onConfirm: { cropped in
+                    importing = true
+                    settings.setCustomWallpaper(cropped)
+                    cropSource = nil
+                    importing = false
+                },
+                onCancel: { cropSource = nil }
+            )
         }
-        .onChange(of: settings.reminderLead) { _, _ in
-            CourseReminder.sync()
+        .sheet(isPresented: $palettePickerOpen) {
+            PaletteSchemePickerSheet()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
     }
 
@@ -371,22 +317,61 @@ struct PersonalizationView: View {
     private var wallpaperPicker: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 12) {
-                ForEach(WKWallpaperKind.allCases) { kind in
-                    if kind.isCustom {
-                        PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
-                            swatch(kind)
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Button {
-                            withAnimation(.snappy(duration: 0.2)) {
-                                settings.wallpaper = kind
+                PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
+                    wallpaperTileBody(label: "相册", selected: false) {
+                        ZStack {
+                            Color.primary.opacity(0.08)
+                            if importing {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "plus")
+                                    .wkFont(size: 26, weight: .medium)
+                                    .foregroundStyle(.secondary)
                             }
-                        } label: {
-                            swatch(kind)
                         }
-                        .buttonStyle(.plain)
                     }
+                }
+                .buttonStyle(.plain)
+
+                if settings.hasCustomWallpaper {
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            settings.setWallpaper(.custom)
+                        }
+                    } label: {
+                        wallpaperTileBody(
+                            label: WKWallpaperKind.custom.label,
+                            selected: settings.wallpaper == .custom
+                        ) {
+                            if let image = settings.customWallpaper {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 84, height: 116)
+                                    .clipped()
+                            } else {
+                                Color.primary.opacity(0.08)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                ForEach(WKWallpaperKind.allCases.filter { !$0.isCustom }) { kind in
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            settings.setWallpaper(kind)
+                        }
+                    } label: {
+                        wallpaperTileBody(label: kind.label, selected: settings.wallpaper == kind) {
+                            LinearGradient(
+                                stops: kind.gradientStops(dark: dark) ?? [],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        }
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 4)
@@ -395,60 +380,56 @@ struct PersonalizationView: View {
         .scrollIndicators(.hidden)
     }
 
-    private func swatch(_ kind: WKWallpaperKind) -> some View {
-        let selected = settings.wallpaper == kind
-        return VStack(spacing: 6) {
+    private func wallpaperTileBody<Content: View>(
+        label: String,
+        selected: Bool,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(spacing: 6) {
             ZStack {
-                if kind.isCustom, let image = settings.customWallpaper {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else if kind.isCustom {
-                    Color.primary.opacity(0.06)
-                    Image(systemName: "photo.badge.plus")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(.secondary)
-                } else {
-                    LinearGradient(
-                        stops: kind.gradientStops(dark: scheme == .dark) ?? [],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
+                content()
             }
-            .frame(width: 62, height: 86)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .frame(width: 84, height: 116)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(
-                        selected ? settings.accentColor : Color.white.opacity(0.22),
-                        lineWidth: selected ? 2.5 : 0.8
+                        selected ? settings.accentColor : Color.primary.opacity(0.16),
+                        lineWidth: selected ? 2 : 1
                     )
             }
 
-            Text(kind.label)
-                .font(.system(size: 11.5, weight: selected ? .semibold : .regular))
-                .foregroundStyle(selected ? .primary : .secondary)
+            Text(label)
+                .wkFont(size: 13, weight: selected ? .medium : .regular)
+                .foregroundStyle(selected ? settings.accentColor : Color.secondary)
+                .lineLimit(1)
         }
+        .frame(width: 84)
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
     }
 
+    private var brightnessBinding: Binding<Double> {
+        Binding(
+            get: { settings.wallpaperBrightness(dark: dark) },
+            set: { settings.setCustomBrightness($0, dark: dark) }
+        )
+    }
+
     private var brightnessCard: some View {
-        GlassCard {
+        let brightness = settings.wallpaperBrightness(dark: dark)
+        return GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("壁纸亮度")
-                        .font(.system(size: 16, weight: .semibold))
+                    Text("背景亮度")
+                        .wkFont(size: 16, weight: .semibold)
                     Spacer()
-                    Text("\(Int(settings.wallpaperBrightness * 100))%")
-                        .font(.system(size: 13))
+                    Text("\(Int((brightness * 100).rounded()))%")
+                        .wkFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
-                Slider(value: $settings.wallpaperBrightness, in: 0.5...1)
+                Slider(value: brightnessBinding, in: 0.5...1)
                     .tint(settings.accentColor)
-                Text("调暗后玻璃更透，深色模式尤其明显。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -460,9 +441,9 @@ struct PersonalizationView: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("深浅色模式")
-                        .font(.system(size: 16, weight: .semibold))
+                        .wkFont(size: 16, weight: .semibold)
                     Text("选择应用的显示模式")
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
@@ -477,9 +458,9 @@ struct PersonalizationView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(settings.themeMode.label)
-                            .font(.system(size: 14, weight: .medium))
+                            .wkFont(size: 14, weight: .medium)
                         Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
+                            .wkFont(size: 10, weight: .semibold)
                     }
                     .foregroundStyle(settings.accentColor)
                 }
@@ -494,9 +475,9 @@ struct PersonalizationView: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("主题")
-                        .font(.system(size: 16, weight: .semibold))
+                        .wkFont(size: 16, weight: .semibold)
                     Text(settings.cardStyle.summary)
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -512,9 +493,9 @@ struct PersonalizationView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(settings.cardStyle.label)
-                            .font(.system(size: 14, weight: .medium))
+                            .wkFont(size: 14, weight: .medium)
                         Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
+                            .wkFont(size: 10, weight: .semibold)
                     }
                     .foregroundStyle(settings.accentColor)
                 }
@@ -524,92 +505,285 @@ struct PersonalizationView: View {
         }
     }
 
-    // MARK: 课表
+    // MARK: 字号
 
-    private var scheduleCard: some View {
+    private var followingSystem: Bool {
+        settings.textScale <= AppSettings.textScaleFollowSystem && dragScale == nil
+    }
+
+    private var shownTextScale: Double {
+        if let dragScale {
+            return dragScale
+        }
+        if settings.textScale <= AppSettings.textScaleFollowSystem {
+            return Double(WKFontSystem.scale(dynamicTypeSize)).clamped(to: AppSettings.textScaleMin...AppSettings.textScaleMax)
+        }
+        return settings.textScale.clamped(to: AppSettings.textScaleMin...AppSettings.textScaleMax)
+    }
+
+    private var fontSliderBinding: Binding<Double> {
+        Binding(
+            get: { shownTextScale },
+            set: { dragScale = $0 }
+        )
+    }
+
+    private var fontCard: some View {
         GlassCard {
-            VStack(spacing: 14) {
-                Toggle(isOn: $settings.showWeekend) {
-                    rowLabel("显示周六日", "课表网格是否带周末两列")
-                }
-                .tint(settings.accentColor)
-
-                WKDivider()
-
-                Toggle(isOn: $settings.doublePeriod) {
-                    rowLabel("连堂课合并显示", "两节连上时按加长的一格画")
-                }
-                .tint(settings.accentColor)
-
-                WKDivider()
-
-                Toggle(isOn: $settings.reminderOn) {
-                    rowLabel("上课提醒", "按课程开始时间发本地通知")
-                }
-                .tint(settings.accentColor)
-
-                if settings.reminderOn {
-                    HStack {
-                        Text("提前")
-                            .font(.system(size: 14))
-                        Spacer()
-                        Picker("提前", selection: $settings.reminderLead) {
-                            ForEach(CourseReminder.leadOptions, id: \.self) { value in
-                                Text("\(value) 分钟").tag(value)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(settings.accentColor)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("字号")
+                            .wkFont(size: 16, weight: .semibold)
+                        Text("单独调节后只影响本应用")
+                            .wkFont(size: 13)
+                            .foregroundStyle(.secondary)
                     }
+                    Spacer(minLength: 8)
+                    Button {
+                        dragScale = nil
+                        settings.setTextScale(AppSettings.textScaleFollowSystem)
+                    } label: {
+                        Text("跟随系统")
+                            .wkFont(size: 13, weight: followingSystem ? .medium : .regular)
+                            .foregroundStyle(followingSystem ? settings.onAccentColor : Color.secondary)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 38)
+                            .background(
+                                followingSystem ? settings.accentColor : Color.primary.opacity(0.08),
+                                in: Capsule()
+                            )
+                    }
+                    .buttonStyle(.plain)
                 }
+
+                HStack {
+                    Text("大小")
+                        .wkFont(size: 13)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(followingSystem ? "跟随系统" : "\(Int((shownTextScale * 100).rounded()))%")
+                        .wkFont(size: 13)
+                        .foregroundStyle(.secondary)
+                }
+
+                Slider(
+                    value: fontSliderBinding,
+                    in: 0.85...1.40,
+                    onEditingChanged: { editing in
+                        if !editing {
+                            if let value = dragScale {
+                                settings.setTextScale(value)
+                            }
+                            dragScale = nil
+                        }
+                    }
+                )
+                .tint(settings.accentColor)
+
+                Text("预览：今天有 3 节课，热水余额 16.04 元")
+                    .wkFont(size: 14)
+                    .foregroundStyle(.secondary)
             }
         }
     }
 
-    private func rowLabel(_ title: String, _ summary: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.system(size: 16, weight: .medium))
-            Text(summary)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+    // MARK: 取色方案
+
+    private var paletteCard: some View {
+        Button {
+            palettePickerOpen = true
+        } label: {
+            GlassCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("取色方案")
+                                .wkFont(size: 16, weight: .semibold)
+                            Text(settings.paletteScheme.summary)
+                                .wkFont(size: 13)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        Text(settings.paletteScheme.label)
+                            .wkFont(size: 14)
+                            .foregroundStyle(settings.accentColor)
+                        Image(systemName: "chevron.right")
+                            .wkFont(size: 13, weight: .semibold)
+                            .foregroundStyle(WKInk.tertiary)
+                    }
+                    PaletteStripe(colors: settings.palettePreview(dark: dark))
+                        .frame(height: 10)
+                }
+            }
         }
+        .buttonStyle(WKPressStyle())
     }
 
     // MARK: 其他
 
     private var otherCard: some View {
         GlassCard {
-            VStack(spacing: 14) {
-                Toggle(isOn: $settings.demoMode) {
-                    rowLabel("演示模式", "用预设资料替换「我」页面的个人信息")
+            Toggle(isOn: $settings.demoMode) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("演示模式")
+                        .wkFont(size: 16, weight: .medium)
+                    Text("用预设资料替换“我”页面的个人信息")
+                        .wkFont(size: 12)
+                        .foregroundStyle(.secondary)
                 }
-                .tint(settings.accentColor)
+            }
+            .tint(settings.accentColor)
+        }
+    }
 
-                WKDivider()
+    // MARK: 导入
 
-                NavigationLink {
-                    NetworkCheckView()
-                } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("接口连通性检测")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(.primary)
-                            Text("逐个探测后端域，确认校园网与 UA 伪装")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
+    private func importWallpaper() {
+        guard let item = photoItem else { return }
+        importing = true
+        Task {
+            let data = try? await item.loadTransferable(type: Data.self)
+            let image = data.flatMap { UIImage(data: $0) }?.wkScaled(maxSide: 2560)
+            await MainActor.run {
+                importing = false
+                photoItem = nil
+                if let image {
+                    cropSource = CropSource(image: image)
                 }
-                .buttonStyle(.plain)
             }
         }
+    }
+}
+
+private struct CropSource: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+// MARK: - 取色方案选择
+
+private struct PaletteSchemePickerSheet: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
+
+    private var dark: Bool { scheme == .dark }
+
+    var body: some View {
+        let seed = settings.paletteSeed(dark: dark)
+        let previews = Dictionary(
+            uniqueKeysWithValues: WKPaletteScheme.allCases.map { candidate in
+                (candidate, WKThemePalette.preview(seed: seed, dark: dark, palette: candidate))
+            }
+        )
+
+        VStack(alignment: .leading, spacing: 12) {
+            Text("取色方案")
+                .wkFont(size: 20, weight: .bold)
+                .padding(.top, 8)
+            Text("壁纸颜色如何铺开，只影响莫奈主题的配色")
+                .wkFont(size: 13)
+                .foregroundStyle(.secondary)
+
+            ScrollView {
+                VStack(spacing: 6) {
+                    ForEach(WKPaletteScheme.allCases) { candidate in
+                        paletteRow(candidate, colors: previews[candidate] ?? [])
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .scrollIndicators(.hidden)
+
+            Button {
+                dismiss()
+            } label: {
+                Text("完成")
+                    .wkFont(size: 16, weight: .semibold)
+                    .foregroundStyle(settings.onAccentColor)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(settings.accentColor.gradient, in: Capsule())
+            }
+            .buttonStyle(WKPressStyle())
+            .padding(.bottom, 8)
+        }
+        .padding(.horizontal, 20)
+        .background(WKWallpaperBackground())
+    }
+
+    private func paletteRow(_ candidate: WKPaletteScheme, colors: [Color]) -> some View {
+        let selected = settings.paletteScheme == candidate
+        return Button {
+            WKHaptics.selection()
+            settings.paletteScheme = candidate
+            dismiss()
+        } label: {
+            HStack(spacing: 14) {
+                PaletteTile(colors: colors)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(candidate.label)
+                        .wkFont(size: 16, weight: .semibold)
+                        .foregroundStyle(.primary)
+                    Text(candidate.summary)
+                        .wkFont(size: 13)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .wkFont(size: 16, weight: .semibold)
+                        .foregroundStyle(settings.accentColor)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                selected ? settings.accentColor.opacity(0.10) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 三段竖条调色块：primary / secondaryContainer / tertiary。
+private struct PaletteTile: View {
+    let colors: [Color]
+
+    var body: some View {
+        let bands = colors.isEmpty ? [Color.gray, Color.gray.opacity(0.6), Color.gray.opacity(0.3)] : colors
+        VStack(spacing: 0) {
+            ForEach(Array(bands.enumerated()), id: \.offset) { _, color in
+                color.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+        }
+    }
+}
+
+/// 设置卡里的横向三段色条。
+private struct PaletteStripe: View {
+    let colors: [Color]
+
+    var body: some View {
+        let bands = colors.isEmpty ? [Color.gray, Color.gray.opacity(0.6), Color.gray.opacity(0.3)] : colors
+        HStack(spacing: 0) {
+            ForEach(Array(bands.enumerated()), id: \.offset) { _, color in
+                color.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .clipShape(Capsule())
     }
 }
 

@@ -39,7 +39,7 @@ struct EvalView: View {
                 }
 
                 Text("结课评价由教务系统发布，评价内容与得分以教务为准。教务当前未开放学生端提交评价的入口，因此这里只能查看已提交的评价明细。")
-                    .font(.system(size: 11))
+                    .wkFont(size: 11)
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 4)
             } else {
@@ -122,7 +122,7 @@ struct EvalView: View {
                         WKHaptics.selection()
                     } label: {
                         Text(term.name)
-                            .font(.system(size: 12, weight: active ? .semibold : .medium))
+                            .wkFont(size: 12, weight: active ? .semibold : .medium)
                             .lineLimit(1)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
@@ -153,14 +153,14 @@ struct EvalView: View {
         let done = tasks.filter { $0.pjdm != nil }.count
         return VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .wkFont(size: 12, weight: .semibold)
                 .foregroundStyle(.secondary)
             Text(
                 done == tasks.count
                     ? "共 \(tasks.count) 门课程 · 全部已评价 · 点开可看明细"
                     : "共 \(tasks.count) 门课程 · 已评价 \(done) 门 · 点开可看明细"
             )
-            .font(.system(size: 11))
+            .wkFont(size: 11)
             .foregroundStyle(.tertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -175,24 +175,24 @@ struct EvalView: View {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(task.courseName)
-                            .font(.system(size: 15, weight: .medium))
+                            .wkFont(size: 15, weight: .medium)
                             .foregroundStyle(.primary)
                         HStack(spacing: 6) {
                             if let teacher = task.teacher { Text(teacher) }
                             if let session = task.session { Text(session) }
                             if let close = task.closeDate { Text("截止 \(close)") }
                         }
-                        .font(.system(size: 11))
+                        .wkFont(size: 11)
                         .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
                     if task.pjdm != nil {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
+                            .wkFont(size: 12, weight: .semibold)
                             .foregroundStyle(WKInk.tertiary)
                     } else {
                         Text("未评价")
-                            .font(.system(size: 12))
+                            .wkFont(size: 12)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -206,9 +206,9 @@ struct EvalView: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .wkFont(size: 15, weight: .semibold)
                 Text(body)
-                    .font(.system(size: 12))
+                    .wkFont(size: 12)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -232,21 +232,21 @@ struct EvalDetailSheet: View {
                 GlassCard {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(task.courseName)
-                            .font(.system(size: 19, weight: .semibold))
+                            .wkFont(size: 19, weight: .semibold)
                         HStack(spacing: 12) {
                             if let teacher = task.teacher { Text(teacher) }
                             if let session = task.session { Text(session) }
                             Text(task.termName)
                         }
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.secondary)
 
                         if let total = detail?.total {
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
                                 Text(total)
-                                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                                    .wkFont(size: 32, weight: .bold, design: .rounded)
                                 Text("分")
-                                    .font(.system(size: 13))
+                                    .wkFont(size: 13)
                                     .foregroundStyle(.secondary)
                             }
                             .padding(.top, 4)
@@ -264,26 +264,26 @@ struct EvalDetailSheet: View {
                             ForEach(Array(detail.answers.enumerated()), id: \.element.id) { index, answer in
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("\(index + 1). \(answer.question)")
-                                        .font(.system(size: 13))
+                                        .wkFont(size: 13)
                                     HStack(spacing: 8) {
                                         if let value = answer.answer {
                                             WKChip(text: "\(value)%")
                                         }
                                         if let score = answer.score {
                                             Text("分值 \(score)")
-                                                .font(.system(size: 11))
+                                                .wkFont(size: 11)
                                                 .foregroundStyle(.secondary)
                                         }
                                         if let weight = answer.weight {
                                             Text("权重 \(weight)")
-                                                .font(.system(size: 11))
+                                                .wkFont(size: 11)
                                                 .foregroundStyle(.secondary)
                                         }
                                         Spacer()
                                     }
                                     if let feedback = answer.feedback {
                                         Text(feedback)
-                                            .font(.system(size: 11))
+                                            .wkFont(size: 11)
                                             .foregroundStyle(.secondary)
                                     }
                                 }

@@ -14,6 +14,8 @@ struct Course: Identifiable, Codable, Hashable {
     var name: String
     var teacher: String
     var room: String
+    /// 上课班级（教务 jxbmc），可能为空。
+    var className: String
     /// 1 = 周一 … 7 = 周日
     var weekday: Int
     var startSection: Int
@@ -21,6 +23,8 @@ struct Course: Identifiable, Codable, Hashable {
     /// 0…5，对应课表调色板
     var colorIndex: Int
     var weeks: Set<Int>
+    /// 按周次给出的上课地点（教务 jxcdmc2），例如 7 → 北主楼805。
+    var roomWeeks: [Int: String]
 
     var span: Int { max(1, endSection - startSection + 1) }
 
@@ -28,26 +32,77 @@ struct Course: Identifiable, Codable, Hashable {
         weeks.isEmpty || weeks.contains(week)
     }
 
+    /// 指定周次的上课地点；空字符串表示教务在该周没有分配地点。
+    func roomForWeek(_ week: Int?) -> String {
+        guard let week, !roomWeeks.isEmpty else { return room }
+        return roomWeeks[week] ?? room
+    }
+
+    /// 详情页的完整地点摘要，与安卓 roomSummary 一致。
+    func roomSummary() -> String {
+        guard !roomWeeks.isEmpty else { return room }
+        var byRoom: [String: [Int]] = [:]
+        for (week, name) in roomWeeks.sorted(by: { $0.key < $1.key }) {
+            byRoom[name, default: []].append(week)
+        }
+        if byRoom.count == 1 {
+            let only = byRoom.keys.first ?? ""
+            return only.isEmpty ? "地点待定" : only
+        }
+        return byRoom.sorted { a, b in
+            if a.value.count != b.value.count { return a.value.count > b.value.count }
+            return (a.value.first ?? 0) < (b.value.first ?? 0)
+        }
+        .map { name, weeks in
+            let label = name.isEmpty ? "地点待定" : name
+            return "\(label) [\(Course.formatWeekRuns(weeks))周]"
+        }
+        .joined(separator: " ")
+    }
+
+    static func formatWeekRuns(_ weeks: [Int]) -> String {
+        let sorted = Array(Set(weeks)).sorted()
+        guard !sorted.isEmpty else { return "" }
+        var ranges: [(Int, Int)] = []
+        var start = sorted[0]
+        var previous = start
+        for week in sorted.dropFirst() {
+            if week == previous + 1 {
+                previous = week
+            } else {
+                ranges.append((start, previous))
+                start = week
+                previous = week
+            }
+        }
+        ranges.append((start, previous))
+        return ranges.map { $0.0 == $0.1 ? "\($0.0)" : "\($0.0)-\($0.1)" }.joined(separator: ",")
+    }
+
     init(
         id: UUID = UUID(),
         name: String,
         teacher: String = "",
         room: String = "",
+        className: String = "",
         weekday: Int,
         startSection: Int,
         endSection: Int,
         colorIndex: Int = 0,
-        weeks: Set<Int> = []
+        weeks: Set<Int> = [],
+        roomWeeks: [Int: String] = [:]
     ) {
         self.id = id
         self.name = name
         self.teacher = teacher
         self.room = room
+        self.className = className
         self.weekday = weekday
         self.startSection = startSection
         self.endSection = endSection
         self.colorIndex = colorIndex
         self.weeks = weeks
+        self.roomWeeks = roomWeeks
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -55,32 +110,57 @@ struct Course: Identifiable, Codable, Hashable {
         case name
         case teacher
         case room
+        case className
         case weekday
         case startSection
         case endSection
         case colorIndex
         case weeks
+        case roomWeeks
     }
 
-    /// 旧版本存的课没有 weeks 字段：缺了就按「每周都上」读，不能让整份课表解不出来。
+    /// 旧版本存的课没有 weeks / className / roomWeeks 字段：缺了就按默认值读，不能让整份课表解不出来。
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
         teacher = try container.decodeIfPresent(String.self, forKey: .teacher) ?? ""
         room = try container.decodeIfPresent(String.self, forKey: .room) ?? ""
+        className = try container.decodeIfPresent(String.self, forKey: .className) ?? ""
         weekday = try container.decodeIfPresent(Int.self, forKey: .weekday) ?? 1
         startSection = try container.decodeIfPresent(Int.self, forKey: .startSection) ?? 1
         endSection = try container.decodeIfPresent(Int.self, forKey: .endSection) ?? startSection
         colorIndex = try container.decodeIfPresent(Int.self, forKey: .colorIndex) ?? 0
         weeks = try container.decodeIfPresent(Set<Int>.self, forKey: .weeks) ?? []
+        roomWeeks = try container.decodeIfPresent([Int: String].self, forKey: .roomWeeks) ?? [:]
     }
 }
 
-/// 周次锚点：本学期的第 1 周周一。学期代码一变就重新推算。
+/// 周次锚点：某学期中某一周（默认第 1 周）的周一。学期代码一变就重新推算。
 struct WeekAnchor: Codable, Hashable {
     var termCode: String
     var monday: Date
+    /// 该 monday 对应的周次（1 表示第 1 周周一）。
+    var week: Int
+
+    init(termCode: String, monday: Date, week: Int = 1) {
+        self.termCode = termCode
+        self.monday = monday
+        self.week = week
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case termCode
+        case monday
+        case week
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        termCode = try container.decodeIfPresent(String.self, forKey: .termCode) ?? ""
+        monday = try container.decodeIfPresent(Date.self, forKey: .monday) ?? Date()
+        week = try container.decodeIfPresent(Int.self, forKey: .week) ?? 1
+    }
 }
 
 enum ScheduleTerm {

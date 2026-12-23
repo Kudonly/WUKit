@@ -96,7 +96,7 @@ struct GlassCard<Content: View>: View {
     }
 
     var body: some View {
-        let resolvedStyle = style ?? settings.cardStyle
+        let resolvedStyle = style ?? settings.effectiveCardStyle
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -104,7 +104,7 @@ struct GlassCard<Content: View>: View {
                 RoundedRectangle(cornerRadius: radius, style: .continuous),
                 style: resolvedStyle,
                 tint: tint ?? (resolvedStyle == .tinted ? settings.accentColor : nil),
-                strength: settings.glassStrength,
+                strength: 0.5,
                 // interactive 玻璃会自己接住触摸做按压高光，可点卡片里它会把
                 // 点击吞掉；卡片本身已经有按压反馈，这里默认关掉。
                 interactive: interactive
@@ -160,7 +160,7 @@ struct WKSectionTitle: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 14, weight: .semibold))
+            .wkFont(size: 14, weight: .semibold)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, WK.sectionTitlePadding)
@@ -179,11 +179,11 @@ struct WKSettingRow: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .wkFont(size: 16, weight: .semibold)
                     .foregroundStyle(.primary)
                 if let summary {
                     Text(summary)
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -191,12 +191,12 @@ struct WKSettingRow: View {
             Spacer(minLength: 8)
             if let value {
                 Text(value)
-                    .font(.system(size: 14))
+                    .wkFont(size: 14)
                     .foregroundStyle(.secondary)
             }
             if showsChevron {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .wkFont(size: 13, weight: .semibold)
                     .foregroundStyle(WKInk.tertiary)
             }
         }
@@ -222,7 +222,7 @@ struct WKActionChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .wkFont(size: 13, weight: .semibold)
                 .foregroundStyle(settings.accentColor)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)

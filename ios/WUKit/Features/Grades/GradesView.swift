@@ -108,7 +108,7 @@ struct GradesView: View {
                             .padding(.horizontal, -2)
                         Spacer()
                         Text("\(creditText(term.totalCredit)) 学分 · \(gpaText(term.gpa))")
-                            .font(.system(size: 12))
+                            .wkFont(size: 12)
                             .foregroundStyle(.secondary)
                     }
 
@@ -131,7 +131,7 @@ struct GradesView: View {
                 }
 
                 Text("共 \(data.terms.count) 个学期 · \(data.all.count) 门课程")
-                    .font(.system(size: 11))
+                    .wkFont(size: 11)
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 4)
             }
@@ -151,7 +151,7 @@ struct GradesView: View {
                         WKHaptics.selection()
                     } label: {
                         Text(term.name)
-                            .font(.system(size: 12, weight: active ? .semibold : .medium))
+                            .wkFont(size: 12, weight: active ? .semibold : .medium)
                             .lineLimit(1)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
@@ -176,7 +176,7 @@ struct GradesView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.courseName)
-                    .font(.system(size: 15, weight: .medium))
+                    .wkFont(size: 15, weight: .medium)
                     .foregroundStyle(.primary)
                 HStack(spacing: 6) {
                     if let credit = entry.credit {
@@ -189,7 +189,7 @@ struct GradesView: View {
                         Text(mode)
                     }
                 }
-                .font(.system(size: 11))
+                .wkFont(size: 11)
                 .foregroundStyle(.secondary)
             }
 
@@ -198,23 +198,23 @@ struct GradesView: View {
             VStack(alignment: .trailing, spacing: 2) {
                 if let passed = entry.passed {
                     Text(entry.displayScore)
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .wkFont(size: 20, weight: .bold, design: .rounded)
                         .foregroundStyle(passed ? Color.primary : Color.red)
                 } else {
                     Text(entry.displayScore)
-                        .font(.system(size: 14, weight: .semibold))
+                        .wkFont(size: 14, weight: .semibold)
                         .foregroundStyle(.secondary)
                 }
                 if let point = entry.point {
                     Text("绩点 \(String(format: "%.2f", point))")
-                        .font(.system(size: 11))
+                        .wkFont(size: 11)
                         .foregroundStyle(.secondary)
                 }
             }
 
             if entry.cjdm != nil {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .wkFont(size: 12, weight: .semibold)
                     .foregroundStyle(WKInk.tertiary)
             }
         }
@@ -240,10 +240,10 @@ struct GradesView: View {
             GlassCard {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(data.overall?.label ?? "平均绩点")
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.secondary)
                     Text(data.overall.map { String(format: "%.2f", $0.gpa) } ?? "—")
-                        .font(.system(size: 44, weight: .bold, design: .rounded))
+                        .wkFont(size: 44, weight: .bold, design: .rounded)
                         .foregroundStyle(settings.accentColor)
                 }
             }
@@ -254,13 +254,13 @@ struct GradesView: View {
                         ForEach(data.terms) { row in
                             HStack {
                                 Text(row.label)
-                                    .font(.system(size: 14))
+                                    .wkFont(size: 14)
                                 Spacer()
                                 if data.best?.label == row.label {
                                     WKChip(text: "最高", tint: .green)
                                 }
                                 Text(String(format: "%.2f", row.gpa))
-                                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                    .wkFont(size: 15, weight: .semibold, design: .rounded)
                             }
                         }
                     }
@@ -298,7 +298,7 @@ struct GradeDetailSheet: View {
                 GlassCard {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(entry.courseName)
-                            .font(.system(size: 19, weight: .semibold))
+                            .wkFont(size: 19, weight: .semibold)
                         HStack(spacing: 12) {
                             Text(entry.termName)
                             if let credit = entry.credit {
@@ -308,7 +308,7 @@ struct GradeDetailSheet: View {
                                 Text(mode)
                             }
                         }
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.secondary)
                     }
                 }
@@ -323,25 +323,25 @@ struct GradeDetailSheet: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack {
                                     Text("分项成绩")
-                                        .font(.system(size: 16, weight: .semibold))
+                                        .wkFont(size: 16, weight: .semibold)
                                     Spacer()
                                     if let total = detail.total {
                                         Text("总评 \(total)")
-                                            .font(.system(size: 13, weight: .semibold))
+                                            .wkFont(size: 13, weight: .semibold)
                                     }
                                 }
                                 ForEach(detail.parts) { part in
                                     HStack {
                                         Text(part.name)
-                                            .font(.system(size: 14))
+                                            .wkFont(size: 14)
                                         if let weight = part.weight {
                                             Text("\(String(format: "%g", weight))%")
-                                                .font(.system(size: 11))
+                                                .wkFont(size: 11)
                                                 .foregroundStyle(.secondary)
                                         }
                                         Spacer()
                                         Text(part.score ?? "—")
-                                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                            .wkFont(size: 15, weight: .semibold, design: .rounded)
                                     }
                                 }
                             }
@@ -352,20 +352,20 @@ struct GradeDetailSheet: View {
                         GlassCard {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text("成绩排名")
-                                    .font(.system(size: 16, weight: .semibold))
+                                    .wkFont(size: 16, weight: .semibold)
                                 ForEach(detail.ranks) { rank in
                                     HStack(alignment: .firstTextBaseline) {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(rank.type)
-                                                .font(.system(size: 13))
+                                                .wkFont(size: 13)
                                             Text(rank.name)
-                                                .font(.system(size: 11))
+                                                .wkFont(size: 11)
                                                 .foregroundStyle(.secondary)
                                         }
                                         Spacer()
                                         if let position = rank.rank, let total = rank.total {
                                             Text("\(position) / \(total)")
-                                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                                .wkFont(size: 15, weight: .semibold, design: .rounded)
                                         }
                                     }
                                 }

@@ -9,14 +9,17 @@ final class ScheduleStore {
     private static let sectionsKey = "wukit.sections"
     private static let coursesKey = "wukit.courses"
     private static let anchorKey = "wukit.weekAnchor"
+    private static let fetchedAtKey = "wukit.scheduleFetchedAt"
     private static let sectionsVersionKey = "wukit.sectionsVersion"
     /// 节次表版本。2 = 改用校方 14 节作息，老数据一次性升级。
     private static let sectionsVersion = 2
 
     private(set) var sections: [ScheduleSection] = ScheduleStore.defaultSections()
     private(set) var courses: [Course] = []
-    /// 本学期第 1 周的周一。
+    /// 学期 / 周次锚点。
     private(set) var anchor: WeekAnchor = ScheduleStore.defaultAnchor()
+    /// 上次从教务刷新课表的时间。
+    private(set) var fetchedAt: Date = .distantPast
 
     init() {
         load()
@@ -61,9 +64,15 @@ final class ScheduleStore {
     /// 今天是第几周；开学前算第 1 周。
     var currentWeek: Int { week(of: Date()) }
 
+    /// 第 1 周的周一：按锚点里的周次反推。
+    var weekOneMonday: Date {
+        let offset = -7 * max(0, anchor.week - 1)
+        return Calendar.wk.date(byAdding: .day, value: offset, to: anchor.monday) ?? anchor.monday
+    }
+
     func week(of date: Date) -> Int {
         let start = ScheduleTerm.monday(onOrBefore: date)
-        let days = Calendar.wk.dateComponents([.day], from: anchor.monday, to: start).day ?? 0
+        let days = Calendar.wk.dateComponents([.day], from: weekOneMonday, to: start).day ?? 0
         let week = Int((Double(days) / 7).rounded(.down)) + 1
         return min(max(week, 1), maxWeek)
     }
@@ -71,7 +80,23 @@ final class ScheduleStore {
     /// 某一周第 day 天的日期（1 = 周一）。
     func date(week: Int, day: Int) -> Date {
         let offset = (week - 1) * 7 + (day - 1)
-        return Calendar.wk.date(byAdding: .day, value: offset, to: anchor.monday) ?? anchor.monday
+        return Calendar.wk.date(byAdding: .day, value: offset, to: weekOneMonday) ?? weekOneMonday
+    }
+
+    /// 智能周末：这一周实际需要的列数。周六有课显示到周六，周日有课才显示到周日。
+    func weekendColumnCount(week: Int) -> Int {
+        let hasSunday = courses.contains { $0.weekday == 7 && $0.occurs(in: week) }
+        if hasSunday { return 7 }
+        let hasSaturday = courses.contains { $0.weekday == 6 && $0.occurs(in: week) }
+        return hasSaturday ? 6 : 5
+    }
+
+    /// 把当前这周标记为第 [week] 周，修正当前周次偏差。
+    func calibrateWeek(_ week: Int) {
+        let clamped = min(max(week, 1), maxWeek)
+        let monday = ScheduleTerm.monday(onOrBefore: Date())
+        anchor = WeekAnchor(termCode: TermCode.current(), monday: monday, week: clamped)
+        saveAnchor()
     }
 
     func courses(on weekday: Int, week: Int) -> [Course] {
@@ -98,6 +123,8 @@ final class ScheduleStore {
     func replaceAll(_ newCourses: [Course]) {
         courses = newCourses
         saveCourses()
+        fetchedAt = Date()
+        UserDefaults.standard.set(fetchedAt.timeIntervalSince1970, forKey: Self.fetchedAtKey)
     }
 
     func updateSection(number: Int, start: String, end: String) {
@@ -151,6 +178,8 @@ final class ScheduleStore {
             anchor = Self.defaultAnchor()
             saveAnchor()
         }
+        let stamp = defaults.double(forKey: Self.fetchedAtKey)
+        fetchedAt = stamp > 0 ? Date(timeIntervalSince1970: stamp) : .distantPast
     }
 
     private func saveSections() {

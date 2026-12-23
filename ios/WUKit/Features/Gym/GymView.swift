@@ -123,7 +123,7 @@ struct GymView: View {
                     WKHaptics.selection()
                 } label: {
                     Text(title)
-                        .font(.system(size: 14, weight: tab == index ? .semibold : .medium))
+                        .wkFont(size: 14, weight: tab == index ? .semibold : .medium)
                         .foregroundStyle(tab == index ? Color.primary : Color.secondary)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
@@ -179,13 +179,13 @@ struct GymView: View {
 
         if let notice = store.notice {
             Text(notice)
-                .font(.system(size: 12))
+                .wkFont(size: 12)
                 .foregroundStyle(.green)
                 .padding(.horizontal, 4)
         }
         if let error = store.bookingError {
             Text(error)
-                .font(.system(size: 12))
+                .wkFont(size: 12)
                 .foregroundStyle(.red)
                 .padding(.horizontal, 4)
         }
@@ -204,9 +204,9 @@ struct GymView: View {
                 } label: {
                     VStack(spacing: 2) {
                         Text(datePrimaryLabel(date))
-                            .font(.system(size: 12, weight: .medium))
+                            .wkFont(size: 12, weight: .medium)
                         Text("\(calendar.component(.month, from: date))/\(calendar.component(.day, from: date))")
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -230,16 +230,16 @@ struct GymView: View {
         GlassCard(interactive: false) {
             VStack(spacing: 8) {
                 Image(systemName: "basketball")
-                    .font(.system(size: 28))
+                    .wkFont(size: 28)
                     .foregroundStyle(.secondary)
                 Text("当天暂无可预约的体育项目，试试其他日期。")
-                    .font(.system(size: 14))
+                    .wkFont(size: 14)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 Button("刷新") {
                     Task { await store.refreshAll() }
                 }
-                .font(.system(size: 14, weight: .semibold))
+                .wkFont(size: 14, weight: .semibold)
                 .foregroundStyle(settings.accentColor)
                 .disabled(store.loading)
             }
@@ -258,22 +258,22 @@ struct GymView: View {
                     RoundedRectangle(cornerRadius: 13, style: .continuous)
                         .fill(settings.accentColor.opacity(0.14))
                     Image(systemName: "basketball")
-                        .font(.system(size: 19, weight: .medium))
+                        .wkFont(size: 19, weight: .medium)
                         .foregroundStyle(settings.accentColor)
                 }
                 .frame(width: 44, height: 44)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(group.title)
-                        .font(.system(size: 17, weight: .semibold))
+                        .wkFont(size: 17, weight: .semibold)
                         .foregroundStyle(.primary)
                     Text("\(group.venues.count) 个场馆 · \(group.slotCount) 个可约时段")
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .semibold))
+                    .wkFont(size: 14, weight: .semibold)
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 8)
@@ -289,7 +289,7 @@ struct GymView: View {
     private var recordsTab: some View {
         HStack(alignment: .center, spacing: 10) {
             Text("按学期统计已使用预约时长，每 20 分钟折算 1 公里。")
-                .font(.system(size: 13))
+                .wkFont(size: 13)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -312,7 +312,7 @@ struct GymView: View {
         } else if store.records.isEmpty && store.recordsError == nil {
             GlassCard(interactive: false) {
                 Text("还没有预约记录。")
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.secondary)
             }
         }
@@ -331,18 +331,18 @@ struct GymView: View {
                 HStack(alignment: .center, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(group.label)
-                            .font(.system(size: 17, weight: .semibold))
+                            .wkFont(size: 17, weight: .semibold)
                             .foregroundStyle(settings.accentColor)
                         Text("已使用时长 \(group.totalMinutes) 分钟 · 抵消 \(GymGrouping.offsetKm(group.totalMinutes)) 公里")
-                            .font(.system(size: 12))
+                            .wkFont(size: 12)
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
                     Text("\(group.records.count) 场")
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.secondary)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
+                        .wkFont(size: 13, weight: .semibold)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -510,7 +510,7 @@ struct GymBookingFlowSheet: View {
                     goBackToVenues()
                 } label: {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
+                        .wkFont(size: 16, weight: .semibold)
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
@@ -520,7 +520,7 @@ struct GymBookingFlowSheet: View {
 
             Spacer()
             Text(sheetTitle)
-                .font(.system(size: 17, weight: .semibold))
+                .wkFont(size: 17, weight: .semibold)
                 .lineLimit(1)
             Spacer()
 
@@ -528,7 +528,7 @@ struct GymBookingFlowSheet: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .semibold))
+                    .wkFont(size: 15, weight: .semibold)
                     .frame(width: 36, height: 36)
             }
             .buttonStyle(.plain)
@@ -556,7 +556,7 @@ struct GymBookingFlowSheet: View {
     @ViewBuilder
     private var venuesContent: some View {
         Text("\(monthDay(date)) · \(project.venues.count) 个场馆 · \(project.slotCount) 个可约时段")
-            .font(.system(size: 13))
+            .wkFont(size: 13)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 4)
             .padding(.vertical, 2)
@@ -578,9 +578,9 @@ struct GymBookingFlowSheet: View {
     private func slotsContent(_ venue: GymVenue) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(venue.name)
-                .font(.system(size: 17, weight: .semibold))
+                .wkFont(size: 17, weight: .semibold)
             Text("\(monthDay(date)) · 共 \(venue.slots.count) 个可约时段")
-                .font(.system(size: 13))
+                .wkFont(size: 13)
                 .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 4)
@@ -589,7 +589,7 @@ struct GymBookingFlowSheet: View {
         if venue.slots.isEmpty {
             GlassCard(interactive: false) {
                 Text("当天没有可预约时段。")
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.secondary)
             }
         } else {
@@ -604,16 +604,16 @@ struct GymBookingFlowSheet: View {
                 } label: {
                     HStack(spacing: 8) {
                         Text(slot.time)
-                            .font(.system(size: 15, weight: .medium))
+                            .wkFont(size: 15, weight: .medium)
                             .foregroundStyle(.primary)
                         Spacer(minLength: 8)
                         if let duration = slot.durationMinutes {
                             Text("\(duration) 分钟")
-                                .font(.system(size: 12))
+                                .wkFont(size: 12)
                                 .foregroundStyle(.secondary)
                         }
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
+                            .wkFont(size: 12, weight: .semibold)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 16)
@@ -632,13 +632,13 @@ struct GymBookingFlowSheet: View {
             GlassCard(style: .plain, interactive: false) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(venue.name)
-                        .font(.system(size: 18, weight: .semibold))
+                        .wkFont(size: 18, weight: .semibold)
                     Text("\(monthDay(date)) \(slot.time)")
-                        .font(.system(size: 14))
+                        .wkFont(size: 14)
                         .foregroundStyle(.secondary)
                     if let duration = slot.durationMinutes ?? venue.maxDurationMinutes {
                         Text("预约时长约 \(duration) 分钟")
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(.secondary)
                     }
                     WKDivider()
@@ -657,7 +657,7 @@ struct GymBookingFlowSheet: View {
             GlassCard(style: .plain, interactive: false) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("联系电话")
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.secondary)
                     TextField("手机号", text: Binding(
                         get: { store.phone },
@@ -667,7 +667,7 @@ struct GymBookingFlowSheet: View {
                         }
                     ))
                     .keyboardType(.numberPad)
-                    .font(.system(size: 16, weight: .medium))
+                    .wkFont(size: 16, weight: .medium)
                     .padding(.horizontal, 12)
                     .frame(height: 44)
                     .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -675,17 +675,17 @@ struct GymBookingFlowSheet: View {
 
                     if let phoneError {
                         Text(phoneError)
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(.red)
                     }
                     if let error = store.bookingError {
                         Text(error)
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(.red)
                     }
 
                     Text("当天只能预约一场；预约成功后请按时到场，违约可能影响后续预约。")
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -698,12 +698,12 @@ struct GymBookingFlowSheet: View {
                     if store.booking {
                         ProgressView()
                             .controlSize(.small)
-                            .tint(.white)
+                            .tint(settings.onAccentColor)
                     }
                     Text(store.booking ? "提交中…" : "确认预约")
-                        .font(.system(size: 16, weight: .semibold))
+                        .wkFont(size: 16, weight: .semibold)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(settings.onAccentColor)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
                 .background(settings.accentColor.gradient, in: Capsule())
@@ -717,7 +717,7 @@ struct GymBookingFlowSheet: View {
                 goBackToVenues()
             } label: {
                 Text("取消")
-                    .font(.system(size: 16, weight: .semibold))
+                    .wkFont(size: 16, weight: .semibold)
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
@@ -772,11 +772,11 @@ private struct GymVenueCard: View {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(venue.name)
-                            .font(.system(size: 17, weight: .semibold))
+                            .wkFont(size: 17, weight: .semibold)
                         let meta = Self.metaText(for: venue)
                         if !meta.isEmpty {
                             Text(meta)
-                                .font(.system(size: 13))
+                                .wkFont(size: 13)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -789,12 +789,12 @@ private struct GymVenueCard: View {
 
                 HStack(alignment: .center, spacing: 8) {
                     Text("可约时段 · \(venue.slots.count) 个")
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(settings.accentColor)
                     Spacer(minLength: 8)
                     if let minutes = venue.maxDurationMinutes {
                         Text("单次最长 \(minutes) 分钟")
-                            .font(.system(size: 12))
+                            .wkFont(size: 12)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -803,9 +803,9 @@ private struct GymVenueCard: View {
                 Button(action: onSelectSlots) {
                     HStack(spacing: 6) {
                         Image(systemName: "clock")
-                            .font(.system(size: 14, weight: .medium))
+                            .wkFont(size: 14, weight: .medium)
                         Text("选择时段")
-                            .font(.system(size: 14, weight: .medium))
+                            .wkFont(size: 14, weight: .medium)
                     }
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity)
@@ -843,7 +843,7 @@ private struct GymStatusPill: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .medium))
+            .wkFont(size: 12, weight: .medium)
             .foregroundStyle(foreground)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -887,10 +887,10 @@ struct GymRecordDetailsSheet: View {
                     VStack(alignment: .leading, spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(group.label)
-                                .font(.system(size: 17, weight: .semibold))
+                                .wkFont(size: 17, weight: .semibold)
                                 .foregroundStyle(settings.accentColor)
                             Text("已使用时长 \(group.totalMinutes) 分钟 · 抵消 \(GymGrouping.offsetKm(group.totalMinutes)) 公里 · \(group.records.count) 场")
-                                .font(.system(size: 13))
+                                .wkFont(size: 13)
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.horizontal, 4)
@@ -944,13 +944,13 @@ struct GymRecordDetailsSheet: View {
             Color.clear.frame(width: 36, height: 36)
             Spacer()
             Text("预约详情")
-                .font(.system(size: 17, weight: .semibold))
+                .wkFont(size: 17, weight: .semibold)
             Spacer()
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .semibold))
+                    .wkFont(size: 15, weight: .semibold)
                     .frame(width: 36, height: 36)
             }
             .buttonStyle(.plain)
@@ -974,18 +974,18 @@ private struct GymRecordCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 8) {
                     Text(record.venueName)
-                        .font(.system(size: 16, weight: .semibold))
+                        .wkFont(size: 16, weight: .semibold)
                     Spacer(minLength: 8)
                     GymStatusPill(text: record.status, statusCode: record.statusCode)
                 }
 
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("\(record.dateRaw) \(record.slot)")
-                        .font(.system(size: 14))
+                        .wkFont(size: 14)
                     Spacer(minLength: 8)
                     if let minutes = record.durationMinutes {
                         Text("预约时长 \(minutes) 分钟")
-                            .font(.system(size: 12))
+                            .wkFont(size: 12)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -993,13 +993,13 @@ private struct GymRecordCard: View {
 
                 if let submitted = record.submittedAt, !submitted.isEmpty {
                     Text("申请时间 \(submitted)")
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.secondary)
                         .padding(.top, 4)
                 }
                 if record.violation {
                     Text("存在违约记录")
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.red)
                         .padding(.top, 4)
                 }
@@ -1007,7 +1007,7 @@ private struct GymRecordCard: View {
                     HStack {
                         Spacer()
                         Button(cancelling ? "取消中…" : "取消预约", action: onCancel)
-                            .font(.system(size: 14, weight: .semibold))
+                            .wkFont(size: 14, weight: .semibold)
                             .foregroundStyle(settings.accentColor)
                             .disabled(cancelling)
                             .opacity(cancelling ? 0.5 : 1)

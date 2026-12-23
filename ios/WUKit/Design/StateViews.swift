@@ -29,18 +29,18 @@ struct WKStatusCard: View {
                             .controlSize(.small)
                     } else {
                         Image(systemName: kind.symbol)
-                            .font(.system(size: 15, weight: .semibold))
+                            .wkFont(size: 15, weight: .semibold)
                             .foregroundStyle(kind == .error ? Color.orange : Color.secondary)
                     }
                     Text(message)
-                        .font(.system(size: 14))
+                        .wkFont(size: 14)
                         .foregroundStyle(kind == .error ? .primary : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if let retry {
                     Button("重试", action: retry)
-                        .font(.system(size: 14, weight: .semibold))
+                        .wkFont(size: 14, weight: .semibold)
                         .buttonStyle(.borderless)
                 }
             }
@@ -57,20 +57,20 @@ struct WKLoginRequiredCard: View {
         GlassCardButton(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: "person.badge.key")
-                    .font(.system(size: 20, weight: .medium))
+                    .wkFont(size: 20, weight: .medium)
                     .foregroundStyle(.secondary)
                     .frame(width: 30)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("需要登录统一身份认证")
-                        .font(.system(size: 16, weight: .semibold))
+                        .wkFont(size: 16, weight: .semibold)
                     Text(message)
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .wkFont(size: 13, weight: .semibold)
                     .foregroundStyle(WKInk.tertiary)
             }
         }
@@ -86,11 +86,11 @@ struct WKInfoRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
-                .font(.system(size: 13))
+                .wkFont(size: 13)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 12)
             Text(value)
-                .font(.system(size: 14, weight: .medium, design: mono ? .monospaced : .default))
+                .wkFont(size: 14, weight: .medium, design: mono ? .monospaced : .default)
                 .multilineTextAlignment(.trailing)
         }
     }
@@ -103,7 +103,7 @@ struct WKChip: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
+            .wkFont(size: 11, weight: .semibold)
             .foregroundStyle(tint ?? Color.secondary)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -121,15 +121,15 @@ struct WKStatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 12))
+                .wkFont(size: 12)
                 .foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 22, weight: .bold))
+                    .wkFont(size: 22, weight: .bold)
                     .foregroundStyle(tint)
                 if let unit {
                     Text(unit)
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.secondary)
                 }
             }

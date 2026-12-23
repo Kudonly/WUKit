@@ -12,7 +12,7 @@ struct CommonCardsView: View {
                 Section {
                     if settings.commonTools.isEmpty {
                         Text("常用还是空的，从下面挑几张上来吧。")
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(settings.commonTools) { tool in
@@ -27,7 +27,7 @@ struct CommonCardsView: View {
                 Section {
                     if settings.moreTools.isEmpty {
                         Text("所有工具都在常用页了。")
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(settings.moreTools) { tool in
@@ -62,9 +62,9 @@ struct CommonCardsView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(tool.title)
-                    .font(.system(size: 15, weight: .medium))
+                    .wkFont(size: 15, weight: .medium)
                 Text(tool.summary)
-                    .font(.system(size: 12))
+                    .wkFont(size: 12)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -77,7 +77,7 @@ struct CommonCardsView: View {
                 }
             } label: {
                 Image(systemName: inCommon ? "minus.circle" : "plus.circle")
-                    .font(.system(size: 20))
+                    .wkFont(size: 20)
                     .foregroundStyle(inCommon ? Color.secondary : settings.accentColor)
             }
             .buttonStyle(.borderless)

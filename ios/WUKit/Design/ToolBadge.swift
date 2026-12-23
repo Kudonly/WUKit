@@ -64,6 +64,15 @@ enum CoursePalette {
         return list[abs(index) % list.count]
     }
 
+    /// 与 Android 的 `String.hashCode()` 同一套哈希：同一门课在课表与今日页颜色一致。
+    static func index(for name: String) -> Int {
+        var hash: Int32 = 0
+        for unit in name.utf16 {
+            hash = hash &* 31 &+ Int32(unit)
+        }
+        return Int(Int64(hash).magnitude % 6)
+    }
+
     /// 今日页的小色条只用到底色。
     static func color(_ index: Int) -> Color {
         pair(index, dark: false).background

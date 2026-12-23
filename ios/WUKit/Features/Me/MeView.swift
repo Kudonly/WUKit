@@ -41,7 +41,7 @@ struct MeView: View {
                     showSettings = true
                 } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 16, weight: .semibold))
+                        .wkFont(size: 16, weight: .semibold)
                 }
                 .accessibilityLabel("设置")
             }
@@ -85,17 +85,17 @@ struct MeView: View {
                         Circle()
                             .fill(Color.primary.opacity(0.08))
                         Image(systemName: "person.fill")
-                            .font(.system(size: 32, weight: .medium))
+                            .wkFont(size: 32, weight: .medium)
                             .foregroundStyle(.secondary)
                     }
                     .frame(width: 72, height: 72)
 
                     Text(loggedOutTitle)
-                        .font(.system(size: 20, weight: .semibold))
+                        .wkFont(size: 20, weight: .semibold)
                         .padding(.top, 16)
 
                     Text(loggedOutDescription)
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -103,7 +103,7 @@ struct MeView: View {
 
                     if let error = auth.loginError, !error.isEmpty {
                         Text(error)
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(.red)
                             .multilineTextAlignment(.center)
                             .padding(.top, 12)
@@ -149,7 +149,7 @@ struct MeView: View {
             }
 
             Text("登录状态过期且已记住密码时，会自动重新登录。")
-                .font(.system(size: 13))
+                .wkFont(size: 13)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
         }
@@ -207,7 +207,7 @@ struct MeView: View {
                                 .scaledToFill()
                         } else {
                             Text(String(fields.name.prefix(1)))
-                                .font(.system(size: 30, weight: .bold))
+                                .wkFont(size: 30, weight: .bold)
                                 .foregroundStyle(settings.accentColor)
                         }
                         if importingAvatar {
@@ -225,13 +225,13 @@ struct MeView: View {
                 .accessibilityLabel("更换头像")
 
                 Text(fields.name)
-                    .font(.system(size: 20, weight: .semibold))
+                    .wkFont(size: 20, weight: .semibold)
                     .lineLimit(1)
                     .padding(.top, 10)
 
                 if let avatarError {
                     Text(avatarError)
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.red)
                         .padding(.top, 6)
                 }
@@ -263,16 +263,16 @@ struct MeView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(settings.accentColor.opacity(0.16))
                         Image(systemName: "graduationcap")
-                            .font(.system(size: 19, weight: .medium))
+                            .wkFont(size: 19, weight: .medium)
                             .foregroundStyle(settings.accentColor)
                     }
                     .frame(width: 40, height: 40)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("教务系统")
-                            .font(.system(size: 16, weight: .semibold))
+                            .wkFont(size: 16, weight: .semibold)
                         Text(jxglStatusText)
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(jxglStatusColor)
                     }
 
@@ -293,7 +293,7 @@ struct MeView: View {
 
                 if let error = auth.jxglError, !auth.jxglConnecting {
                     Text(error)
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 8)
@@ -324,9 +324,9 @@ struct MeView: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "rectangle.portrait.and.arrow.right")
-                    .font(.system(size: 15, weight: .semibold))
+                    .wkFont(size: 15, weight: .semibold)
                 Text("退出登录")
-                    .font(.system(size: 16, weight: .semibold))
+                    .wkFont(size: 16, weight: .semibold)
             }
             .foregroundStyle(.red)
             .frame(maxWidth: .infinity)
@@ -442,14 +442,14 @@ private struct InfoRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
+                .wkFont(size: 18, weight: .medium)
                 .foregroundStyle(settings.accentColor)
                 .frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .wkFont(size: 16, weight: .semibold)
                 Text(description)
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -466,11 +466,11 @@ private struct ProfileDatumRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Text(label)
-                .font(.system(size: 13))
+                .wkFont(size: 13)
                 .foregroundStyle(.secondary)
                 .frame(width: 56, alignment: .leading)
             Text(value.isEmpty ? "—" : value)
-                .font(.system(size: 15, weight: .medium))
+                .wkFont(size: 15, weight: .medium)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }

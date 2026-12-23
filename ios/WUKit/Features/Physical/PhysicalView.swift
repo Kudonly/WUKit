@@ -36,7 +36,7 @@ struct PhysicalView: View {
                             }
                             if let remark = test.remark {
                                 Text(remark)
-                                    .font(.system(size: 12))
+                                    .wkFont(size: 12)
                                     .foregroundStyle(.secondary)
                                     .padding(.top, 6)
                             }
@@ -46,21 +46,21 @@ struct PhysicalView: View {
                             GlassCard {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(group.title)
-                                        .font(.system(size: 14, weight: .semibold))
+                                        .wkFont(size: 14, weight: .semibold)
                                         .foregroundStyle(settings.accentColor)
                                     ForEach(group.items) { item in
                                         HStack(alignment: .firstTextBaseline) {
                                             Text(item.name)
-                                                .font(.system(size: 13))
+                                                .wkFont(size: 13)
                                                 .foregroundStyle(.secondary)
                                             Spacer()
                                             if let value = item.value {
                                                 Text(value)
-                                                    .font(.system(size: 14, weight: .medium))
+                                                    .wkFont(size: 14, weight: .medium)
                                             }
                                             if let score = item.score {
                                                 Text(score)
-                                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                                    .wkFont(size: 13, weight: .semibold, design: .rounded)
                                                     .foregroundStyle(settings.accentColor)
                                             }
                                             if let level = item.level {

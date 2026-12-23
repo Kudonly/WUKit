@@ -64,7 +64,7 @@ struct ExamView: View {
     private var termRow: some View {
         HStack {
             Text(store.exams?.termName ?? TermCode.displayName(store.examTerm))
-                .font(.system(size: 13))
+                .wkFont(size: 13)
                 .foregroundStyle(.secondary)
             Spacer()
             Menu {
@@ -77,9 +77,9 @@ struct ExamView: View {
                 HStack(spacing: 4) {
                     Text("切换学期")
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
+                        .wkFont(size: 10, weight: .bold)
                 }
-                .font(.system(size: 13, weight: .medium))
+                .wkFont(size: 13, weight: .medium)
             }
         }
         .padding(.horizontal, 4)
@@ -105,14 +105,14 @@ struct ExamView: View {
                 if let next = data.nextFrom(Date()) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("下一场")
-                            .font(.system(size: 12))
+                            .wkFont(size: 12)
                             .foregroundStyle(.secondary)
                         Text(next.courseName)
-                            .font(.system(size: 14, weight: .semibold))
+                            .wkFont(size: 14, weight: .semibold)
                             .lineLimit(1)
                         if let date = next.date {
                             Text(Self.dateText(date) + (next.startTime.map { " \($0)" } ?? ""))
-                                .font(.system(size: 12))
+                                .wkFont(size: 12)
                                 .foregroundStyle(settings.accentColor)
                         }
                     }
@@ -126,7 +126,7 @@ struct ExamView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(entry.courseName)
-                        .font(.system(size: 17, weight: .semibold))
+                        .wkFont(size: 17, weight: .semibold)
                     if let kind = entry.kind {
                         WKChip(text: kind, tint: settings.accentColor)
                     }
@@ -136,17 +136,17 @@ struct ExamView: View {
                 HStack(spacing: 10) {
                     if let date = entry.date {
                         Text(Self.dateText(date))
-                            .font(.system(size: 13, weight: .medium))
+                            .wkFont(size: 13, weight: .medium)
                     } else if let raw = entry.dateRaw {
-                        Text(raw).font(.system(size: 13, weight: .medium))
+                        Text(raw).wkFont(size: 13, weight: .medium)
                     }
                     if let time = entry.timeLabel {
                         Text(time)
-                            .font(.system(size: 13, design: .rounded))
+                            .wkFont(size: 13, design: .rounded)
                     }
                     if let section = entry.sectionLabel {
                         Text(section)
-                            .font(.system(size: 12))
+                            .wkFont(size: 12)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -168,7 +168,7 @@ struct ExamView: View {
                 }
                 if let remark = entry.remark {
                     Text(remark)
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.secondary)
                 }
             }

@@ -44,14 +44,14 @@ struct MoreView: View {
 
                     if settings.moreTools.isEmpty {
                         Text("所有工具都在常用页了。")
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(.secondary)
                             .padding(.top, 40)
                     }
 
                     if editing {
                         Text("按住图标拖动即可换位，点右上角「完成」退出。")
-                            .font(.system(size: 12))
+                            .wkFont(size: 12)
                             .foregroundStyle(.tertiary)
                             .padding(.top, 8)
                     }
@@ -75,7 +75,7 @@ struct MoreView: View {
                     }
                     jiggle = editing
                 }
-                .font(.system(size: 16, weight: .semibold))
+                .wkFont(size: 16, weight: .semibold)
             }
         }
         .navigationDestination(for: WKTool.self) { tool in
@@ -123,7 +123,7 @@ struct MoreView: View {
         VStack(spacing: WK.moreIconLabelSpacing) {
             ToolBadge(tool: tool, size: WK.moreIconSize)
             Text(tool.title)
-                .font(.system(size: 11, weight: .medium))
+                .wkFont(size: 11, weight: .medium)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)

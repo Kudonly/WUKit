@@ -5,7 +5,9 @@ enum ScheduleImporter {
     struct ImportedCourse: Hashable {
         var name: String
         var teacher: String
+        var className: String
         var room: String
+        var roomWeeks: [Int: String]
         var weekday: Int
         var startSection: Int
         var endSection: Int
@@ -62,13 +64,17 @@ enum ScheduleImporter {
             guard let weekday = resolveDay(row) else { continue }
             guard let range = resolveSections(row) else { continue }
             let weeks = parseWeeks(row["zc"]) ?? parseWeeks(row["weeks"]) ?? parseWeeks(row["week"]) ?? Set(1...20)
-            let room = resolveRoom(row, weeks: weeks)
+            let rooms = resolveRoom(row, weeks: weeks)
             let teacher = row.string("teaxms") ?? row.string("teaxm") ?? row.string("jsxm") ?? ""
+            let classRaw = row.string("jxbmc") ?? row.string("jxbms") ?? row.string("skbjmc")
+                ?? row.string("bjmc") ?? row.string("className") ?? row.string("skbj") ?? row.string("bj") ?? ""
             courses.append(
                 ImportedCourse(
                     name: name,
                     teacher: teacher,
-                    room: room,
+                    className: formatClassNames(classRaw),
+                    room: rooms.room,
+                    roomWeeks: rooms.byWeek,
                     weekday: weekday,
                     startSection: range.0,
                     endSection: range.1,
@@ -208,7 +214,18 @@ enum ScheduleImporter {
         return weeks.isEmpty ? nil : weeks
     }
 
-    private static func resolveRoom(_ row: [String: Any], weeks: Set<Int>) -> String {
+    private static func formatClassNames(_ raw: String) -> String {
+        var tokens: [String] = []
+        for token in raw.split(whereSeparator: { ",，;；、/|".contains($0) }) {
+            let text = token.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty && !tokens.contains(text) {
+                tokens.append(text)
+            }
+        }
+        return tokens.joined(separator: "、")
+    }
+
+    private static func resolveRoom(_ row: [String: Any], weeks: Set<Int>) -> (room: String, byWeek: [Int: String]) {
         if let detailed = row.string("jxcdmc2") {
             var byWeek: [Int: String] = [:]
             for token in detailed.components(separatedBy: CharacterSet(charactersIn: ",，;；")) {
@@ -220,11 +237,13 @@ enum ScheduleImporter {
                 else { continue }
                 byWeek[week] = String(text[..<dash]).trimmingCharacters(in: .whitespaces)
             }
-            let names = byWeek.values.filter { !$0.isEmpty }
-            if let most = mostCommon(names) { return most }
+            if !byWeek.isEmpty {
+                let names = byWeek.values.filter { !$0.isEmpty }
+                return (mostCommon(names) ?? "", byWeek)
+            }
         }
         let raw = row.string("jxcdmc") ?? row.string("zdjxcdmc") ?? row.string("cdmc") ?? ""
-        return raw.trimmingCharacters(in: .whitespaces)
+        return (raw.trimmingCharacters(in: .whitespaces), [:])
     }
 
     private static func mostCommon(_ values: [String]) -> String? {
@@ -253,6 +272,14 @@ enum ScheduleImporter {
                     result[index].teacher = result[index].teacher.isEmpty
                         ? course.teacher
                         : result[index].teacher + "、" + course.teacher
+                }
+                if !course.className.isEmpty {
+                    result[index].className = formatClassNames(
+                        result[index].className + "、" + course.className
+                    )
+                }
+                for (week, room) in course.roomWeeks where result[index].roomWeeks[week] == nil {
+                    result[index].roomWeeks[week] = room
                 }
                 result[index].weeks.formUnion(course.weeks)
             } else {

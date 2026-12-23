@@ -74,7 +74,58 @@ struct WKWallpaperBackground: View {
     }
 
     private var dim: Double {
-        (1 - settings.wallpaperBrightness).clamped(to: 0...0.5)
+        settings.wallpaperDim(dark: scheme == .dark)
+    }
+}
+
+/// 应用内字号缩放：RootView 按设置或系统字号注入，`.wkFont` 统一读取。
+private struct WKFontScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1
+}
+
+extension EnvironmentValues {
+    var wkFontScale: CGFloat {
+        get { self[WKFontScaleKey.self] }
+        set { self[WKFontScaleKey.self] = newValue }
+    }
+}
+
+/// 替代 `.wkFont(size: ...)`：所有固定字号都按应用内字号缩放。
+struct WKFontModifier: ViewModifier {
+    @Environment(\.wkFontScale) private var scale
+    let size: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: max(1, size * scale), weight: weight, design: design))
+    }
+}
+
+extension View {
+    func wkFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
+        modifier(WKFontModifier(size: size, weight: weight, design: design))
+    }
+}
+
+/// 跟随系统字号时按 Dynamic Type 档位估算绝对缩放，根视图与设置预览共用。
+enum WKFontSystem {
+    static func scale(_ size: DynamicTypeSize) -> CGFloat {
+        switch size {
+        case .xSmall: return 0.82
+        case .small: return 0.88
+        case .medium: return 0.94
+        case .large: return 1.0
+        case .xLarge: return 1.12
+        case .xxLarge: return 1.23
+        case .xxxLarge: return 1.35
+        case .accessibility1: return 1.62
+        case .accessibility2: return 1.92
+        case .accessibility3: return 2.22
+        case .accessibility4: return 2.52
+        case .accessibility5: return 2.82
+        @unknown default: return 1.0
+        }
     }
 }
 

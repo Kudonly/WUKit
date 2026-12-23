@@ -31,11 +31,11 @@ struct TodayView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(dateTitle)
-                .font(.system(size: 30, weight: .bold))
+                .wkFont(size: 30, weight: .bold)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
             Text("周\(WKDate.weekdayTitle(WKDate.todayWeekday)) · \(todayCourses.count) 节课 · 第 \(schedule.currentWeek) 周")
-                .font(.system(size: 13))
+                .wkFont(size: 13)
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
@@ -55,11 +55,11 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text("待办")
-                        .font(.system(size: 17, weight: .semibold))
+                        .wkFont(size: 17, weight: .semibold)
                     Spacer()
                     if !todos.items.isEmpty {
                         Text("完成 \(todos.doneCount)/\(todos.items.count)")
-                            .font(.system(size: 12))
+                            .wkFont(size: 12)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -78,8 +78,8 @@ struct TodayView: View {
 
                     Button(action: addTodo) {
                         Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .wkFont(size: 16, weight: .semibold)
+                            .foregroundStyle(settings.onAccentColor)
                             .frame(width: 40, height: 40)
                             .background(settings.accentColor, in: Circle())
                     }
@@ -90,7 +90,7 @@ struct TodayView: View {
 
                 if todos.items.isEmpty {
                     Text("今天还空着，加一条试试。")
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.secondary)
                         .padding(.top, 2)
                 } else {
@@ -111,11 +111,11 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("今天的课")
-                    .font(.system(size: 14, weight: .semibold))
+                    .wkFont(size: 14, weight: .semibold)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Text("\(todayCourses.count) 节")
-                    .font(.system(size: 13))
+                    .wkFont(size: 13)
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 4)
@@ -124,7 +124,7 @@ struct TodayView: View {
             if todayCourses.isEmpty {
                 GlassCard {
                     Text(schedule.hasCourses ? "今天没课。" : "还没有课表数据，去课表页添加课程。")
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
             } else {
@@ -143,13 +143,13 @@ struct TodayView: View {
                 todos.toggle(item)
             } label: {
                 Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20))
+                    .wkFont(size: 20)
                     .foregroundStyle(item.done ? settings.accentColor : Color.secondary)
             }
             .buttonStyle(.plain)
 
             Text(item.title)
-                .font(.system(size: 15))
+                .wkFont(size: 15)
                 .strikethrough(item.done)
                 .foregroundStyle(item.done ? Color.secondary : Color.primary)
 
@@ -159,7 +159,7 @@ struct TodayView: View {
                 todos.remove(item)
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
+                    .wkFont(size: 12, weight: .semibold)
                     .foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)
@@ -170,19 +170,19 @@ struct TodayView: View {
     private func courseRow(_ course: Course) -> some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(CoursePalette.color(course.colorIndex))
+                .fill(CoursePalette.color(CoursePalette.index(for: course.name)))
                 .frame(width: 4, height: 38)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(course.name)
-                    .font(.system(size: 15, weight: .semibold))
+                    .wkFont(size: 15, weight: .semibold)
                 HStack(spacing: 8) {
                     Text(sectionTimeText(course))
                     if !course.room.isEmpty {
                         Text(course.room)
                     }
                 }
-                .font(.system(size: 12))
+                .wkFont(size: 12)
                 .foregroundStyle(.secondary)
             }
 

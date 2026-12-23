@@ -13,7 +13,7 @@ struct ElecView: View {
     var body: some View {
         WKPageScroll {
             Text("仅支持校园网访问")
-                .font(.system(size: 13))
+                .wkFont(size: 13)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
 
@@ -39,7 +39,7 @@ struct ElecView: View {
                 Text("数据来自五邑大学电费充值系统")
                 Text("充值二维码由学校电费系统生成，支付在微信 / 支付宝完成")
             }
-            .font(.system(size: 12))
+            .wkFont(size: 12)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
         }
@@ -88,7 +88,7 @@ struct ElecView: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 14) {
                 Text("输入宿舍信息")
-                    .font(.system(size: 16, weight: .semibold))
+                    .wkFont(size: 16, weight: .semibold)
 
                 HStack(spacing: 12) {
                     field("楼栋", text: Binding(
@@ -103,7 +103,7 @@ struct ElecView: View {
 
                 if let error = store.error {
                     Text(error)
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.red)
                 }
 
@@ -125,11 +125,11 @@ struct ElecView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 12))
+                .wkFont(size: 12)
                 .foregroundStyle(.secondary)
             TextField(placeholder, text: text)
                 .keyboardType(.numbersAndPunctuation)
-                .font(.system(size: 16, weight: .medium))
+                .wkFont(size: 16, weight: .medium)
                 .padding(.horizontal, 12)
                 .frame(height: 42)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,18 +150,18 @@ struct ElecView: View {
                         Circle()
                             .fill(settings.accentColor.opacity(0.12))
                         Image(systemName: "bolt.fill")
-                            .font(.system(size: 17, weight: .semibold))
+                            .wkFont(size: 17, weight: .semibold)
                             .foregroundStyle(settings.accentColor)
                     }
                     .frame(width: 40, height: 40)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("剩余电量")
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(.secondary)
                         if let name = info.buildingName, let room = info.roomName, !name.isEmpty {
                             Text("\(name) · \(room)")
-                                .font(.system(size: 11))
+                                .wkFont(size: 11)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -170,8 +170,8 @@ struct ElecView: View {
                         showPay = true
                     } label: {
                         Text("充值")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .wkFont(size: 14, weight: .semibold)
+                            .foregroundStyle(settings.onAccentColor)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
                             .background(settings.accentColor, in: Capsule())
@@ -182,16 +182,16 @@ struct ElecView: View {
 
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(String(format: "%.2f", info.remainingKwh))
-                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                        .wkFont(size: 40, weight: .bold, design: .rounded)
                         .foregroundStyle(low ? Color.orange : Color.primary)
                     Text("度 (kWh)")
-                        .font(.system(size: 14))
+                        .wkFont(size: 14)
                         .foregroundStyle(.secondary)
                 }
 
                 if low {
                     Label("电量偏低，请及时充值", systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 12, weight: .medium))
+                        .wkFont(size: 12, weight: .medium)
                         .foregroundStyle(.orange)
                 }
 
@@ -212,7 +212,7 @@ struct ElecView: View {
                 )
 
                 Text("折合电费按 0.63 元/度估算；日均与可用天数来自本机查询记录")
-                    .font(.system(size: 11))
+                    .wkFont(size: 11)
                     .foregroundStyle(.tertiary)
             }
         }
@@ -231,13 +231,13 @@ struct ElecView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "chart.xyaxis.line")
-                        .font(.system(size: 16, weight: .medium))
+                        .wkFont(size: 16, weight: .medium)
                         .foregroundStyle(settings.accentColor)
                     Text("用电趋势")
-                        .font(.system(size: 16, weight: .semibold))
+                        .wkFont(size: 16, weight: .semibold)
                     Spacer()
                     Text("本机记录")
-                        .font(.system(size: 11))
+                        .wkFont(size: 11)
                         .foregroundStyle(.secondary)
                 }
 
@@ -252,13 +252,13 @@ struct ElecView: View {
                         Spacer()
                         Text(recordTime(recent.last?.recordedAt))
                     }
-                    .font(.system(size: 10))
+                    .wkFont(size: 10)
                     .foregroundStyle(.secondary)
 
                     WKDivider()
                 } else {
                     Text("每次查询会自动记录读数，积累 2 条以上后显示趋势。")
-                        .font(.system(size: 12))
+                        .wkFont(size: 12)
                         .foregroundStyle(.secondary)
                 }
 
@@ -270,7 +270,7 @@ struct ElecView: View {
 
                 if let daysLeft = stats.daysLeft {
                     Text("按近期用电速度，当前剩余电量约可用 \(formatDays(daysLeft))")
-                        .font(.system(size: 11))
+                        .wkFont(size: 11)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -280,9 +280,9 @@ struct ElecView: View {
     private func statCell(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 13, weight: .medium))
+                .wkFont(size: 13, weight: .medium)
             Text(label)
-                .font(.system(size: 10))
+                .wkFont(size: 10)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -348,7 +348,7 @@ struct ElecView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text("充值记录")
-                        .font(.system(size: 16, weight: .semibold))
+                        .wkFont(size: 16, weight: .semibold)
                     Spacer()
                     Picker("", selection: Binding(
                         get: { store.period },
@@ -368,12 +368,12 @@ struct ElecView: View {
                 if store.historyLoading {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text("正在读取…").font(.system(size: 13)).foregroundStyle(.secondary)
+                        Text("正在读取…").wkFont(size: 13).foregroundStyle(.secondary)
                     }
                 } else if let page = store.history {
                     if page.records.isEmpty {
                         Text(store.canQuery ? "这段时间没有充值记录。" : "先查询一次电量，再来看充值记录。")
-                            .font(.system(size: 13))
+                            .wkFont(size: 13)
                             .foregroundStyle(.secondary)
                     } else {
                         HStack(spacing: 16) {
@@ -399,27 +399,27 @@ struct ElecView: View {
                             HStack(alignment: .firstTextBaseline) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(recordTime(record.paidAt, fallback: record.paidAtRaw))
-                                        .font(.system(size: 13))
+                                        .wkFont(size: 13)
                                     Text(record.method)
-                                        .font(.system(size: 11))
+                                        .wkFont(size: 11)
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Text(String(format: "+%.2f", record.amountYuan))
-                                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                    .wkFont(size: 15, weight: .semibold, design: .rounded)
                             }
                             .padding(.vertical, 2)
                         }
                     }
                 } else if let error = store.historyError {
                     Text(error)
-                        .font(.system(size: 13))
+                        .wkFont(size: 13)
                         .foregroundStyle(.red)
                 } else {
                     Button("读取充值记录") {
                         Task { await store.loadHistory() }
                     }
-                    .font(.system(size: 14, weight: .semibold))
+                    .wkFont(size: 14, weight: .semibold)
                     .disabled(!store.canQuery)
                 }
             }
@@ -434,18 +434,18 @@ struct ElecView: View {
             let peak = max(bars.map(\.amount).max() ?? 1, 1)
             VStack(alignment: .leading, spacing: 8) {
                 Text("按月充值")
-                    .font(.system(size: 14, weight: .semibold))
+                    .wkFont(size: 14, weight: .semibold)
                 HStack(alignment: .bottom, spacing: 10) {
                     ForEach(bars) { bar in
                         VStack(spacing: 4) {
                             Text(String(format: "%.0f", bar.amount))
-                                .font(.system(size: 9))
+                                .wkFont(size: 9)
                                 .foregroundStyle(.secondary)
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(settings.accentColor.opacity(0.75))
                                 .frame(width: 26, height: CGFloat(12 + 70 * (bar.amount / peak)))
                             Text(bar.label)
-                                .font(.system(size: 9))
+                                .wkFont(size: 9)
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
@@ -519,14 +519,14 @@ struct ElecPaySheet: View {
                 GlassCard {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("充值金额")
-                            .font(.system(size: 16, weight: .semibold))
+                            .wkFont(size: 16, weight: .semibold)
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                             ForEach(amounts, id: \.self) { value in
                                 Button {
                                     amount = value
                                 } label: {
                                     Text("\(value) 元")
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .wkFont(size: 15, weight: .semibold)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 44)
                                         .background(
@@ -571,7 +571,7 @@ struct ElecPaySheet: View {
                         }
 
                         if let error = store.payError {
-                            Text(error).font(.system(size: 13)).foregroundStyle(.red)
+                            Text(error).wkFont(size: 13).foregroundStyle(.red)
                         }
                     }
                 }
@@ -585,14 +585,14 @@ struct ElecPaySheet: View {
                                 .scaledToFit()
                                 .frame(width: 220, height: 220)
                             Text("用微信 / 支付宝扫一扫")
-                                .font(.system(size: 13))
+                                .wkFont(size: 13)
                                 .foregroundStyle(.secondary)
                             if let resultText {
                                 Text(resultText)
-                                    .font(.system(size: 13, weight: .medium))
+                                    .wkFont(size: 13, weight: .medium)
                             }
                             Text("二维码 \(order.expireSeconds / 60) 分钟内有效")
-                                .font(.system(size: 11))
+                                .wkFont(size: 11)
                                 .foregroundStyle(.tertiary)
                         }
                         .frame(maxWidth: .infinity)
@@ -635,7 +635,7 @@ struct ElecDormSheet: View {
                 GlassCard {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("输入宿舍信息")
-                            .font(.system(size: 16, weight: .semibold))
+                            .wkFont(size: 16, weight: .semibold)
 
                         HStack(spacing: 12) {
                             field("楼栋", text: $building, placeholder: "如 1")
@@ -677,11 +677,11 @@ struct ElecDormSheet: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 12))
+                .wkFont(size: 12)
                 .foregroundStyle(.secondary)
             TextField(placeholder, text: text)
                 .keyboardType(.numbersAndPunctuation)
-                .font(.system(size: 16, weight: .medium))
+                .wkFont(size: 16, weight: .medium)
                 .padding(.horizontal, 12)
                 .frame(height: 42)
                 .frame(maxWidth: .infinity, alignment: .leading)
