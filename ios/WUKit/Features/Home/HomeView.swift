@@ -221,8 +221,9 @@ struct HomeView: View {
         if !start.isEmpty && !end.isEmpty {
             parts.append("\(start)–\(end)")
         }
-        if !course.room.isEmpty {
-            parts.append(course.room)
+        let room = course.roomForWeek(schedule.currentWeek)
+        if !room.isEmpty {
+            parts.append(room)
         }
         return parts.isEmpty ? "第 \(course.startSection)-\(course.endSection) 节" : parts.joined(separator: " · ")
     }

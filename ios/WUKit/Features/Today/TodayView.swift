@@ -168,7 +168,8 @@ struct TodayView: View {
     }
 
     private func courseRow(_ course: Course) -> some View {
-        HStack(spacing: 12) {
+        let room = course.roomForWeek(schedule.currentWeek)
+        return HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(CoursePalette.color(CoursePalette.index(for: course.name)))
                 .frame(width: 4, height: 38)
@@ -178,8 +179,8 @@ struct TodayView: View {
                     .wkFont(size: 15, weight: .semibold)
                 HStack(spacing: 8) {
                     Text(sectionTimeText(course))
-                    if !course.room.isEmpty {
-                        Text(course.room)
+                    if !room.isEmpty {
+                        Text(room)
                     }
                 }
                 .wkFont(size: 12)
