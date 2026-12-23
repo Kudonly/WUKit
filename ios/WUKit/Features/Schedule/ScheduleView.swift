@@ -107,15 +107,6 @@ struct ScheduleView: View {
             guard scrollIdle else { return }
             syncSelectedWeekFromVisible()
         }
-        .onScrollPhaseChange { _, phase in
-            switch phase {
-            case .idle:
-                scrollIdle = true
-                syncSelectedWeekFromVisible()
-            default:
-                scrollIdle = false
-            }
-        }
         .onChange(of: targetDays) { _, days in
             withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.26)) {
                 saturdayWeight = days >= 6 ? 1 : 0
@@ -363,6 +354,15 @@ struct ScheduleView: View {
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $visibleWeek)
         .scrollIndicators(.hidden)
+        .onScrollPhaseChange { _, phase in
+            switch phase {
+            case .idle:
+                scrollIdle = true
+                syncSelectedWeekFromVisible()
+            default:
+                scrollIdle = false
+            }
+        }
         .frame(width: width, height: gridHeight)
     }
 
