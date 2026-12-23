@@ -39,6 +39,7 @@ import io.github.neoruaa.glasmio.core.glasmioColorScheme
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetBackdropBlur
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetDarkBackground
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetDarkCell
 
@@ -112,6 +113,8 @@ fun WyuTheme(
             LocalWyuColorScheme provides scheme,
             LocalGlasmioSheetDarkBackground provides sheetDarkBackground,
             LocalGlasmioSheetDarkCell provides sheetDarkCell,
+            // 所有 sheet 的纯色外壳下叠一层真实 backdrop 高斯模糊，色层保持原来的主题色。
+            LocalGlasmioSheetBackdropBlur provides 1f,
         ) {
             GlasmioTheme(
                 isDark = darkTheme,
