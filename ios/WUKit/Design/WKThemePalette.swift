@@ -131,7 +131,7 @@ enum WKThemePalette {
             primaryTone = dark ? 100 : 0
             tertiaryTone = dark ? 90 : 25
         }
-        let secondaryTone = dark ? 30 : 90
+        let secondaryTone: Double = dark ? 30 : 90
         return Scheme(
             primary: tonalColor(hue: hue, chroma: primaryChroma, tone: primaryTone),
             secondaryContainer: tonalColor(hue: secondaryHue, chroma: secondaryChroma, tone: secondaryTone),
@@ -230,13 +230,11 @@ enum WKThemePalette {
         }
         var low = 0.0
         var high = maxChroma
-        var result = (r: 0.5, g: 0.5, b: 0.5)
         for _ in 0..<12 {
             let mid = (low + high) / 2
             let candidate = oklchToSRGB(L: lightness, C: mid, h: hue)
             if candidate.inGamut {
                 low = mid
-                result = candidate
             } else {
                 high = mid
             }
