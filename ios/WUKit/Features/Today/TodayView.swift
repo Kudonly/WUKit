@@ -30,13 +30,24 @@ struct TodayView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(DateFormatter.wkToday.string(from: Date()))
-                .font(.system(size: 26, weight: .bold))
-            Text("周\(WKDate.weekdayTitle(WKDate.todayWeekday)) · \(todayCourses.count) 节课")
+            Text(dateTitle)
+                .font(.system(size: 30, weight: .bold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+            Text("周\(WKDate.weekdayTitle(WKDate.todayWeekday)) · \(todayCourses.count) 节课 · 第 \(schedule.currentWeek) 周")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
+    }
+
+    private var dateTitle: String {
+        let comps = Calendar.current.dateComponents([.month, .day, .weekday], from: Date())
+        let month = comps.month ?? 1
+        let day = comps.day ?? 1
+        let names = ["日", "一", "二", "三", "四", "五", "六"]
+        let weekday = names[max(0, min(6, (comps.weekday ?? 1) - 1))]
+        return "\(month) 月 \(day) 日 星期\(weekday)"
     }
 
     private var todoCard: some View {
@@ -98,11 +109,17 @@ struct TodayView: View {
 
     private var courseSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("今天的课")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 4)
-                .padding(.top, 2)
+            HStack(alignment: .firstTextBaseline) {
+                Text("今天的课")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(todayCourses.count) 节")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, 2)
 
             if todayCourses.isEmpty {
                 GlassCard {

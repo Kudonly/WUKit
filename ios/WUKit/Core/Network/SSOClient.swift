@@ -9,6 +9,19 @@ struct SsoProfile: Codable, Equatable {
     var dept: String?
 }
 
+/// 教务「信息查询 → 学籍卡片」里的档案字段；任一字段为空时界面回退到统一认证资料。
+struct SsoStudentCard: Codable, Equatable {
+    var name: String?
+    var account: String?
+    var college: String?
+    var major: String?
+    var className: String?
+
+    var usable: Bool {
+        !(account ?? "").isEmpty || !(college ?? "").isEmpty || !(major ?? "").isEmpty
+    }
+}
+
 struct LoginPageFields {
     var salt: String
     var execution: String
@@ -102,6 +115,7 @@ final class SSOClient {
         static let serviceURL = "https://ehall.wyu.edu.cn/login"
         static let authHost = "authserver.wyu.edu.cn"
         static let jxglHome = "https://jxgl.wyu.edu.cn/"
+        static let jxglWelcome = "https://jxgl.wyu.edu.cn/new/welcome.page?ui=new"
         static let jxglDirectEntry = "https://jxgl.wyu.edu.cn/new/ssoLogin"
         static let jxglOrigin = "https://jxgl.wyu.edu.cn"
         static let jxglSchedulePage = "https://jxgl.wyu.edu.cn/new/student/xsgrkb/main.page"
@@ -260,6 +274,48 @@ final class SSOClient {
     }
 
     // MARK: - 教务会话
+
+    /// 教务「信息查询 → 学籍卡片」。页面是服务端渲染的表格，直接读字段，
+    /// 比统一认证的 deptName 拼串更准（学院/专业/班级各自独立）。
+    func fetchStudentCard() async throws -> SsoStudentCard {
+        let html = try await fetchJxglRaw(
+            path: "new/student/xjkpxx/edit.page?confirmInfo=",
+            referer: Const.jxglWelcome,
+            label: "学籍卡片",
+            html: true
+        )
+
+        func field(_ label: String) -> String? {
+            let escaped = NSRegularExpression.escapedPattern(for: label)
+            let pattern = "<td[^>]*>\\s*\(escaped)：\\s*</td>\\s*<td[^>]*>\\s*<label[^>]*>(.*?)</label>"
+            guard let raw = html.firstMatch(
+                pattern,
+                options: [.dotMatchesLineSeparators]
+            ) else { return nil }
+            var text = raw.replacingOccurrences(
+                of: "<[^>]*>",
+                with: "",
+                options: .regularExpression
+            )
+            text = text
+                .replacingOccurrences(of: "&nbsp;", with: " ")
+                .replacingOccurrences(of: "&amp;", with: "&")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            while let last = text.last, last == "-" || last == " " || last == "\u{a0}" {
+                text.removeLast()
+            }
+            let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return cleaned.isEmpty ? nil : cleaned
+        }
+
+        return SsoStudentCard(
+            name: field("姓名"),
+            account: field("学号"),
+            college: field("院系名称"),
+            major: field("专业"),
+            className: field("班级")
+        )
+    }
 
     /// 建立教务系统应用态会话（优先 ehall 卡片入口，失败回退 jxgl 自己的 CAS 入口）。
     func establishJxgl() async throws {

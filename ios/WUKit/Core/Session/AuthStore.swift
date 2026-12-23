@@ -54,11 +54,13 @@ final class AuthStore {
         static let account = "wk.auth.account"
         static let password = "wk.auth.password"
         static let loggedOut = "wk.auth.loggedOut"
+        static let studentCard = "wk.auth.studentCard"
     }
 
     private let defaults = UserDefaults.standard
 
     private(set) var profile: SsoProfile?
+    private(set) var studentCard: SsoStudentCard?
     private(set) var savedAccount: String
     private(set) var hasSavedPassword: Bool
 
@@ -108,6 +110,10 @@ final class AuthStore {
         if let data = defaults.data(forKey: Key.profile),
            let decoded = try? JSONDecoder().decode(SsoProfile.self, from: data) {
             profile = decoded
+        }
+        if let data = defaults.data(forKey: Key.studentCard),
+           let decoded = try? JSONDecoder().decode(SsoStudentCard.self, from: data) {
+            studentCard = decoded
         }
         Task { await validateSession() }
     }
@@ -257,11 +263,13 @@ final class AuthStore {
 
     private func clearSession(keepAccount: Bool) {
         profile = nil
+        studentCard = nil
         jxglReady = false
         jxglError = nil
         captcha = nil
         pending = nil
         defaults.removeObject(forKey: Key.profile)
+        defaults.removeObject(forKey: Key.studentCard)
         defaults.removeObject(forKey: Key.cookies)
         if !keepAccount {
             savedAccount = ""
@@ -292,11 +300,32 @@ final class AuthStore {
             try await SSOClient.shared.establishJxgl()
             jxglReady = true
             persistCookies()
+            await refreshStudentCard(force: true)
         } catch {
             jxglReady = false
             jxglError = friendly(error)
         }
         jxglConnecting = false
+    }
+
+    /// 已登录时补拉学籍卡片；失败不影响教务会话本身。
+    func refreshStudentCard(force: Bool = false) async {
+        guard loggedIn else { return }
+        if jxglReady {
+            if !force && studentCard != nil { return }
+            if let card = try? await SSOClient.shared.fetchStudentCard(), card.usable {
+                apply(studentCard: card)
+            }
+            return
+        }
+        await prepareJxgl()
+    }
+
+    private func apply(studentCard: SsoStudentCard) {
+        self.studentCard = studentCard
+        if let data = try? JSONEncoder().encode(studentCard) {
+            defaults.set(data, forKey: Key.studentCard)
+        }
     }
 
     /// 会话过期时统一处理：能静默重登就重登，否则清登录态。

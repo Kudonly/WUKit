@@ -1,62 +1,338 @@
 import SwiftUI
 import PhotosUI
+import UIKit
 
-/// 设置：壁纸、外观、主题、课表、卡片管理、诊断、关于。
-/// 顺序与 Android 设置页一致，控件换成原生 SwiftUI。
+/// 设置：个性化、实验性功能与关于，结构对齐 Android 最新版设置页。
 struct SettingsView: View {
+    @State private var checkingUpdate = false
+    @State private var outcome: UpdateOutcome?
+    @Environment(\.openURL) private var openURL
+
+    private var outcomePresented: Binding<Bool> {
+        Binding(
+            get: { outcome != nil },
+            set: { if !$0 { outcome = nil } }
+        )
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                navCard(
+                    title: "个性化",
+                    summary: "壁纸、外观与演示模式",
+                    destination: PersonalizationView()
+                )
+                navCard(
+                    title: "实验性功能",
+                    summary: "HDR 效果等仍在验证中的能力",
+                    destination: ExperimentalView()
+                )
+
+                WKSectionTitle(text: "关于")
+                    .padding(.top, 8)
+
+                updateCard
+                gitHubCard
+
+                Color.clear.frame(height: 32)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        }
+        .background(WKWallpaperBackground())
+        .scrollIndicators(.hidden)
+        .navigationTitle("设置")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .alert(outcomeTitle, isPresented: outcomePresented) {
+            if case let .available(_, _, url)? = outcome {
+                Button("前往下载") {
+                    if let url { openURL(url) }
+                    outcome = nil
+                }
+                Button("稍后", role: .cancel) { outcome = nil }
+            } else if case .failed? = outcome {
+                Button("重试") { checkUpdate() }
+                Button("取消", role: .cancel) { outcome = nil }
+            } else {
+                Button("知道了") { outcome = nil }
+            }
+        } message: {
+            Text(outcomeMessage)
+        }
+    }
+
+    private func navCard<Destination: View>(
+        title: String,
+        summary: String,
+        destination: Destination
+    ) -> some View {
+        NavigationLink {
+            destination
+        } label: {
+            GlassCard(padding: 0) {
+                rowContent(title: title, summary: summary) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .buttonStyle(WKPressStyle())
+    }
+
+    private var updateCard: some View {
+        Button {
+            checkUpdate()
+        } label: {
+            GlassCard(padding: 0) {
+                rowContent(
+                    title: "检查更新",
+                    summary: checkingUpdate
+                        ? "正在通过 GitHub Releases 检查…"
+                        : "当前版本 \(MeView.version) · 通过 GitHub Releases 检查"
+                ) {
+                    if checkingUpdate {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .buttonStyle(WKPressStyle())
+        .disabled(checkingUpdate)
+    }
+
+    private var gitHubCard: some View {
+        Link(destination: URL(string: "https://github.com/Kudonly/WYUTools")!) {
+            GlassCard(padding: 0) {
+                rowContent(
+                    title: "GitHub 项目",
+                    summary: "Kudonly/WYUTools · 查看源码与发布版本"
+                ) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .buttonStyle(WKPressStyle())
+    }
+
+    private func rowContent<Trailing: View>(
+        title: String,
+        summary: String,
+        @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(summary)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            trailing()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - 检查更新
+
+    private var outcomeTitle: String {
+        switch outcome {
+        case .available?: return "发现新版本"
+        case .latest?: return "已是最新版本"
+        case .failed?: return "检查更新失败"
+        case nil: return ""
+        }
+    }
+
+    private var outcomeMessage: String {
+        switch outcome {
+        case let .available(latest, notes, _)?:
+            let base = "当前版本 \(MeView.version) · 最新版本 \(latest)"
+            return notes.isEmpty ? base : "\(base)\n\n\(notes)"
+        case .latest?:
+            return "当前版本 \(MeView.version) 已是最新版本。"
+        case let .failed(message)?:
+            return message
+        case nil:
+            return ""
+        }
+    }
+
+    private func checkUpdate() {
+        guard !checkingUpdate else { return }
+        checkingUpdate = true
+        Task {
+            var next: UpdateOutcome
+            do {
+                var request = URLRequest(
+                    url: URL(string: "https://api.github.com/repos/Kudonly/WYUTools/releases/latest")!
+                )
+                request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+                request.timeoutInterval = 15
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                    throw URLError(.badServerResponse)
+                }
+                guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let tag = root["tag_name"] as? String
+                else {
+                    throw URLError(.cannotParseResponse)
+                }
+                let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+                let notes = (root["body"] as? String ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let link = root["html_url"] as? String
+                    ?? "https://github.com/Kudonly/WYUTools/releases"
+                let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0"
+                if UpdateOutcome.isNewer(latest, than: current) {
+                    next = .available(latest: latest, notes: notes, url: URL(string: link))
+                } else {
+                    next = .latest
+                }
+            } catch {
+                next = .failed(message: "无法连接 GitHub Releases，请检查网络后重试。")
+            }
+            await MainActor.run {
+                checkingUpdate = false
+                outcome = next
+            }
+        }
+    }
+}
+
+private enum UpdateOutcome {
+    case available(latest: String, notes: String, url: URL?)
+    case latest
+    case failed(message: String)
+
+    static func isNewer(_ latest: String, than current: String) -> Bool {
+        let a = versionParts(latest)
+        let b = versionParts(current)
+        let count = max(a.count, b.count)
+        guard count > 0 else { return false }
+        for index in 0..<count {
+            let x = index < a.count ? a[index] : 0
+            let y = index < b.count ? b[index] : 0
+            if x != y { return x > y }
+        }
+        return false
+    }
+
+    private static func versionParts(_ raw: String) -> [Int] {
+        let head = raw.split(separator: "-").first.map(String.init) ?? raw
+        let numbers = head.split(separator: ".").compactMap { piece -> Int? in
+            let digits = piece.prefix { $0.isNumber }
+            return Int(digits)
+        }
+        guard !numbers.isEmpty else { return [] }
+        return numbers
+    }
+}
+
+// MARK: - 实验性功能
+
+struct ExperimentalView: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                WKSectionTitle(text: "显示")
+                    .padding(.top, 8)
+
+                GlassCard {
+                    Toggle(isOn: .constant(false)) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("HDR 效果")
+                                .font(.system(size: 16, weight: .semibold))
+                            Text("当前设备或系统不支持运行时着色器，无法开启 HDR 效果")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(settings.accentColor)
+                    .disabled(true)
+                }
+
+                Text("实验性功能可能因设备或系统支持情况调整，后续会继续补充。")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 4)
+
+                Color.clear.frame(height: 32)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        }
+        .background(WKWallpaperBackground())
+        .scrollIndicators(.hidden)
+        .navigationTitle("实验性功能")
+        .toolbarTitleDisplayMode(.inlineLarge)
+    }
+}
+
+// MARK: - 个性化
+
+struct PersonalizationView: View {
     @Bindable private var settings = AppSettings.shared
     @Environment(\.colorScheme) private var scheme
 
     @State private var photoItem: PhotosPickerItem?
-    @State private var showCommonCards = false
 
-    /// PhotosPickerItem 本身不一定 Equatable，用标识符当变化信号更稳。
     private var photoKey: String { photoItem?.itemIdentifier ?? "" }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: WK.sectionSpacing) {
+            VStack(alignment: .leading, spacing: 12) {
                 WKSectionTitle(text: "壁纸")
+                    .padding(.top, 8)
                 wallpaperPicker
                 if settings.wallpaper == .custom && settings.hasCustomWallpaper {
                     brightnessCard
+                    Spacer().frame(height: 12)
                 }
 
                 WKSectionTitle(text: "外观")
                     .padding(.top, 4)
                 appearanceCard
 
-                WKSectionTitle(text: "主题")
-                    .padding(.top, 4)
-                themeCard
+                if settings.wallpaper == .custom {
+                    themeCard
+                        .padding(.top, 12)
+                }
 
                 WKSectionTitle(text: "课表")
                     .padding(.top, 4)
                 scheduleCard
 
-                WKSectionTitle(text: "卡片与工具")
+                WKSectionTitle(text: "其他")
                     .padding(.top, 4)
-                commonCardsEntry
+                otherCard
 
-                WKSectionTitle(text: "诊断")
-                    .padding(.top, 4)
-                networkEntry
-
-                WKSectionTitle(text: "关于")
-                    .padding(.top, 4)
-                aboutCard
-
-                Color.clear.frame(height: 28)
+                Color.clear.frame(height: 32)
             }
-            .padding(.horizontal, WK.pagePadding)
-            .padding(.top, 4)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
         }
         .background(WKWallpaperBackground())
         .scrollIndicators(.hidden)
-        .navigationTitle("设置")
-        .sheet(isPresented: $showCommonCards) {
-            CommonCardsView()
-        }
+        .navigationTitle("个性化")
+        .toolbarTitleDisplayMode(.inlineLarge)
         .onChange(of: photoKey) { _, _ in
             guard let item = photoItem else { return }
             Task {
@@ -90,7 +366,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 壁纸
+    // MARK: 壁纸
 
     private var wallpaperPicker: some View {
         ScrollView(.horizontal) {
@@ -134,7 +410,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     LinearGradient(
-                        colors: kind.stops(dark: scheme == .dark) ?? [],
+                        stops: kind.gradientStops(dark: scheme == .dark) ?? [],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -177,158 +453,78 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 外观
+    // MARK: 外观
 
     private var appearanceCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("深浅色模式")
-                    .font(.system(size: 16, weight: .semibold))
-                Text("选择应用的显示模式")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, -6)
-
-                HStack(spacing: 8) {
+        GlassCard(padding: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("深浅色模式")
+                        .font(.system(size: 16, weight: .semibold))
+                    Text("选择应用的显示模式")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Menu {
                     ForEach(WKThemeMode.allCases) { mode in
-                        themeChip(mode)
+                        Button(mode.label) {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                settings.themeMode = mode
+                            }
+                        }
                     }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(settings.themeMode.label)
+                            .font(.system(size: 14, weight: .medium))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(settings.accentColor)
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
         }
     }
-
-    private func themeChip(_ mode: WKThemeMode) -> some View {
-        let selected = settings.themeMode == mode
-        return Button {
-            withAnimation(.snappy(duration: 0.2)) {
-                settings.themeMode = mode
-            }
-        } label: {
-            Text(mode.label)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(selected ? Color.white : Color.primary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 38)
-                .background(
-                    selected ? AnyShapeStyle(settings.accentColor) : AnyShapeStyle(Color.primary.opacity(0.06)),
-                    in: Capsule()
-                )
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - 主题
 
     private var themeCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(WKCardStyle.allCases) { style in
-                    Button {
-                        withAnimation(.snappy(duration: 0.22)) {
-                            settings.cardStyle = style
-                        }
-                    } label: {
-                        themeStyleRow(style)
-                    }
-                    .buttonStyle(.plain)
-
-                    if style != WKCardStyle.allCases.last {
-                        WKDivider()
-                    }
-                }
-
-                if settings.cardStyle == .liquid {
-                    Text("液态玻璃保持系统原样：不加着色，只保留折射与高光；需要颜色时用「实色」。")
-                        .font(.system(size: 12))
+        GlassCard(padding: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("主题")
+                        .font(.system(size: 16, weight: .semibold))
+                    Text(settings.cardStyle.summary)
+                        .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 4)
                 }
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("强调色")
-                        .font(.system(size: 14))
-                        .padding(.top, 4)
-                    HStack(spacing: 12) {
-                        ForEach(WKAccent.allCases) { accent in
-                            accentDot(accent)
+                Spacer(minLength: 8)
+                Menu {
+                    ForEach(WKCardStyle.allCases) { style in
+                        Button(style.label) {
+                            withAnimation(.snappy(duration: 0.22)) {
+                                settings.cardStyle = style
+                            }
                         }
-                        Spacer(minLength: 0)
                     }
-                }
-            }
-        }
-    }
-
-    private func themeStyleRow(_ style: WKCardStyle) -> some View {
-        HStack(spacing: 12) {
-            stylePreview(style)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(style.label)
-                    .font(.system(size: 16, weight: .semibold))
-                Text(style.summary)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            if settings.cardStyle == style {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 18))
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(settings.cardStyle.label)
+                            .font(.system(size: 14, weight: .medium))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
                     .foregroundStyle(settings.accentColor)
-            }
-        }
-        .contentShape(Rectangle())
-    }
-
-    @ViewBuilder
-    private func stylePreview(_ style: WKCardStyle) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        ZStack {
-            LinearGradient(
-                colors: [Color(hex: 0x8FB6F0), Color(hex: 0xE3B6C8)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            switch style {
-            case .frosted:
-                Color.clear.background(.ultraThinMaterial)
-            case .liquid:
-                Color.clear.background(.thinMaterial)
-                shape.strokeBorder(Color.white.opacity(0.6), lineWidth: 1)
-            case .solid:
-                settings.accentColor.opacity(0.28)
-            }
-        }
-        .frame(width: 48, height: 48)
-        .clipShape(shape)
-        .overlay { shape.strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5) }
-    }
-
-    private func accentDot(_ accent: WKAccent) -> some View {
-        Button {
-            withAnimation(.snappy(duration: 0.2)) {
-                settings.accent = accent
-            }
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(accent.color)
-                    .frame(width: 28, height: 28)
-                if settings.accent == accent {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
                 }
             }
-            .frame(width: 32, height: 32)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accent.label)
     }
 
-    // MARK: - 课表
+    // MARK: 课表
 
     private var scheduleCard: some View {
         GlassCard {
@@ -366,13 +562,6 @@ struct SettingsView: View {
                         .tint(settings.accentColor)
                     }
                 }
-
-                WKDivider()
-
-                Toggle(isOn: $settings.demoMode) {
-                    rowLabel("演示模式", "用预设资料替换「我」页面的个人信息")
-                }
-                .tint(settings.accentColor)
             }
         }
     }
@@ -387,65 +576,36 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 卡片与工具
+    // MARK: 其他
 
-    private var commonCardsEntry: some View {
-        GlassCardButton(action: { showCommonCards = true }) {
-            WKSettingRow(
-                title: "常用卡片",
-                summary: "决定常用页放哪几张卡、以什么顺序排",
-                value: "\(settings.commonTools.count) 张",
-                showsChevron: true
-            )
-        }
-    }
-
-    // MARK: - 诊断
-
-    private var networkEntry: some View {
-        NavigationLink {
-            NetworkCheckView()
-        } label: {
-            GlassCard {
-                WKSettingRow(
-                    title: "接口连通性检测",
-                    summary: "逐个探测五个后端域，确认校园网与 UA 伪装",
-                    showsChevron: true
-                )
-            }
-        }
-        .buttonStyle(WKPressStyle())
-    }
-
-    // MARK: - 关于
-
-    private var aboutCard: some View {
+    private var otherCard: some View {
         GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                WKSettingRow(title: "版本", value: MeView.version)
-
-                WKDivider()
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("原生 SwiftUI 复刻")
-                        .font(.system(size: 14, weight: .medium))
-                    Text("界面按 iOS 26 液态玻璃设计，数据与接口逐步和 Android 版对齐。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 14) {
+                Toggle(isOn: $settings.demoMode) {
+                    rowLabel("演示模式", "用预设资料替换「我」页面的个人信息")
                 }
+                .tint(settings.accentColor)
 
                 WKDivider()
 
-                Link(destination: URL(string: "https://github.com/Kudonly/WYUTools")!) {
-                    HStack {
-                        Text("GitHub 仓库")
-                            .font(.system(size: 14, weight: .medium))
-                        Spacer()
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 12, weight: .semibold))
+                NavigationLink {
+                    NetworkCheckView()
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("接口连通性检测")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(.primary)
+                            Text("逐个探测后端域，确认校园网与 UA 伪装")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.tertiary)
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

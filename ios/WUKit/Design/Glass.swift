@@ -12,26 +12,22 @@ extension View {
         interactive: Bool = false
     ) -> some View {
         switch style {
-        case .frosted:
+        case .plain:
+            // 默认：纯色玻璃卡片，固定底色、不采样壁纸背景。
+            self
+                .background(shape.fill(WKPalette.plainCard))
+                .overlay { shape.strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5) }
+                .shadow(color: Color.black.opacity(0.06), radius: 16, x: 0, y: 8)
+        case .clear:
+            liquid(shape, interactive: interactive)
+        case .tinted:
+            // 着色：系统材质模糊之上叠强调色，卡片与其它玻璃统一着色。
             self
                 .background(.ultraThinMaterial, in: shape)
+                .background(shape.fill((tint ?? Color.primary).opacity(0.10 + strength.clamped(to: 0...1) * 0.16)))
                 .overlay { shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5) }
                 .shadow(color: Color.black.opacity(0.10), radius: 18, x: 0, y: 8)
-        case .solid:
-            self
-                .background(shape.fill(solidFill(tint: tint, strength: strength)))
-                .background(.regularMaterial, in: shape)
-                .overlay { shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5) }
-                .shadow(color: Color.black.opacity(0.08), radius: 16, x: 0, y: 6)
-        case .liquid:
-            liquid(shape, interactive: interactive)
         }
-    }
-
-    private func solidFill(tint: Color?, strength: Double) -> Color {
-        let base = tint ?? Color.primary
-        let alpha = 0.10 + strength.clamped(to: 0...1) * 0.16
-        return base.opacity(alpha)
     }
 
     /// 液态玻璃保持系统原样：不叠任何着色，只交给 glassEffect 的折射与高光。
@@ -100,13 +96,14 @@ struct GlassCard<Content: View>: View {
     }
 
     var body: some View {
+        let resolvedStyle = style ?? settings.cardStyle
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .wkSurface(
                 RoundedRectangle(cornerRadius: radius, style: .continuous),
-                style: style ?? settings.cardStyle,
-                tint: tint,
+                style: resolvedStyle,
+                tint: tint ?? (resolvedStyle == .tinted ? settings.accentColor : nil),
                 strength: settings.glassStrength,
                 // interactive 玻璃会自己接住触摸做按压高光，可点卡片里它会把
                 // 点击吞掉；卡片本身已经有按压反馈，这里默认关掉。
@@ -213,5 +210,24 @@ struct WKDivider: View {
         Rectangle()
             .fill(Color.primary.opacity(0.08))
             .frame(height: 0.5)
+    }
+}
+
+/// 小号胶囊操作按钮（如教务卡片的「连接 / 重新连接」）。
+struct WKActionChip: View {
+    @Environment(AppSettings.self) private var settings
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(settings.accentColor)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(settings.accentColor.opacity(0.14), in: Capsule())
+        }
+        .buttonStyle(WKPressStyle())
     }
 }

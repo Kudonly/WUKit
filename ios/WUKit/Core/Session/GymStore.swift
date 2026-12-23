@@ -31,6 +31,7 @@ final class GymStore {
     var booking = false
     var bookingError: String?
     var notice: String?
+    var cancellingId: String?
 
     private(set) var didLoadRecords = false
 
@@ -72,8 +73,28 @@ final class GymStore {
         recordsLoading = false
     }
 
+    func refreshAll() async {
+        await loadVenues()
+        await loadRecords()
+    }
+
+    func logout() {
+        user = nil
+        venues = []
+        records = []
+        sportFilter = ""
+        didLoadRecords = false
+        loading = false
+        recordsLoading = false
+        error = nil
+        recordsError = nil
+        bookingError = nil
+        notice = nil
+        cancellingId = nil
+    }
+
     func book(venue: GymVenue, slot: GymSlot) async {
-        guard let user, !booking else { return }
+        guard let user, !booking, cancellingId == nil else { return }
         booking = true
         bookingError = nil
         notice = nil
@@ -99,8 +120,8 @@ final class GymStore {
     }
 
     func cancel(_ record: GymRecord) async {
-        guard !booking else { return }
-        booking = true
+        guard !booking, cancellingId == nil else { return }
+        cancellingId = record.id
         bookingError = nil
         do {
             try await GymAPI.shared.cancel(wid: record.wid)
@@ -110,6 +131,6 @@ final class GymStore {
         } catch {
             bookingError = error.localizedDescription
         }
-        booking = false
+        cancellingId = nil
     }
 }

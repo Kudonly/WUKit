@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 全局尺寸。数值对齐 Android 端（16dp 页边距、12dp 卡片间距、28dp 圆角）。
 enum WK {
@@ -62,7 +63,7 @@ struct WKWallpaperBackground: View {
                         .overlay(Color.black.opacity(dim))
                 } else {
                     LinearGradient(
-                        colors: settings.wallpaper.stops(dark: scheme == .dark) ?? [],
+                        stops: settings.wallpaper.gradientStops(dark: scheme == .dark) ?? [],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -88,4 +89,14 @@ enum WKInk {
     static let primary = Color.primary
     static let secondary = Color.secondary
     static let tertiary = Color.primary.opacity(0.35)
+}
+
+/// 默认卡片（纯色玻璃）动态底色：浅色纯白，深色 #1C1C1E，和 Android demo 卡片一致。
+enum WKPalette {
+    static let plainCard = Color(uiColor: UIColor { traits in
+        if traits.userInterfaceStyle == .dark {
+            return UIColor(red: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1)
+        }
+        return .white
+    })
 }

@@ -27,12 +27,10 @@ enum WKThemeMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// 壁纸是四套渐变加一张自定义照片，色值直接取自 Android 端。
+/// 壁纸：晨雾（默认）、性能（中性纯色）与自定义照片，对齐 Android 的 WyuWallpaper。
 enum WKWallpaperKind: String, CaseIterable, Identifiable {
     case mist
-    case jade
-    case dusk
-    case aurora
+    case performance
     case custom
 
     var id: String { rawValue }
@@ -40,61 +38,60 @@ enum WKWallpaperKind: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .mist: return "晨雾"
-        case .jade: return "青岚"
-        case .dusk: return "晚霞"
-        case .aurora: return "极光"
+        case .performance: return "性能"
         case .custom: return "自定义"
         }
     }
 
     var isCustom: Bool { self == .custom }
 
-    /// 三段渐变；自定义壁纸返回 nil，由图片自己铺。
-    func stops(dark: Bool) -> [Color]? {
+    /// 预设壁纸的渐变节点；自定义壁纸返回 nil，由图片自己铺。
+    func gradientStops(dark: Bool) -> [Gradient.Stop]? {
         switch self {
         case .custom:
             return nil
+        case .performance:
+            let color = dark ? Color(hex: 0x000000) : Color(hex: 0xF2F2F6)
+            return [
+                .init(color: color, location: 0),
+                .init(color: color, location: 1)
+            ]
         case .mist:
-            return dark
-                ? [Color(hex: 0x24324A), Color(hex: 0x1D2737), Color(hex: 0x181E2A)]
-                : [Color(hex: 0xC9DDF4), Color(hex: 0xE2EDF9), Color(hex: 0xF4F7FC)]
-        case .jade:
-            return dark
-                ? [Color(hex: 0x1E352C), Color(hex: 0x192822), Color(hex: 0x16201C)]
-                : [Color(hex: 0xCBE8DB), Color(hex: 0xE0F1E9), Color(hex: 0xF0F7F3)]
-        case .dusk:
-            return dark
-                ? [Color(hex: 0x3B2732), Color(hex: 0x2B2029), Color(hex: 0x221C22)]
-                : [Color(hex: 0xF6D2C2), Color(hex: 0xF7E4DA), Color(hex: 0xFBF1F3)]
-        case .aurora:
-            return dark
-                ? [Color(hex: 0x2F2650), Color(hex: 0x23203A), Color(hex: 0x1C1A2C)]
-                : [Color(hex: 0xDCD2F6), Color(hex: 0xE4E8FA), Color(hex: 0xF2EEFB)]
+            let first = dark ? Color(hex: 0x24324A) : Color(hex: 0xC9DDF4)
+            let second = dark ? Color(hex: 0x1D2737) : Color(hex: 0xE2EDF9)
+            let third = dark ? Color(hex: 0x181E2A) : Color(hex: 0xF4F7FC)
+            let surface = Color(uiColor: .systemBackground)
+            return [
+                .init(color: first, location: 0),
+                .init(color: second, location: 0.38),
+                .init(color: third, location: 0.72),
+                .init(color: surface, location: 1)
+            ]
         }
     }
 }
 
-/// 卡片材质。Android 的 默认 / 柔光玻璃 / 莫奈 在这里对应 磨砂 / 液态 / 实色。
+/// 卡片材质：默认（纯色玻璃）、通透（旧液态玻璃）、着色（叠加强调色的玻璃）。
 enum WKCardStyle: String, CaseIterable, Identifiable {
-    case frosted
-    case liquid
-    case solid
+    case plain
+    case clear
+    case tinted
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .frosted: return "磨砂玻璃"
-        case .liquid: return "液态玻璃"
-        case .solid: return "实色"
+        case .plain: return "默认"
+        case .clear: return "通透"
+        case .tinted: return "着色"
         }
     }
 
     var summary: String {
         switch self {
-        case .frosted: return "系统材质模糊，透出壁纸底色"
-        case .liquid: return "系统液态玻璃，带折射、高光与触感反馈"
-        case .solid: return "半透明实色卡片，不叠玻璃"
+        case .plain: return "卡片用纯色玻璃，其余玻璃不受影响"
+        case .clear: return "卡片与其它玻璃都回到通透的液态玻璃"
+        case .tinted: return "卡片与其它玻璃都使用着色玻璃"
         }
     }
 }
@@ -227,8 +224,29 @@ final class AppSettings {
     init() {
         let d = UserDefaults.standard
         themeMode = WKThemeMode(rawValue: d.string(forKey: Key.themeMode) ?? "") ?? .system
-        wallpaper = WKWallpaperKind(rawValue: d.string(forKey: Key.wallpaper) ?? "") ?? .mist
-        cardStyle = WKCardStyle(rawValue: d.string(forKey: Key.cardStyle) ?? "") ?? .liquid
+        let storedWallpaper = d.string(forKey: Key.wallpaper) ?? ""
+        if let kind = WKWallpaperKind(rawValue: storedWallpaper) {
+            wallpaper = kind
+        } else if ["jade", "dusk", "aurora"].contains(storedWallpaper) {
+            // 旧的青岚 / 晚霞 / 极光并入「性能」预设。
+            wallpaper = .performance
+        } else {
+            wallpaper = .mist
+        }
+        switch (d.string(forKey: Key.cardStyle) ?? "") {
+        case "clear":
+            cardStyle = .clear
+        case "tinted":
+            cardStyle = .tinted
+        case "plain":
+            cardStyle = .plain
+        case "liquid":
+            cardStyle = .clear
+        case "frosted":
+            cardStyle = .tinted
+        default:
+            cardStyle = .plain
+        }
         accent = WKAccent(rawValue: d.string(forKey: Key.accent) ?? "") ?? .blue
         glassStrength = d.object(forKey: Key.glassStrength) as? Double ?? 0.55
         wallpaperBrightness = d.object(forKey: Key.wallpaperBrightness) as? Double ?? 1.0
@@ -334,5 +352,28 @@ extension UIImage {
         return UIGraphicsImageRenderer(size: target, format: format).image { _ in
             draw(in: CGRect(origin: .zero, size: target))
         }
+    }
+
+    /// 居中裁成正方形并缩到 maxSide，头像用。
+    func wkSquareCropped(maxSide: CGFloat) -> UIImage {
+        let side = min(size.width, size.height)
+        guard side > 0 else { return self }
+        let origin = CGPoint(
+            x: (size.width - side) / 2,
+            y: (size.height - side) / 2
+        )
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let output = min(maxSide, side)
+        return UIGraphicsImageRenderer(size: CGSize(width: output, height: output), format: format)
+            .image { _ in
+                let rect = CGRect(
+                    x: -origin.x * output / side,
+                    y: -origin.y * output / side,
+                    width: size.width * output / side,
+                    height: size.height * output / side
+                )
+                draw(in: rect)
+            }
     }
 }

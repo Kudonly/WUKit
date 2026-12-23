@@ -8,9 +8,15 @@ struct ElecView: View {
     @Environment(AppSettings.self) private var settings
     @State private var store = ElecStore.shared
     @State private var showPay = false
+    @State private var showDormEditor = false
 
     var body: some View {
         WKPageScroll {
+            Text("仅支持校园网访问")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+
             if !store.canQuery || store.info == nil {
                 queryCard
             }
@@ -26,33 +32,47 @@ struct ElecView: View {
                 WKStatusCard(kind: .loading, message: "正在查询电量…")
             }
 
-            if store.canQuery {
-                rechargeCard
-            }
-
             trendCard
             historyCard
 
-            Text("电费接口为校园内网，需连接校园 Wi-Fi 或 VPN。")
-                .font(.system(size: 12))
-                .foregroundStyle(.tertiary)
-                .padding(.horizontal, 4)
+            VStack(spacing: 4) {
+                Text("数据来自五邑大学电费充值系统")
+                Text("充值二维码由学校电费系统生成，支付在微信 / 支付宝完成")
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle("电费")
         .navigationBarTitleDisplayMode(.inline)
         .wkFullScreenDetail()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Task { await store.refresh() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
+                if store.info != nil || store.canQuery {
+                    Menu {
+                        if store.info != nil {
+                            Button(store.loading ? "正在刷新…" : "刷新") {
+                                Task { await store.refresh() }
+                            }
+                            .disabled(store.loading)
+                        }
+                        if store.canQuery {
+                            Button("修改宿舍") {
+                                showDormEditor = true
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("更多")
                 }
-                .disabled(store.loading || !store.canQuery)
             }
         }
         .sheet(isPresented: $showPay) {
             ElecPaySheet()
+        }
+        .sheet(isPresented: $showDormEditor) {
+            ElecDormSheet()
         }
         .task {
             store.loadSnapshots()
@@ -146,7 +166,18 @@ struct ElecView: View {
                         }
                     }
                     Spacer(minLength: 8)
-                    WKChip(text: low ? "电量偏低" : "电量正常", tint: low ? .orange : .green)
+                    Button {
+                        showPay = true
+                    } label: {
+                        Text("充值")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(settings.accentColor, in: Capsule())
+                    }
+                    .buttonStyle(WKPressStyle())
+                    .disabled(!store.canQuery)
                 }
 
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -189,32 +220,7 @@ struct ElecView: View {
 
     // MARK: - 充值
 
-    private var rechargeCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "qrcode")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(settings.accentColor)
-                    Text("电费充值")
-                        .font(.system(size: 16, weight: .semibold))
-                    Spacer()
-                    Text("微信 / 支付宝")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-
-                Text("输入充值金额，生成学校电费系统支付二维码，扫码完成支付。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-
-                WKProminentButton(title: "充值电费", symbol: "qrcode", enabled: store.canQuery) {
-                    showPay = true
-                }
-                .padding(.top, 4)
-            }
-        }
-    }
+    // 充值入口已移到余额卡右上角的「充值」按钮。
 
     // MARK: - 用电趋势
 
@@ -605,6 +611,83 @@ struct ElecPaySheet: View {
             }
         }
         .presentationDetents([.large])
+    }
+}
+
+/// 修改宿舍：保存后立即按新楼栋房号查询一次。
+struct ElecDormSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var store = ElecStore.shared
+    @State private var building = ""
+    @State private var room = ""
+
+    private var trimmedBuilding: String {
+        building.trimmingCharacters(in: .whitespaces)
+    }
+
+    private var trimmedRoom: String {
+        room.trimmingCharacters(in: .whitespaces)
+    }
+
+    var body: some View {
+        NavigationStack {
+            WKPageScroll {
+                GlassCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("输入宿舍信息")
+                            .font(.system(size: 16, weight: .semibold))
+
+                        HStack(spacing: 12) {
+                            field("楼栋", text: $building, placeholder: "如 1")
+                            field("房间号", text: $room, placeholder: "如 204")
+                        }
+
+                        WKProminentButton(
+                            title: store.loading ? "查询中…" : "保存并查询",
+                            symbol: "bolt.fill",
+                            enabled: !trimmedBuilding.isEmpty && !trimmedRoom.isEmpty && !store.loading
+                        ) {
+                            store.building = trimmedBuilding
+                            store.room = trimmedRoom
+                            dismiss()
+                            Task { await store.refresh() }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("修改宿舍")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .onAppear {
+            building = store.building
+            room = store.room
+        }
+    }
+
+    private func field(
+        _ title: String,
+        text: Binding<String>,
+        placeholder: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            TextField(placeholder, text: text)
+                .keyboardType(.numbersAndPunctuation)
+                .font(.system(size: 16, weight: .medium))
+                .padding(.horizontal, 12)
+                .frame(height: 42)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
