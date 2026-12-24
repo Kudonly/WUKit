@@ -1197,3 +1197,11 @@
 - 自动检测更新（iOS）：`AppSettings.autoUpdateCheck`（`wk.update.autoUpdateCheck`，默认 true）；`SettingsView` 的检查逻辑移到同文件 `enum UpdateCenter`（`check()` / `autoCheck(settings:)` / `dismiss(version:)`，24h 节流 + `wk.update.lastAutoCheck` + `wk.update.dismissedVersion`，`UpdateOutcome` 改 internal）；`RootView` `.task` 启动自动检查，有新版 `.alert`（前往下载/稍后）；`SettingsView` 新增「自动检查更新」Toggle 卡。
 - 验证：`:app:assembleRelease` 成功；APK 7,104,367B `wyu-wukitupdate-20261224-1618.apk`，sha256 `4f7619aa38dc18e62c74f77bdd00dfb02548640042747702ed95ba83327f1e18`；无线 adb 设备再次离线（`adb devices` 空、mdns 无设备、connect 192.168.1.190:5555 挂起），**未自动安装**，待重连后 `adb install -r`。iOS 仅本地改动，未在 Mac/CI 上编译验证（最近 CI 需推送后手动触发）。
 - 本地提交：`24c4c27 feat: default-theme blur glass, WUKit repo links and auto update check`（含此前未提交的默认主题玻璃/转场冻结/右滑返回/清单 75~77）。推送中直连 git 仍间歇 GnuTLS -110，靠重试成功（main 第 1 次、tags 第 1 次、old 重试多次）。
+
+## 80. 发布 WUKit 4.0：README 开源鸣谢与 Glasmio 标注、原 wyutools 说明（17:00，产物 `WUKit-4.0-release-20261224-1700.apk`）
+
+- 用户：“顺便在readme把使用的开源项目改成开源鸣谢，然后添加标注https://github.com/NEORUAA/Glasmio这个开源项目；然后添加描述，原wyutools；之后发布WUKit4.0”。（注：文中已有 12-20 的旧 78/79 节编号，本次新节顺延为 80。）
+- README：Android `README.md` 标题下首段改为“WUKit（原 wyutools）是五邑大学校园服务的一站式 Android / iOS 工具”，构建技术说明由 Miuix/HyperOS 4 改为 Glasmio/iOS 26；`ios/README.md` 首段加“WUKit（原 wyutools）的 iOS 原生 SwiftUI 复刻”；章节“使用的开源项目”改名“开源鸣谢”，首位新增 `[Glasmio](https://github.com/NEORUAA/Glasmio) — Jetpack Compose 液态玻璃与 iOS 风格交互框架（Apache-2.0）`，Miuix 改为“早期 Compose 组件库与视觉语言参考”，末尾 SharedViewKit 说明同步改为“不属于上述开源鸣谢项目”。
+- 版本：`app/build.gradle.kts` versionCode 24→25、versionName 3.6→4.0；iOS 版本保持 0.4.0 不动。
+- 发布：`git tag -a v4.0`，推 `main` 与 tag 到 `Kudonly/WUKit`，用 GitHub API 建 Release `v4.0`（名称 `WUKit 4.0`），上传资产 `WUKit-4.0-release.apk`；自动检查更新以 `/releases/latest` 的 tag 去 `v` 比较，4.0 与内置版本一致返回 Latest。
+- 验证：`:app:assembleRelease` 成功（1m3s，仅既有 GymApi.kt when 非穷尽 warning）；APK 7,104,367B，sha256 `2a7281fde7d58a494794b5f53797ac5880040b44e767c0e270b803147ed30bfd`；桌面副本 `C:\Users\26680\Desktop\wyutools\WUKit-4.0-release-20261224-1700.apk`。设备仍离线（`adb devices` 空），未自动安装。

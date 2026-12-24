@@ -2,9 +2,9 @@
 
 # WUKit
 
-五邑大学校园服务的一站式 Android 工具。日常高频的校园功能原本散在几个小程序、公众号与网页里，WUKit 把它们收进一个约 2 MB 的应用：查课表、写待办、看热水与电费、约体育馆，都在同一套界面里完成。
+WUKit（原 wyutools）是五邑大学校园服务的一站式 Android / iOS 工具。日常高频的校园功能原本散在几个小程序、公众号与网页里，WUKit 把它们收进一个轻量应用：查课表、写待办、看热水与电费、约体育馆，都在同一套界面里完成。
 
-使用 Kotlin + Jetpack Compose + Miuix 构建，界面参考 HyperOS 4：透明渐进顶栏、大标题折叠、悬浮胶囊底栏、卡片一镜到底转场，以及带折射与反射的液态玻璃材质。
+使用 Kotlin + Jetpack Compose + Glasmio 构建，界面参考 iOS 26：透明渐进顶栏、大标题折叠、悬浮胶囊底栏、卡片一镜到底转场，以及带折射与反射的液态玻璃材质。
 
 ## 主界面
 
@@ -106,15 +106,16 @@
 
 本项目代码基于 [MIT License](LICENSE) 开源。第三方依赖与 `app/libs/` 下的预编译库遵循其各自的许可协议，不在 MIT 许可范围内。
 
-## 使用的开源项目
+## 开源鸣谢
 
 WUKit 的实现使用或参考了以下 GitHub 开源项目，版权与许可归各自作者所有：
 
+- [Glasmio](https://github.com/NEORUAA/Glasmio) — Jetpack Compose 液态玻璃与 iOS 风格交互框架（Apache-2.0）
 - [AndroidX / Jetpack Compose](https://github.com/androidx/androidx) — 界面、生命周期与导航（Apache-2.0）
-- [Miuix](https://github.com/compose-miuix-ui/miuix) — Compose 组件库与视觉语言（Apache-2.0）
+- [Miuix](https://github.com/compose-miuix-ui/miuix) — 早期 Compose 组件库与视觉语言参考（Apache-2.0）
 - [OkHttp](https://github.com/square/okhttp) — 网络请求（Apache-2.0）
 - [MaterialKolor](https://github.com/jordond/materialkolor) — Material You 动态取色（MIT；上游 Material Color Utilities 为 Apache-2.0）
 - [ZXing](https://github.com/zxing/zxing) — 电费支付二维码（Apache-2.0）
 - [ESurfingClient-CVersion](https://github.com/BadGhost520/ESurfingClient-CVersion) — 校园网门户密码算法与协议参考（Apache-2.0）
 
-`app/libs/` 下的 SharedViewKit 为 Gitee 分发的闭源 SDK，不属于上述 GitHub 开源项目。
+`app/libs/` 下的 SharedViewKit 为 Gitee 分发的闭源 SDK，不属于上述开源鸣谢项目。

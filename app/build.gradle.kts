@@ -19,8 +19,8 @@ android {
         // full AGSL refraction requires API 33 and falls back on 31/32.
         minSdk = 31
         targetSdk = 35
-        versionCode = 24
-        versionName = "3.6"
+        versionCode = 25
+        versionName = "4.0"
         // Only ship 64-bit libraries. Every included .so must be 16 KB aligned.
         ndk {
             abiFilters += "arm64-v8a"
