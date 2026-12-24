@@ -1205,3 +1205,9 @@
 - 版本：`app/build.gradle.kts` versionCode 24→25、versionName 3.6→4.0；iOS 版本保持 0.4.0 不动。
 - 发布：`git tag -a v4.0`，推 `main` 与 tag 到 `Kudonly/WUKit`，用 GitHub API 建 Release `v4.0`（名称 `WUKit 4.0`），上传资产 `WUKit-4.0-release.apk`；自动检查更新以 `/releases/latest` 的 tag 去 `v` 比较，4.0 与内置版本一致返回 Latest。
 - 验证：`:app:assembleRelease` 成功（1m3s，仅既有 GymApi.kt when 非穷尽 warning）；APK 7,104,367B，sha256 `2a7281fde7d58a494794b5f53797ac5880040b44e767c0e270b803147ed30bfd`；桌面副本 `C:\Users\26680\Desktop\wyutools\WUKit-4.0-release-20261224-1700.apk`。设备仍离线（`adb devices` 空），未自动安装。
+
+## 81. README 加入演示图并精简修正描述（17:15）
+
+- 用户：“readme加入演示图，并且标注自定义壁纸通透主题，精简并修正readme的一些描述”。
+- `docs/images/demo-home.jpg`、`demo-more.jpg`、`demo-me.jpg`：三张演示模式截图（常用/更多/我），新增「演示图」三列表格，标注「自定义壁纸 + 通透主题（设置 → 个性化：壁纸选「自定义」，外观主题选「通透」）」。
+- 精简修正：首段改为 Android 工具 + iOS 同步开发；主界面纠正底部三页为点按切换（旧文误写左右滑动）、更多页改为独立编辑模式（旧文误写同一套 sheet）、移除错误「4 个页面」描述；动画引擎删掉已过时的「同帧捕获」说法改 live 首页；课表滑条去掉「玻璃」修饰；新增「外观与玻璃」章节写清 晨雾/性能/自定义 壁纸、主题仅自定义可选默认/通透/着色、卡片静态预模糊 + 其余实时（底栏除外）；下载要求由 API 26 修正为 API 31（折射 API 33）、约 7 MB；构建补 mavenLocal Glasmio 0.1.7 补丁构件。开源鸣谢与 Glasmio 标注保留。
