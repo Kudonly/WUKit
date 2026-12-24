@@ -20,6 +20,7 @@ app/build/
 *.mp4
 .vscode/
 screenshots/
+.portref/
 
 # iOS（.xcodeproj 与 Info.plist 由 XcodeGen 生成）
 ios/WUKit.xcodeproj/

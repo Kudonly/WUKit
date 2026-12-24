@@ -567,8 +567,8 @@ private fun isDeptNoise(part: String): Boolean =
     part in DeptNoise || part.matches(YearOnly)
 
 /**
- * 从 ehall 的 deptName 拼串里分离学院与专业。真实串例：
- * 「本科生/电子与信息工程学院/2025/通信工程（具身智能）/2025级通信工程（具身智能）1班」。
+ * 从 ehall 的 deptName 拼串里分离学院与专业。示例串：
+ * 「本科生/示例学院/2025/示例专业/2025级示例专业1班」。
  * 学院取带「学院/学部」的段，专业取剥掉「20xx级…N班」后的专业段；
  * 学历、年份、班级这类噪声不进任何一栏。
  */

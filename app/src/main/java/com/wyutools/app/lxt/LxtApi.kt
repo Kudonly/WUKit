@@ -54,7 +54,8 @@ object LxtApi {
             "Content-Type" to if (isGet) "application/x-www-form-urlencoded" else "application/json",
             "X-Sign" to md5(SIGN_SALT + signBase),
             "X-Ghost" to xGhost(),
-            "X-Sid" to "2021011300001",
+            // 客户端占位标识，不使用任何个人学号。
+            "X-Sid" to "0000000000000",
             "X-clientType" to "4",
             "X-Product-Ver" to "4.1.6.46#?1.13.23",
             "User-Agent" to "okhttp/3.12.1",

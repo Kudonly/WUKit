@@ -333,7 +333,7 @@
 - **卡片透镜层按需创建**：`WyuGlass.Card` 新增 `glassChildren: Boolean = false`；只有 `wallpaper == Custom || glassChildren` 才 `rememberLayerBackdrop()` 并传 `exportedBackdrop`/覆盖 `LocalGlassBackdrop` + `LocalBlurBackdrop`。预设壁纸下返回 null，库不再每次绘制都 `recordLayer` 整张卡片；自定义照片保留原来的实时路径。审计：预设下 `WyuGlass.Button/TextButton/IconButton` 已 `sampleBackdrop=false`；`GlasmioPopUpButton` 两处显式传根窗口层；`GlasmioSlider` / `GlasmioSwitch` / `GlasmioTextField` 不读卡片透镜；`WyuFloatingTabs` 与 `WyuGlassPillButton` 只在 overlay/底栏，不在 Card 内。后续若在预设 Card 里直接放显式读 `LocalGlassBackdrop/LocalBlurBackdrop` 的控件，要传 `glassChildren = true`。
 - **背景录制复用**：`WyuPageScaffold` 背景层从 `.layerBackdrop(backgroundBackdrop)` 改为 `.layerBackdrop(backgroundBackdrop, reuseContent = true)`（与 bodyBackdrop 一致）。默认 `reuseContent=false` 每轮先 `drawContent()` 直绘一次壁纸、再 `recordLayer` 录一次；现在只录一份 display list 再 `drawLayer` 回放。该层只有 gradient/照片绘制、不含玻璃/子级读取；根 `GlasmioBackdropHost` 的采样层仍由库控制，未 fork 库、未移除页面背景层（页面推拉/morph 需要它随页面移动）。
 - **电费数值切换双 blur 收敛**：`ElecScreen.BlurredValue` 的新值只做 `alpha(progress)` 淡入，不再挂反向 `blur(8dp*(1-p))`；旧值保留原 `blur(8dp*p)` 淡出与 550ms hold / 420ms fade，过渡期最多一个 RenderEffect；静止时 `blur(0.dp)` 不建效果层。新值观感从「由模糊变清晰」变为「清晰淡入」，旧值曲线不变。
-- **验证**：WSL `:app:assembleRelease` 成功；zipalign `-c -P 16 -v 4` 三个 `.so` 全 OK；APK 7,022,215 字节，真机 `adb install -r` 成功（`192.168.1.190:33971`，lastUpdateTime 12:31:39）。已真机查看：晨雾深/浅色设置页卡片、HDR 开关、通透度滑块、主题下拉菜单均正常；自定义壁纸玻璃路径正常；考试页滚动时顶栏渐进模糊正常；考试卡片打开/收回的 morph 中间帧与落定帧无黑玻璃/缺背景；自定义测试后已恢复深色 + 晨雾。crash buffer 为空。`dumpsys gfxinfo` 首页脚本滚动基线/复测均 1 jank 帧（0.04%）、p90 18ms；该粗场景未体现可分辨差异，不等同于 Perfetto 帧级结论。
+- **验证**：WSL `:app:assembleRelease` 成功；zipalign `-c -P 16 -v 4` 三个 `.so` 全 OK；APK 7,022,215 字节，真机 `adb install -r` 成功（`192.168.x.x`，lastUpdateTime 12:31:39）。已真机查看：晨雾深/浅色设置页卡片、HDR 开关、通透度滑块、主题下拉菜单均正常；自定义壁纸玻璃路径正常；考试页滚动时顶栏渐进模糊正常；考试卡片打开/收回的 morph 中间帧与落定帧无黑玻璃/缺背景；自定义测试后已恢复深色 + 晨雾。crash buffer 为空。`dumpsys gfxinfo` 首页脚本滚动基线/复测均 1 jank 帧（0.04%）、p90 18ms；该粗场景未体现可分辨差异，不等同于 Perfetto 帧级结论。
 
 
 ## 26. 玻璃性能优化第二批：胶囊钮 + 悬浮分段（13:31，产物 `wyu-pilltabs-20261218-1331.apk`）
@@ -341,7 +341,7 @@
 - **范围**：只改 `WyuGlassPillButton`（唯一调用点是课表底部「本周/返回本周」胶囊）和 `WyuFloatingTabs`（教评/成绩/考试/体育馆四页）；顶栏圆钮、顶栏菜单锚点完全没动。`wyuSolidButtonColor` 从 private 改 internal 供两处复用。
 - **`WyuGlassPillButton`**：取 `wyuSolidButtonColor(scheme.surfaceContainer, 0.55f)`；预设壁纸 `navigationSurfaceColor = tint` + `sampleBackdrop = false`，不再持续采 `chromeBackdrop`；`tint == null`（自定义照片，sheet 强制纯色除外）继续原来的实时 `GlassSurface`。禁用/按压缩放、alpha、圆角、高光保留。
 - **`WyuFloatingTabs`**：预设壁纸下外胶囊与纯色按钮同源（sampleBackdrop=false）；内层 `GlasmioSegmentedControl` 的 `backdrop` 不再传整页 `combined(background,body)`，改传 `rememberCanvasBackdrop(solidCapsuleTint)`（同色本地填充）。自定义壁纸两者为 null，仍走原实时 backdrop。查库：该分段控件静止时 `useGlass=false` 不采样，只有按压/拖动 `isLifted` 时才用透镜；本批拿掉外胶囊常驻采样，并把交互期透镜输入从整页层降为常数画布，透镜动画本身保留。
-- **验证**：WSL `:app:assembleRelease` 成功；zipalign `-c -P 16 -v 4` 三个 `.so` 全 OK；新 APK 7,022,215 字节，`adb install -r` 成功（设备换端口为 `192.168.1.190:34351`，lastUpdateTime 13:32:06）。真机：预设晨雾 深/浅两色下，教评悬浮分段胶囊、选中/未选中文字对比、点按切换（本期↔往期）均正常；考试页悬浮分段切换正常，卡片/背景无黑块；课表滑到第17周后「返回本周」纯色胶囊可点并回到16周，当前周禁用态正常；自定义照片下教评分段仍保留实时玻璃并可切换。测试期间用户已把 App 调成自定义照片+深色+通透档+背景亮度87%，只临时切到晨雾/浅色做回归，测完已逐项恢复成用户的设置并回到系统桌面，未改刷新率/其他应用。crash buffer 为空；本轮未做 Perfetto。
+- **验证**：WSL `:app:assembleRelease` 成功；zipalign `-c -P 16 -v 4` 三个 `.so` 全 OK；新 APK 7,022,215 字节，`adb install -r` 成功（设备换端口为 `192.168.x.x`，lastUpdateTime 13:32:06）。真机：预设晨雾 深/浅两色下，教评悬浮分段胶囊、选中/未选中文字对比、点按切换（本期↔往期）均正常；考试页悬浮分段切换正常，卡片/背景无黑块；课表滑到第17周后「返回本周」纯色胶囊可点并回到16周，当前周禁用态正常；自定义照片下教评分段仍保留实时玻璃并可切换。测试期间用户已把 App 调成自定义照片+深色+通透档+背景亮度87%，只临时切到晨雾/浅色做回归，测完已逐项恢复成用户的设置并回到系统桌面，未改刷新率/其他应用。crash buffer 为空；本轮未做 Perfetto。
 
 
 ## 27. 顶部胶囊条改回底栏液态玻璃效果（纯文字、更细）+ 弹出菜单实时低采样（13:52，产物 `wyu-toptext-menu-20261218-1352.apk`）
@@ -522,7 +522,7 @@
 
 ### 原生 GlassSurface 低分辨率采样（需要本地补丁 Glasmio）
 - 查库现状：`GlassSurface` 的合法采样区间原为 `0.25f..1f`（SamplingPolicy.kt），`navigationGlassCaptureScale(minDimDp)` 对合格形状返回 `(50/minDim).coerceIn(.25,.5)`，所以原来大卡实际已是1/4~1/2；只改 app 的渲染参数无法更低。且原 `GlassSurface`/`navigationGlassBackgroundResolved` 没有对外采样倍率。
-- 在 `/home/kud/glasmio-src`（独立仓库，分支 main，补丁提交 `10ccfac`，未推送上游）：
+- 在 `本地 Glasmio 仓库`（独立仓库，分支 main，补丁提交 `10ccfac`，未推送上游）：
   - 新 `glasmio-glass/.../glass/GlassSamplingQuality.kt`：`val LocalGlassSamplingScaleMultiplier = compositionLocalOf { 1f }`，0.25..1合法乘数，默认1保留原行为。
   - `GlassSurface.kt`：读取/清洗乘数（有限、coerce 0.25..1）；thread 到内部 `navigationGlassBackgroundResolved(samplingScaleMultiplier=1f)` 并加入 remember keys；samplingScale lambda 改为 `navigationGlassCaptureScale(minDim/density)*samplingScaleMultiplier`（eligible 才乘）。这是仅玻璃的局部 CompositionLocal，不改现有 public 方法签名；GlassBottomBar/Button 等未提供该 local 继续乘1。
   - `render/SamplingPolicy.kt`：`resolveBackdropSamplingScale` 下界 `0.25f→0.125f`，允许最终效果纹理采到1/8（注释同步）。其它调用仍请求原比例，不受影响。
@@ -579,7 +579,7 @@
 ## 46. sheets恢复顶部渐进模糊+玻璃按钮；选择时段弹窗不关场馆sheet（16:13，产物 `wyu-gym-sheets2-20261218-1613.apk`）
 
 - 原因：之前所有 opaque sheet 都在 GlasmioBottomSheet 外层把 `LocalGlassAppearance.reduceTransparency` 设true。库 `IosSheets` 的 `val appearance=LocalGlassAppearance.current` 因此 usesBackdrop=false：`GlasmioSheetSurface`虽不透明了，但 `if(appearance.usesBackdrop && topBarBlurProgress>...) progressiveBlurBackdrop`整段被跳过，顶部渐进模糊消失；玻璃钮也受降级为纯色观感。外层恢复局部appearance只能救内容，救不了库内对sheet外观的判断。
-- 本地 Glasmio 补丁（`/home/kud/glasmio-src`，独立仓库 main 提交 `abd7535`，未推上游）：新 `glasmio-ui/.../GlasmioSheetSurfaceOptions.kt` 公开 `LocalGlasmioSheetOpaqueBackground = staticCompositionLocalOf { false }`；`IosOverlays.GlasmioSheetSurface` 的 opaqueSheet 计算改为 `opaqueBackgroundRequested || !appearance.usesBackdrop || glassFraction<=.001`，opaqueRequested captured/remember key。仅sheet表面读它。这样可强制不透明systemBackground，同时不改变appearance.usesBackdrop（仍true）→ `GlasmioBottomSheet`正确创建chromeBackdrop/captureEnabled，顶部渐进模糊按edgeProgress照常工作，玻璃按钮也走原材质；sheet内卡片仍forceSolidGlass，内容LocalWyuSolidButtons只作用于内容区不污染顶栏。
+- 本地 Glasmio 补丁（`本地 Glasmio 仓库`，独立仓库 main 提交 `abd7535`，未推上游）：新 `glasmio-ui/.../GlasmioSheetSurfaceOptions.kt` 公开 `LocalGlasmioSheetOpaqueBackground = staticCompositionLocalOf { false }`；`IosOverlays.GlasmioSheetSurface` 的 opaqueSheet 计算改为 `opaqueBackgroundRequested || !appearance.usesBackdrop || glassFraction<=.001`，opaqueRequested captured/remember key。仅sheet表面读它。这样可强制不透明systemBackground，同时不改变appearance.usesBackdrop（仍true）→ `GlasmioBottomSheet`正确创建chromeBackdrop/captureEnabled，顶部渐进模糊按edgeProgress照常工作，玻璃按钮也走原材质；sheet内卡片仍forceSolidGlass，内容LocalWyuSolidButtons只作用于内容区不污染顶栏。
 - 临时恢复JDK17/原.so构建准备 publish `:glasmio-ui:publishToMavenLocal` 成功；随后已还原glasmio-src临时 build.gradle/jniLibs，只留源码两文件提交。本机 `~/.m2/repository/io/github/neoruaa/glasmio/glasmio-ui/0.1.7/glasmio-ui-0.1.7.aar` sha256 `544ce62f232420136210e650bf6546092778b440a39899f15a36aa868df43246`（与之前本地glass补丁共同被 mavenLocal 优先解析）。换机/清m2需重打或上游合入。
 - App：PhysicalDetailScreen、ElecScreen RechargeDialog、GymSheets 的 Venue/Record 两个sheet 都把外层 `LocalGlassAppearance provides original.copy(reduceTransparency=true)` 替换为 `LocalGlasmioSheetOpaqueBackground provides true`，恢复 import；topBar/content 原appearance provider保留，body仍 LocalWyuSolidButtons true；物理/电费/体育馆三个sheet统一恢复渐进模糊+玻璃按钮，外壳仍不透明纯色。
 - 用户追加“选择预约时间弹窗不要把sheet关掉”：GymContent `GymVenueSheet.onSelectSlots` 删除 `projectSheetVisible=false`，只设 slotPickerTarget=venue；SlotPickerDialog叠加在sheet上，取消/选择后均不先关闭场馆sheet；选择slot后BookingDialog也叠在原sheet上，原流程不变。
@@ -889,7 +889,7 @@
   - live 首页在返回/重开期间保持 rest：`CardReturnOverlay` 不再用 `raw` 驱动 `contentProgress`（`raw.animateExit(1f)`、reopen `raw.animateOpen(0f)`，前后 `applyContent(1f)`）。若还原第63/64节那样 1→0→1 缩放，live home 真实卡片会缩小4%+下沉16dp，与窗口内 live surface 的 target 几何错位→源卡双影＋所有背景卡片错位（正是第64节回退的原因）。回弹改由窗口自身 exit spring 承担（过冲缩进卡片再回弹），背景真实卡片固定可见。
   - 打断打开反向：`CardMorphOverlay` 新增 `liveBackground = openCancel.value && backStack.lastOrNull() != morph.route`；cancel 已 pop 回 home 后不再画 captured `MorphBackdrop`（pop 前仍画，打开阶段要求 captured 背景）；`CardMorphOverlay` 基础打开路径不变。
 - 效果：正常返回、返回途中重开、打断打开三种路径背景都是真实 live home（卡片圆角/阴影/主题玻璃由 home 自己画），矩形洞和直角填充块不再存在；长按放大卡片的 capture 不再用于返回，超界残影消失；打开方向 captured 捕获/算法不变。
-- 验证：真机 `wyu_motion_speed=0.3/0.4` 录屏+逐帧抽帧看正常返回、打断打开、长按后启动返回三条路径：cutout 矩形消失、卡片四角无直角块、源卡无双影、背景卡片不偏移；crash buffer 空。`assembleRelease` 成功，`git diff --check` 通过。APK `wyu-livehome3-20261220-0040.apk` 已装机（设备 192.168.1.190:43165）。测完已把 `wyu_motion_speed` 恢复为 0.1。基线 18761f5。
+- 验证：真机 `wyu_motion_speed=0.3/0.4` 录屏+逐帧抽帧看正常返回、打断打开、长按后启动返回三条路径：cutout 矩形消失、卡片四角无直角块、源卡无双影、背景卡片不偏移；crash buffer 空。`assembleRelease` 成功，`git diff --check` 通过。APK `wyu-livehome3-20261220-0040.apk` 已装机（设备 192.168.x.x）。测完已把 `wyu_motion_speed` 恢复为 0.1。基线 18761f5。
 
 ## 66. 修正 65：返回必须保持源槽隐藏（否则双卡），并恢复背景缩放回弹（00:47）
 
@@ -918,7 +918,7 @@
   - `WyuMorphPageState` 删 `contentProgress/ContentShrink/ContentLift/inputEpoch/ownsContent/suppressPageSettle`；新增 `homeTravel/homeWallpaper`（`claimHomeBackdrop/publishHomeBackdrop/releaseHomeBackdrop`，按 session.id 单所有权）+ `homeContentAlpha(pull)`（0.55→1 smoothstep）+ `HomeContentShrink=.14f`、`HomeWallpaperZoom=.20f`。
   - `CardReturnOverlay` 与 `CardMorphOverlay`（`cancelRequested` 分支）用 `LaunchedEffect` + `snapshotFlow` 把私有 `backdrop.travel/wallpaper` 发布给首页，离场 `releaseHomeBackdrop`；落地 `backdrop.awaitAtRest(homeBackdropSettleTimeout())`（按 speed 放宽）后再 `onSwap()`，避免回弹未尽就摘层。
   - `WyuPageScaffold`：`isHomeRoute = morphRoute == "home"`；壁纸 `drawBehind` 按 `homeWallpaper` 做 `scale(1 + 0.20*pull, pivot=center)`；整个 SubcomposeLayout 加 `graphicsLayer`（scale = 1 - 0.14*travel、alpha = homeContentAlpha(travel)）。非首页不受影响。
-- 验证：0.25 倍速录屏 + logcat 采样：`travel` 1 → 过冲约 -0.10 → 0，`wallpaper` 1 → 0，欠阻尼自然回弹；打断录屏确认窗口内与 home 只有一张卡；最终 `wyu-bgscale-20261220-0135.apk` 在 `wyu_motion_speed=1` 下冒烟：正常返回、0.25s 后 BACK 打断均回「常用」首页，crash 空；`wyu_motion_speed` 已恢复 1，设备 `192.168.1.190:43165`。
+- 验证：0.25 倍速录屏 + logcat 采样：`travel` 1 → 过冲约 -0.10 → 0，`wallpaper` 1 → 0，欠阻尼自然回弹；打断录屏确认窗口内与 home 只有一张卡；最终 `wyu-bgscale-20261220-0135.apk` 在 `wyu_motion_speed=1` 下冒烟：正常返回、0.25s 后 BACK 打断均回「常用」首页，crash 空；`wyu_motion_speed` 已恢复 1，设备 `192.168.x.x`。
 
 ## 69. 设置重排 / 我的卡片改读教务学籍卡片 / 头像方形裁切（12:05，产物 `wyu-studentcard-20261220-1202.apk`）
 
@@ -928,7 +928,7 @@
 - 壁纸默认值（`WyuWallpaper.kt`）：枚举顺序改 `Mist("晨雾") / Default("性能") / Custom("自定义")`，默认与本地缓存回退都改成 Mist；注释中的「默认主题」语义同步改为晨雾。
 - 信息卡片（`MeScreen.kt` / `WyuAvatar.kt` / `WyuWallpaperCrop.kt`）：头像 84dp 居中，点整圆选图 → 复用 `WyuWallpaperCropDialog(square=true, title="裁切头像")` 方形视口 → `WyuAvatar.setAvatar(context, source, crop)` 裁方后压到 512px 存私有目录；移除右下角编辑角标与「退出后将清除…」提示。`ProfileDatumRow` 竖排「学号/学院/专业/班级」，左标签右值，值不截断可换行，行间 `dividerLine`。
 - 数据来源（`SsoApi.kt` / `AuthViewModel.kt`）：真实接口为教务 `GET new/student/xjkpxx/edit.page?confirmInfo=`，Referer 必须是 `https://jxgl.wyu.edu.cn/new/welcome.page?ui=new`（菜单里「信息查询 → 学籍卡片」）。页面是服务端渲染表格，`SsoApi.fetchStudentCard()` 用正则读 `<td>字段：</td><td><label>值</label>` 的姓名/学号/院系名称/专业/班级（专业末尾带 `-`，需 `trimEnd('-')`），返回 `SsoStudentCard`。`connectJxgl()` 进入 Ready 后自动 `refreshStudentCard()`，结果写 SharedPreferences（`card_*`）并通过 `studentCard: StateFlow` 暴露；失败保留缓存，退出登录清空。MeScreen 优先用学籍卡片，缺字段才回退 ehall `deptName` 的 `collegeAndMajor()`（已过滤本科生/年份/班级噪声）。演示模式改用 `DemoCollege/DemoMajor/DemoClass` 预设。
-- 验证：真机确认设置主页无演示模式、个性化底部有演示模式开关且开关后「我」页切换演示数据；「我」页显示学号 / 电子与信息工程学院 / 通信工程（具身智能）/ 250933（全部来自学籍卡片，非 ehall 拼串）；头像选图后进入方形裁切框，确认后头像更新；crash buffer 空。最终包 `wyu-studentcard-20261220-1202.apk`（sha256 前 16 位 `69de681684740356`）已装机。
+- 验证：真机确认设置主页无演示模式、个性化底部有演示模式开关且开关后「我」页切换演示数据；「我」页正确显示学籍卡片中的学号、学院、专业与班级（全部来自学籍卡片，非 ehall 拼串）；头像选图后进入方形裁切框，确认后头像更新；crash buffer 空。最终包 `wyu-studentcard-20261220-1202.apk`（sha256 前 16 位 `69de681684740356`）已装机。
 
 ## 70. 体育馆/洗澡/电费页布局调整 + 恢复二级页推拉转场（12:24，产物 `wyu-layout-20261220-1224.apk`）
 
@@ -950,7 +950,7 @@
 - `LxtBindSheet.kt`（由 `LxtBindScreen.kt` 重命名重写）：四级选择（校区→楼栋→楼层→宿舍）共用一个 `GlasmioBottomSheet`，返回只切 `level` 不关窗；校区单列，楼栋/楼层/宿舍用 `LazyVerticalGrid(GridCells.Fixed(2))` 两列卡片；宿舍页底部固定 `SelectedRoomCard`（水表/热水机查询结果 + 确认绑定）；不透明外壳 + 原玻璃 appearance，符合既有 sheet 规则。
 - `MainActivity.kt`：删掉 `lxt/bind`、`lxt/bind/1..3`、`lxt/valve`、`lxt/valve/1..3` 共 8 个路由及 `LxtBindDestination` 壳。
 - 编译踩坑：项目用同包 `WyuIcons.Icons`，不是 `androidx.compose.material.icons`；`hapticClick` 具名参数是 `action`，且 `Card` 内部已自动 haptic，直接传 `onClick` 即可；`ui.bindMachine` 是委托属性，判空后需拷到局部 `val` 才能 smart cast。
-- 构建 `:app:assembleRelease` 成功，`adb install -r` 自动装机（设备 `192.168.1.190:40613`）。按用户要求未做 UI 验证。
+- 构建 `:app:assembleRelease` 成功，`adb install -r` 自动装机（设备 `192.168.x.x`）。按用户要求未做 UI 验证。
 
 
 ## 72. 默认卡片主题去除磨砂玻璃，改为纯色玻璃（14:13，产物 `wyu-soliddefault-20261220-1413.apk`）
@@ -966,7 +966,7 @@
 - 用户：“往期教评以卡片形式显示学期，点击后通过sheets展示详细子项；成绩也做一样的修改，但是科目卡片要拆出来不要连成一个大卡片”。
 - **EvalScreen.kt 往期**：删除往期页的横向学期 chips + 内联任务卡列表选择逻辑（`selectedCode/selectedTerm`、切学期 scrollToItem、TermChips、selectedTerm block均移除）；`EvalPage` 新增 `onOpenTerm: (EvalTerm)->Unit`，`EvalContent` 以 rememberSaveable `openTermCode` + `termSheetVisible` 控制 sheet。往期页只列 `SectionTitle("往期学期", N 个)` + `items(pastTerms)` 的 `EvalTermCard`：每学期一张 Card（学期名、总课程数、已评价数、全部已评价/N已评价 badge、右箭头）。`EvalTermSheet` 用 GlasmioBottomSheet（Medium半展开、不透明纯色内容、原玻璃工具栏，同体测/LxtBindSheet），toolbar title 学期名 + Close；LazyColumn 顶部统计“共N门课程·已评价M门·点击课程查看评价明细”，下面复用 `EvalTaskCard` 逐门列出该学期任务。点击已评价任务仍走原 `openTask -> EvalScreen onOpen -> vm.loadEvalDetail -> AcademicDetailDialog` 展示逐题得分/意见；未开放任务仍显示原说明dialog。当前学期tab（page0）仍保持原来的任务卡列表+EvalTermHeader，不动。
 - **GradesScreen.kt 成绩 tab**：`GradesContent` 新增 openTermCode/termSheetVisible/selected term；`GradesTab` 移除旧 TermChips+selected TermSummary+GradeList；保留概览三栏、footer，改列 `SectionTitle("学期成绩", N 个学期)` + 每个 `GradeTermCard`（学期名、共N门课程、trimNumber(totalCredit)学分、右侧学期绩点加权值+“学期绩点”+右箭头）。点击开 `GradesTermSheet`（GlasmioBottomSheet同eval约定，toolbar title 学期名+Close）；顶部统计学分/学期绩点/课程数。**科目不再一起装进一个 Card**：`GradeEntryCard` 每门课一张独立 Card（courseName、学分/考试性质/修读方式、scoreText、绩点、cjdm可看时右箭头），10dp间隔。点击单科仍调原 `vm.loadGradeDetail` -> GradeDetailDialog 成绩分析单。移除旧 GradeList/GradeRow，GPA tab未改；SectionTitle从private改internal供Eval复用。移除的 TermChips仍由公共AcademicUi保留供其它页面。
-- 验证：`:app:assembleRelease`成功（一次误插 right brace 已修），git diff --check通过；zipalign -P16 OK；cmd adb install -r 成功（设备192.168.1.190:35541），lastUpdateTime=2026-12-20 14:20:33 pid12870 crash空。`wyu-termsheets-20261220-1420.apk` 7,055,215B sha256 `c5b66a5ce0ab794100dc613c23d9458520b3fb801abf76d1d14a3dd5e94b17dd`。仅编译安装启动/代码审查，未操作UI；用户自验往期学期卡→sheet→课程明细、成绩学期卡→sheet→独立科目卡→分析单、排序/滚动。基线9ca4cb4。记忆写入独立 `memory/2026-12-20.md`，未改 `.workbuddy`。
+- 验证：`:app:assembleRelease`成功（一次误插 right brace 已修），git diff --check通过；zipalign -P16 OK；cmd adb install -r 成功（设备192.168.x.x），lastUpdateTime=2026-12-20 14:20:33 pid12870 crash空。`wyu-termsheets-20261220-1420.apk` 7,055,215B sha256 `c5b66a5ce0ab794100dc613c23d9458520b3fb801abf76d1d14a3dd5e94b17dd`。仅编译安装启动/代码审查，未操作UI；用户自验往期学期卡→sheet→课程明细、成绩学期卡→sheet→独立科目卡→分析单、排序/滚动。基线9ca4cb4。记忆写入独立 `memory/2026-12-20.md`，未改 `.workbuddy`。
 
 
 ## 74. BottomSheet 内所有玻璃统一采用实色玻璃（14:32，产物 `wyu-sheetsolid-20261220-1432.apk`）
@@ -974,7 +974,7 @@
 - 用户：“sheets里面的玻璃全部采用实色玻璃”。
 - `WyuGlass.Card`：`val forceSolid = forceSolidGlass || LocalWyuSolidButtons.current`；dark baseContainer看forceSolid用surfaceContainerHigh，themedLiveGlass取反forceSolid，solidGlass包含forceSolid，Default壁纸plain demo分支也被forceSolid跳过（sheet内即便Default壁纸也走solid GlassSurface）。因此 sheet content 外层已有的 `LocalWyuSolidButtons provides true` 现在不仅让按钮/胶囊纯色，还让所有 WyuGlass.Card 自动强制走 `GlassSurface(RegularMedium, navigationSurfaceColor=...opaque, sampleBackdrop=false)`；即使全局选通透/着色/自定义壁纸也不会在sheet里实时采样。统一局部名沿用 LocalWyuSolidButtons 避免大改调用点，KDoc更新为整个WyoGlass表面。显式 forceSolidGlass 仍兼容。
 - 六组 GlasmioBottomSheet（EvalScreen EvalTermSheet、GradesScreen GradesTermSheet、LxtBindSheet、ElecScreen两个、GymSheets两个、PhysicalDetailScreen）：原 `originalGlassAppearance` 用于 outer/topbar/content。现在每个sheet定义 `originalGlassAppearance=LocalGlassAppearance.current` + `sheetGlassAppearance=original.copy(reduceTransparency=true)`；外层 `CompositionLocalProvider(LocalGlasmioSheetOpaqueBackground provides true, LocalGlassAppearance provides sheetGlassAppearance)`，toolbar `GlasmioSheetTopToolbar`/`GlasmioSheetToolbarButton` 继承reduceTransparency=true→按钮/任何库玻璃不采样、走实色。content provider恢复 `LocalGlassAppearance provides originalGlassAppearance` 并保留 `LocalWyuSolidButtons provides true`→WyoGlass Card/Button等走真正的实色玻璃配方(RegularMedium sampleBackdrop=false)，不是整片平色。六文件覆盖全部 GlasmioBottomSheet 调用点（共8个sheet函数）；其它页面/顶栏/底栏/普通dialog未改。
-- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign -P16 OK；cmd adb install-r成功设备192.168.1.190:35541，lastUpdateTime=2026-12-20 14:32:30 pid32628 crash空。`wyu-sheetsolid-20261220-1432.apk` 7,055,215B sha256 `2333e6631f8ff5220c1642545449096dfee3717845561a9dbe9012750cda6920`。只编译安装启动/代码审查，未自行触摸；用户自验各sheet在通透/着色/自定义壁纸下卡片与工具栏按钮均为静态实色、无背景采样。基线545d0d7。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign -P16 OK；cmd adb install-r成功设备192.168.x.x，lastUpdateTime=2026-12-20 14:32:30 pid32628 crash空。`wyu-sheetsolid-20261220-1432.apk` 7,055,215B sha256 `2333e6631f8ff5220c1642545449096dfee3717845561a9dbe9012750cda6920`。只编译安装启动/代码审查，未自行触摸；用户自验各sheet在通透/着色/自定义壁纸下卡片与工具栏按钮均为静态实色、无背景采样。基线545d0d7。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
 
 
 ## 75. 所有玻璃弹窗采样实际覆盖的页面内容，不再仅采壁纸（14:40，产物 `wyu-dialogbackdrop-20261220-1440.apk`）
@@ -985,7 +985,7 @@
 - `WyuDialogs.WyuOverlayDialog`：`dialogSurfaceBackdrop = LocalWyuPopupMenuBackdrop.current ?: pageRelay?.backdrop ?: LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current`，并显式 `backdrop = dialogSurfaceBackdrop` 传给 `GlasmioAlertDialog`。优先直接 local（dialog写在 scaffold content 内时），其次 route relay（顶层dialog），最后才回退只有壁纸的 root backdrop。WyuConfirmDialog/AcademicDetailDialog 和所有其他经 WyuOverlayDialog 的 alert 自动覆盖。Alert内层 controls 继续 sample dialog 自己的 surface (`LocalControlLensBackdrop`) 不变。
 - `WyuOverlayDialog` 用 `DisposableEffect(popupCapture, retainingBackdrop)` 在 show/退出260ms期间调用 `popupCapture.retain()/release()`（同样支持 relay capture），让 scaffold 的 `popupCaptureActive>0` 在这些玻璃弹窗显示期间启用/刷新实时栅格；show 当帧即 retain，退出延迟结束才释放，防止弹窗壳在退出动画退化回纯壁纸。没有弹窗/菜单时仍不挂栅格监听，不增加常态负担。原 `LocalWyuPopupMenuBackdrop` 菜单路径不变。
 - 范围：所有使用 `WyuOverlayDialog` 的玻璃弹窗（确认框、输入框、学术明细、电费等），不改非玻璃的 `WyuWallpaperCropDialog`（独立全屏图片裁切，不是玻璃弹窗）；sheet 已是实色不采样，未改。
-- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功设备192.168.1.190:35541，lastUpdateTime=2026-12-20 14:40:20 pid13384 crash空。`wyu-dialogbackdrop-20261220-1440.apk` 7,055,215B sha256 `06a0c25f12507b43b2ba047e42c24831558758ec9ad9b65ca670a762c6e14c34`。只编译安装启动/代码审查，未自行触摸UI；用户自验各弹窗玻璃里能透出模糊的实际页面内容、打开/关闭期间采样稳定、不再只透壁纸。基线70bf777。记忆写入独立 `memory/2026-12-20.md`，未改 `.workbuddy`。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功设备192.168.x.x，lastUpdateTime=2026-12-20 14:40:20 pid13384 crash空。`wyu-dialogbackdrop-20261220-1440.apk` 7,055,215B sha256 `06a0c25f12507b43b2ba047e42c24831558758ec9ad9b65ca670a762c6e14c34`。只编译安装启动/代码审查，未自行触摸UI；用户自验各弹窗玻璃里能透出模糊的实际页面内容、打开/关闭期间采样稳定、不再只透壁纸。基线70bf777。记忆写入独立 `memory/2026-12-20.md`，未改 `.workbuddy`。
 
 
 ## 76. 性能优化第一阶段：点击关键路径去主线程重活、填充纹理异步化（14:45，产物 `wyu-perf1-20261220-1445.apk`）
@@ -997,7 +997,7 @@
   3. `CardMorph.cornerFilled()`输出算法不变（阈值 maxA-maxA>>4、逐行透明边界、实心左/右色填充一致），但把每行一次getPixels+setPixels（2*h次JNI往返）改成一整块 IntArray `getPixels(0,0,w,h)`→循环→一次性 `setPixels`；内存换速度，并已挪到 Default。
   4. `MainActivity.recordHomeLayers`：pageLayer/toImageBitmap后的 `cutOutMorphSource(raw,cutout)`（全屏ARGB copy + Canvas CLEAR）移入 `withContext(Dispatchers.Default)`，主线程只做渲染层readback并等待结果；bitmap本身仍为非阻塞后台工作，finally/cancel语义不变。pool构造改传scope。
 - **第一阶段尚未做/留后续**：pagePrimeJob全屏预抓未删（取消/并行打断依赖它保持首帧与retiring，需要和打断路径一起改）；homeLayer wallpaper/content全屏toImageBitmap仍未彻底替换为RenderNode；没有新增固定位图池/复用（只有清理fill旧纹理防残影）；saveLayer每帧、返回共享源重复record属于第二阶段;未加Trace计时/未做改后Perfetto复测。所以本轮不是第一阶段全部，只落安全高收益第一批，需用户实测点击启动延迟是否改善及纹理fallback是否出现短暂颜色差异。
-- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 14:45:48 pid18783 crash空。`wyu-perf1-20261220-1445.apk` 7,055,215B sha256 `eb3641eb7ff39c44cdd12bec31574e758db51050e56cb0b0a6f2320deabbfe6d`。只编译安装启动/代码审查，未自行点击验收。基线fac0117。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.x.x，lastUpdateTime=2026-12-20 14:45:48 pid18783 crash空。`wyu-perf1-20261220-1445.apk` 7,055,215B sha256 `eb3641eb7ff39c44cdd12bec31574e758db51050e56cb0b0a6f2320deabbfe6d`。只编译安装启动/代码审查，未自行点击验收。基线fac0117。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
 
 
 ## 77. 删除 pagePrimeJob：实时遮罩页承接 + 打断时按需抓当前帧（14:54，产物 `wyu-noprime-20261220-1454.apk`）
@@ -1011,7 +1011,7 @@
   4. 若即时抓帧未得到（draw hook没应答），保留 live page 不 pop，用原来的普通 `recordNavHostPage(expectedRoute)` 再试一次；仍失败才按原逻辑 navPop（onCancelled兜底），异常路径不卡死。
   5. preemptForInput 仍取消正在进行的 on-demand cancelCaptureJob 并清理共享 capture flags；已经获得 page 的被打断 opening 仍可照旧转 retiring CardReturn 从当前 fraction 继续收拢；打开初期的 modal 阶段本就不接受新卡输入，回到 home 中途预占的 page 已由 on-demand 快照提供，因此不再依赖 prime。
 - **第一阶段其余**：本轮只做 pagePrime 替代及顺带消掉每次正常打开的一次全屏预抓；homeLayer wallpaper/content toImageBitmap 全面RenderNode化、固定位图池复用暂未动（风险/收益考量留后续），每帧saveLayer与返回时共享源重复record属第二阶段未动。填纹/ cutout后台化、即时onClick等第76节保留。
-- 验证：`:app:assembleRelease`成功，`git diff --check`通过；全仓 grep 已无 `pagePrimeJob`。zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 14:54:31 pid24431 crash空。`wyu-noprime-20261220-1454.apk` 7,055,215B sha256 `94bcf88c3abcdcd66643f28f9e4efe2e408649b48ac95a0fbaf471b0050732b8`。只编译安装启动/代码审查，按用户此前要求未自行触摸UI；用户重点自验：打开中途BACK/返回按钮反向是否从当前位置连贯收拢、无闪底/无跳到首帧，快速等片刻后打开另一卡是否连贯并行，恢复落地是否正常。基线faa7855。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
+- 验证：`:app:assembleRelease`成功，`git diff --check`通过；全仓 grep 已无 `pagePrimeJob`。zipalign-P16 OK；cmd adb install-r成功192.168.x.x，lastUpdateTime=2026-12-20 14:54:31 pid24431 crash空。`wyu-noprime-20261220-1454.apk` 7,055,215B sha256 `94bcf88c3abcdcd66643f28f9e4efe2e408649b48ac95a0fbaf471b0050732b8`。只编译安装启动/代码审查，按用户此前要求未自行触摸UI；用户重点自验：打开中途BACK/返回按钮反向是否从当前位置连贯收拢、无闪底/无跳到首帧，快速等片刻后打开另一卡是否连贯并行，恢复落地是否正常。基线faa7855。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
 
 
 ## 78. 修复删除 prime 后取消打开时卡片瞬间拉长到底部（15:03，产物 `wyu-interruptfix-20261220-1503.apk`）
@@ -1022,7 +1022,7 @@
   1. `CardMorphOverlay` 反向动画的 `LaunchedEffect` key 增加 `page`；`cancelRequested` 且 `page == null` 时不再立刻 animateExit，而是在当前 progress 保持 live masked page 的静止帧等待 lazy exit snapshot。`page` 一旦被 Main 的 on-demand capture 写入，key 变化取消等待、重启 effect，从同一 `expand.value`/`backdrop` 当前值调用 `expand.animateExit(0f)` + `backdrop.close()`；不重置动画、不切首帧。等待最长 `ExitSnapshotWaitMillis=180ms`（Nanos normally 1 frame）防止抓帧失败卡死。
   2. 为防止 capture 失败/超时路径重现该闪：新增 `waitingWithoutExitPage = cancelRequested && pageImage == null`，此时把 `layerArtwork / layerFoot / layerSurface` 全置0（不把 opening 的拉长填充叠在 live 页上）。正常成功路径 `pageImage != null` 后 α 完全按原公式恢复；失败路径反向仅显示 live masked page 缩小，绝不闪拉长卡面。
 - 等价行为核对：旧流程取消时有 prime（可能模糊）先垫底，动画立即启动，sharp 到了再替换；新流程无预抓，打断时捕获最终 sharp（当前 mask 同帧）后才启动反向，之后绘制层序/α/面具补偿与原流程一致。暂停仅发生在打断瞬间抓下一实际绘制帧（约1帧），反向从当前进度，不回到首帧；第77节正常打开不再预抓的全屏性能收益保留。
-- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign -P16 OK；cmd adb install-r 成功设备192.168.1.190:35541，lastUpdateTime=2026-12-20 15:03:09 pid880 crash空。`wyu-interruptfix-20261220-1503.apk` 7,055,215B sha256 `cb0eaf4084e4901c1269582b481afda278604126a2b39167f2717fdc9a6fed1b`。只编译安装启动/代码审查，未自行触控；用户自验打开中途 BACK/返回（早/中/晚阶段）不再出现卡片瞬间拉长到底部，反向从当前位置连贯回卡片。基线12eaf88。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign -P16 OK；cmd adb install-r 成功设备192.168.x.x，lastUpdateTime=2026-12-20 15:03:09 pid880 crash空。`wyu-interruptfix-20261220-1503.apk` 7,055,215B sha256 `cb0eaf4084e4901c1269582b481afda278604126a2b39167f2717fdc9a6fed1b`。只编译安装启动/代码审查，未自行触控；用户自验打开中途 BACK/返回（早/中/晚阶段）不再出现卡片瞬间拉长到底部，反向从当前位置连贯回卡片。基线12eaf88。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
 
 
 ## 79. 撤回 lazy 打断实验，恢复 pagePrimeJob（15:16，产物 `wyu-restoreprime-20261220-1516.apk`）
@@ -1030,7 +1030,7 @@
 - 用户实测第78节的“等 on-demand exit snapshot 后才反向”仍无效（打断时卡片仍会瞬间展开），最终明确要求：恢复 `pagePrimeJob`，恢复后原 bug 消失。
 - 处理：将 `app/src/main/java/com/wyutools/app/MainActivity.kt`、`app/src/main/java/com/wyutools/app/ui/CardMorph.kt` 整体恢复到 `faa7855`（第76节性能第一批完成、尚未删除 prime/加入等待 guard 的版本）；删除仅用于诊断的未跟踪 `ui/WyuTrace.kt`。`git diff faa7855 -- MainActivity.kt CardMorph.kt` 为0行；即第77节(12eaf88)、第78节(db648e3)的 lazy pagePrime 删除/替代与快照等待 guard 全部撤回，`pagePrimeJob` 声明、三帧后抓 page 并写回 cardMorph.page、打断时取消 prime并立即反向的原有逻辑全部回来。保留 faa7855 的异步 fill texture/cornerFilled批量像素/cutout后台拷贝，不保留任何本轮临时日志。
 - 调查记录（为何撤回）：在设备上临时记录到快速回退时 `expand` 从约0.228直接到0.049（有一帧间隔约179ms），反向早期落入 artwork/foot 淡入区，卡片拉伸层就暴露；延迟启动反向无济于事，并影响连贯性。按用户决定不再继续此方向，恢复已验证正常的 prime 流程。后续如再优化只宜单独处理性能，不改打断时序/首帧垫底。
-- 验证：`:app:assembleRelease`成功（恢复版本命中已有缓存），git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541（从临时debug换回release），lastUpdateTime=2026-12-20 15:16:50 pid19887 crash空。`wyu-restoreprime-20261220-1516.apk` 7,055,215B sha256 `d7f37a38a5832878bff6e859e6ce538af87f3c87e9a6c7d35b3e468da95bdf3b`。已按用户授权用 adb input操作过设备复现快速返回并采集临时日志，临时trace sink已移除；`run-as`临时文件位于debug app私有目录但debug已被release覆盖不可访问。用户可正常操作。基线db648e3（源文件恢复至faa7855）。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
+- 验证：`:app:assembleRelease`成功（恢复版本命中已有缓存），git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.x.x（从临时debug换回release），lastUpdateTime=2026-12-20 15:16:50 pid19887 crash空。`wyu-restoreprime-20261220-1516.apk` 7,055,215B sha256 `d7f37a38a5832878bff6e859e6ce538af87f3c87e9a6c7d35b3e468da95bdf3b`。已按用户授权用 adb input操作过设备复现快速返回并采集临时日志，临时trace sink已移除；`run-as`临时文件位于debug app私有目录但debug已被release覆盖不可访问。用户可正常操作。基线db648e3（源文件恢复至faa7855）。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
 
 
 ## 80. 按用户要求回退全部性能优化（第一阶段实验全部撤销）（15:18，产物 `wyu-revertperf-20261220-1518.apk`）
@@ -1043,7 +1043,7 @@
   - `recordHomeLayers` 恢复主线程先pageLayer.toImageBitmap再 `cutOutMorphSource(raw,cutout)`（全屏拷贝/擦洞在主线程）。
   - `pagePrimeJob` 等 morph 打断流程/所有其它功能代码保持恢复后原状（已在 ec2da8b 恢复为 faa 版，当前又随faa整体回退到 fac0117，两版这些morph代码相同）。
 - 第76~79节是试验/撤回历史，源码现回到第75节 fac0117 行为；第75节之前的 UI 功能（学期卡片、实色sheet、实际背景dialog等）不在优化范围，保留。诊断临时文件/日志早已删除。未动 `.workbuddy`。
-- 验证：`:app:assembleRelease`成功（恢复的源码匹配原构建缓存），git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 15:18:04 pid21435 crash空。`wyu-revertperf-20261220-1518.apk` 7,055,215B sha256 `850b2b29cc414f3c95a4c90a05aba90183c82287e64cf57c3136e2e3e00b6674`。用户可正常使用设备。独立记忆 `memory/2026-12-20.md`。
+- 验证：`:app:assembleRelease`成功（恢复的源码匹配原构建缓存），git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.x.x，lastUpdateTime=2026-12-20 15:18:04 pid21435 crash空。`wyu-revertperf-20261220-1518.apk` 7,055,215B sha256 `850b2b29cc414f3c95a4c90a05aba90183c82287e64cf57c3136e2e3e00b6674`。用户可正常使用设备。独立记忆 `memory/2026-12-20.md`。
 
 
 ## 81. 动画背景缩放启动/退出统一同一弹簧曲线并保持实时速度（15:28，产物 `wyu-backdropcurve-20261220-1528.apk`）
@@ -1057,7 +1057,7 @@
   3. `MorphBackdropTrack` 构造新增 `initialTravelVelocity/initialWallpaperVelocity`（seed，首次 retarget 消费，之后读实际速度）；`MainActivity.newMorphSession()` 从上一 track 复制 `travel.velocityVector.value`/`wallpaper.velocityVector.value`，使快速换卡/新session接管窗口时背景位置与速度都连续。
   4. `MorphBackdrop` 捕获背景的 wallpaperPull 加 `.coerceAtLeast(0f)`，与 live home WyoChrome 中 `homeWallpaper.coerceAtLeast(0f)` 完全同式；travel 允许负向过冲（scale略放大/alpha clamp）已两边一致；live/captured content均 `scale=1-.14*pull`, `alpha=homeContentAlpha(pull)`。这样任意时刻从捕获背景切到live home公式一致。
 - 行为预期：启动的 travel 背景现在也走欠阻尼spec（到1后最多约12%过冲，但过冲阶段背景内容alpha已为0，不可见；只保留曲线一致性），退出仍有原回弹；wallpaper仍独立更慢的70临界曲线（层内方向同曲线，层间保留壁纸最慢的景深）。中途打断时背景保留既存惯性先沿原方向衰减再返回，而不是瞬时倒车；同卡快速重开继续原轨迹。未改窗口的弹簧速度/回弹常数。
-- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 15:28:40 pid30188 crash空。`wyu-backdropcurve-20261220-1528.apk` 7,055,215B sha256 `26d1e119707b4a6c1f264eeba4a65c06fe9604ade30a592b9f7dfab5169b1aa3`。只编译安装启动/代码审查，未自行触控；用户自验开/退背景曲线一致、任意时刻BACK/再打开连续（背景有惯性，不瞬变）。基线664753a。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.x.x，lastUpdateTime=2026-12-20 15:28:40 pid30188 crash空。`wyu-backdropcurve-20261220-1528.apk` 7,055,215B sha256 `26d1e119707b4a6c1f264eeba4a65c06fe9604ade30a592b9f7dfab5169b1aa3`。只编译安装启动/代码审查，未自行触控；用户自验开/退背景曲线一致、任意时刻BACK/再打开连续（背景有惯性，不瞬变）。基线664753a。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
 
 
 ## 82. 启动背景改回实时玻璃、快速连续启停去抽搐与底部填充旧色修复（15:55，产物 `wyu-livebg-20261220-1555.apk`）
@@ -1074,7 +1074,7 @@
   4. **背景弹簧去抽搐**：第81节保留原速度原符号撤销。`MorphBackdropDamping`由.55改1f；travel/wallpaper两向仍共用同一临界阻尼spec。`retarget`新增 `directionalLaunch(target,value,velocity,omega)`：初速朝新目标，magnitude=min(|实际velocity|, omega*|target-value|)，既立即反向随停随动，又保证临界弹簧不越过target产生反向膨胀脉冲。new session seed速度仅作为上界参考不会把旧的朝外高速继续放大。保留 `MorphBackdropSpring`/`MorphWallpaperSpring`方向无关及 wallpaper clamp、live/captured公式一致。窗口 animateOpen/animateExit 的既有弹簧和视觉没改，只通过去掉pop重组停顿改善其帧连续性。
   5. **底部拉伸填充旧色**：`MorphLiveSurface` 新增 `resetForNewOwner(){ fillTexture=null }`，`MorphLiveSurfacePool.acquireNew` 必先调用；即便新一轮纹理捕获失败，回退到当前snapshot.fillColors，绝不拿 reused surface 上一张卡的颜色。未恢复第76节性能优化（仍同步捕获、逐行像素等）。
 - 排查中临时对 `WyuMorphState/CardMorph/MainActivity` 添加的 WyuTrace 文件/调用全部移除；最终 `grep -R WyuTrace app/src/main`为空；只留3个源文件修改。录屏设备临时文件 `/sdcard/wyu-rapid*.mp4` 已rm；已恢复 `svc power stayon false`；未改 `.workbuddy`。
-- 验证：`:app:assembleRelease`最终成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 15:55:26 pid23952 crash空。自动操作真机：正常打开连续截图看到 live home 保留在窗口下并缩放；debug版本数值录到取消反向单调无过冲、exit帧连续；最终release安装后跑开合正常启动。未做逐帧人工慢放验收；用户可自验 opening 背景玻璃实时动态/快速反复开关背景和共享元素是否不再抽搐/不同卡快速连开是否底行颜色始终属于当前卡。`wyu-livebg-20261220-1555.apk` 7,055,215B sha256 `f39d6240f4728ced473942c289be339ad329d40fda196a2bad188d026035ef34`。基线5181c06。独立记忆 `memory/2026-12-20.md`。
+- 验证：`:app:assembleRelease`最终成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.x.x，lastUpdateTime=2026-12-20 15:55:26 pid23952 crash空。自动操作真机：正常打开连续截图看到 live home 保留在窗口下并缩放；debug版本数值录到取消反向单调无过冲、exit帧连续；最终release安装后跑开合正常启动。未做逐帧人工慢放验收；用户可自验 opening 背景玻璃实时动态/快速反复开关背景和共享元素是否不再抽搐/不同卡快速连开是否底行颜色始终属于当前卡。`wyu-livebg-20261220-1555.apk` 7,055,215B sha256 `f39d6240f4728ced473942c289be339ad329d40fda196a2bad188d026035ef34`。基线5181c06。独立记忆 `memory/2026-12-20.md`。
 
 
 ## 83. 撤回破坏展开动画的 live-home 场景保留实验，恢复原一镜到底展开（16:01，产物 `wyu-morphrestore-20261220-1600.apk`）
@@ -1082,7 +1082,7 @@
 - 用户反馈第82节严重回归：“连续启动动画没了，而且还引进一个bug，动画一开始二级页面直接完全显示，没有展开过程！” 这是上一轮为了让 opening 背景玻璃实时，将 morph push 的 NavDisplay transition 从 `None togetherWith None` 改成 `fadeIn(tween(1200/WyuMotion.speed), initialAlpha=.999f) togetherWith KeepUntilTransitionsFinished`、并保留初始 home 场景的设计导致的。该改动破坏了原 GlasmioNavDisplay(GlasmioNavTransition) 在 morph push 时应保持的即时完成语义，使目标页在动画一开始直接完整显示，原共享窗口展开动画观感消失。**道歉，上轮 live-home 方案撤回。**
 - 回退 `MainActivity.kt` 三处：`transitionSpec` 的 morph 分支恢复原来 `if(cardMorph !=null || openPending.value || topLevelToolSwitch) EnterTransition.None togetherWith ExitTransition.None`；`CardMorphOverlay liveBackground`恢复 `openCancel.value && backStack.lastOrNull() != morph.route`；`WyuRoutePage.pageSliding`恢复 `lifecycle != RESUMED && !morphActive`。CardMorph注释同步去掉“opening background live”声明。这样启动再次由原来的窗口/遮罩/共享元素一镜到底驱动，目标页不再直接全显。**“启动背景玻璃实时渲染”该需求当前未实现**（opening 仍用 captured home backdrop）；留待不会干扰导航/遮罩时序的独立方案，勿再用修改 NavDisplay push transition 的办法。
 - 保留第82节其余独立修复：背景弹簧同向临界阻尼+有界 directionalLaunch（消除反向膨胀脉冲）、track-owned home publisher（跨session无归零闪跳）、`MorphLiveSurface.resetForNewOwner`（底部拉伸不再串上一张卡颜色）。这些不改窗口的 expand.animateOpen/animateExit 或 NavDisplay 展开流程。保留第81节两向同一 spec；不再保留旧的保符号速度策略。
-- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 16:01:00 pid29274 crash空。安装后真机点开页面并返回截图确认已恢复页面正常且进程存活；未再做完整逐帧慢放。APK `wyu-morphrestore-20261220-1600.apk` 7,055,215B sha256 `d41905e25102f20690a2ea3fbf3dab8e369019cc8ac6fac5b03ddfb9abcc4120`。设备临时 `/sdcard/wyu-seq-.png` 已删，无WyuTrace源码，未改 `.workbuddy`。基线75e91cd；独立记忆 `memory/2026-12-20.md`。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.x.x，lastUpdateTime=2026-12-20 16:01:00 pid29274 crash空。安装后真机点开页面并返回截图确认已恢复页面正常且进程存活；未再做完整逐帧慢放。APK `wyu-morphrestore-20261220-1600.apk` 7,055,215B sha256 `d41905e25102f20690a2ea3fbf3dab8e369019cc8ac6fac5b03ddfb9abcc4120`。设备临时 `/sdcard/wyu-seq-.png` 已删，无WyuTrace源码，未改 `.workbuddy`。基线75e91cd；独立记忆 `memory/2026-12-20.md`。
 
 
 ## 84. 修复打断启动动画时未展开的二级页面下缘闪现（16:16，产物 `wyu-flickerfix-20261220-1616.apk`）
@@ -1098,7 +1098,7 @@
 - 用户：“去除卡片退出动画的缩小回弹，打断启动动画也要同步改上；优化自定义壁纸默认主题的纯色玻璃卡片取色”。
 - **退出/打断不再缩小回弹**（`CardMorph.kt`）：原来 `animateExit` 是两段：MorphCloseSpring(damping.82)→MorphCloseTailSpring(stiffness90,damping.68)尾段欠阻尼，raw progress 会越过目标造成窗口/卡片先缩到比卡片更小再弹回。现 `MorphCloseDamping=1f` 临界阻尼；删除全部 `MorphCloseTailHandoff/MorphTailStiffness/MorphTailDamping/MorphTailVelocityKeep/MorphCloseTailSpring` 和两阶段 handoff/cancel逻辑，`animateExit` 变单阶段 `animateTo(target,MorphCloseSpring,initialVelocity=launch*direction)`，launch=`MorphExitVelocity*span²`。对stiffness170 ω=13.04，span≤1时3span²≤ωspan，临界弹簧不会越过target：普通返回/取消打开从当前进度平滑减速到目标即停，无负 progress、无 shrink rebound；打断打开共用同一个 animateExit，因此自动同步。打开 animateOpen 仍临界250，背景 travel/wallpaper此前已临界1，窗口和背景都无过冲。重新开启/重开逻辑不变。
 - **自定义壁纸 + Default 纯色玻璃卡片取色**（`WyuWallpaper.kt`/`WyuGlass.kt`）：此前 `glassStateColor(Custom)=null`，Custom 的默认主题 fallback `baseContainer` 在浅色恒为纯白、深色为中性 surfaceContainer，未利用已提取的壁纸色。新增 `wyuCustomWallpaperGlassColor(seedArgb,dark,tint)`：浅色用 `Color(seed).wyuLightGlassFaceColor(tint)`（与预设纯色玻璃相同向白提亮+.16白雾+可选tint，保留壁纸主色相成为淡色玻璃）；深色用 `wyuGlassFaceColor(dark=true,DefaultGlassDiffusion,tint)`（同 RegularMedium face响应）。种子取 `WyuAppearance.monetSeed`（已经由 WyuMonet Celebi+Score 从当前自定义照片提取并持久化，不新增逐帧/逐卡像素采样）。`WyuGlass.Card` collect种子，`solidColor=remember(dark,wallpaper,customTint,solidGlass,customSeed)`：仅当 solidGlass且 wallpaper Custom、cardTheme Default、非forceSolid(sheet)时用新函数；预设壁纸/Mist原有代表色不变，Clear/SoftGlass实时玻璃不变，sheet强制实色仍用中性 baseContainer，种子未就绪/失败回退旧容器色。customTint仍叠加，浅色自定义卡片不再是千篇一律纯白。
-- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 16:26:50 pid29150 crash空；安装后真机截图首页卡片正常渲染（浅色壁纸同源淡色，无布局/崩溃）。未做逐帧慢放；用户自验普通退出/开中途BACK无缩小回弹，自定义壁纸Default卡片淡/深色取色效果。`wyu-norebound-tint-20261220-1626.apk` 7,055,215B sha256 `c7884e6cd358174616996f70a12b7734b38daca177dba2b5a2cddd4c817bed9c`。基线68fbc55。临时设备录音/录屏已清理，speed=1；未改 `.workbuddy`，独立记忆 `memory/2026-12-20.md`。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.x.x，lastUpdateTime=2026-12-20 16:26:50 pid29150 crash空；安装后真机截图首页卡片正常渲染（浅色壁纸同源淡色，无布局/崩溃）。未做逐帧慢放；用户自验普通退出/开中途BACK无缩小回弹，自定义壁纸Default卡片淡/深色取色效果。`wyu-norebound-tint-20261220-1626.apk` 7,055,215B sha256 `c7884e6cd358174616996f70a12b7734b38daca177dba2b5a2cddd4c817bed9c`。基线68fbc55。临时设备录音/录屏已清理，speed=1；未改 `.workbuddy`，独立记忆 `memory/2026-12-20.md`。
 
 
 ## 86. 删除设置底部 shiyi 感谢；还原深色模式纯色玻璃卡片取色（16:42，产物 `wyu-thanks-darkfix-20261220-1642.apk`）
@@ -1106,7 +1106,7 @@
 - 用户：“去掉设置底部的shiyi感谢；深色模式的纯色玻璃卡片取色还原”。
 - `SettingsScreen.kt`：删除 GitHub 项目卡下方整段 `Text("部分接口实现来源于 shiyi，在此感谢。")` 及点击打开的 `ShiyiUrl` 私有常量（无其他引用）；保留保留项之后的 `Spacer(32.dp)`、GitHub项目卡和 SsoApi 源码里历史来源注释（非设置UI）。grep `部分接口实现来源于|ShiyiUrl` in SettingsScreen 为空。
 - 深色纯色玻璃卡片取色还原：撤销第85节仅在 Custom+Default+非forceSolid+深色使用的 seed染色分支。`wyuCustomWallpaperGlassColor(seed,dark,tint)` 改回浅色专用 `wyuCustomWallpaperLightGlassColor(seed,tint)`，仅 `!dark` 时调用；深色 Custom Default 的 `solidColor` 回到 null → `navigationSurfaceColor = customTint ?: baseContainer`：普通卡 dark=scheme.surfaceContainer，sheet forceSolid dark=scheme.surfaceContainerHigh，和优化前一致的中性主题容器色（有customTint仍优先）；预设壁纸深色玻璃代表色未动，浅色自定义照片种子淡色优化保留，Clear/SoftGlass实时不变。
-- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 16:42:56 pid32588 crash空。APK `wyu-thanks-darkfix-20261220-1642.apk` 7,055,215B sha256 `ceb5613556a9ebf013a356671e92f27a06deee14606eb19d6b0b256796f63a73`。未自行逐项操作UI；用户可自验设置底部无感谢文案、深色纯色卡片恢复原取色。基线f87d4f4。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.x.x，lastUpdateTime=2026-12-20 16:42:56 pid32588 crash空。APK `wyu-thanks-darkfix-20261220-1642.apk` 7,055,215B sha256 `ceb5613556a9ebf013a356671e92f27a06deee14606eb19d6b0b256796f63a73`。未自行逐项操作UI；用户可自验设置底部无感谢文案、深色纯色卡片恢复原取色。基线f87d4f4。独立记忆 `memory/2026-12-20.md`，未改 `.workbuddy`。
 
 
 ## 87. 实施方案 A：动态卡片转场降级、显式 card lens、采样降档（17:10，产物 `wyu-glassplanA-20261220-1710.apk`）
@@ -1116,7 +1116,7 @@
 - **A-2 转场采样降档**：`Card` 新读 `LocalWyuPageSliding.current || WyuMorphPageState.morphActive`；`LocalGlassSamplingScaleMultiplier` 静止仍0.5，转场时0.25（仅保留 live 的 hero卡实际采样），落定恢复0.5。**未降低 glassDiffusion/material**以避免颜色/质感阶跃，先只降采样成本。动态新增 `WyuTransitionCardSamplingScaleMultiplier=0.25f`。
 - **A-3 主次卡降级**：`WyuGlass.Card` 新增 `keepLiveGlassInTransition:Boolean=false`；`demoteGlass=themedLiveGlass && transitionActive && !keepLive...`，并入 solidGlass。转场期间未被显式指定为主的 Custom Clear/SoftGlass 动态卡走 `RegularMedium,sampleBackdrop=false` 的实色玻璃 fallback（光面/圆角/布局不变），结束自动恢复动态；`LocalWyuSolidButtons provides(parent||force||demote)`让被降级卡的嵌套玻璃按钮也纯色，避免子控件继续采样/导出。浅色 custom 降级 fallback 用已有 wallpaper seed 淡色，深色用原 neutral container（不改上轮深色还原）。hero 当前只在首页 `ToolsContent` 用 `forEachIndexed` 把最前两张 `primaryGlass=index<2` 传入 ScheduleToolEntry/TodayToolEntry/ToolEntry→ToolCard→Card.keepLiveGlassInTransition；首页其余卡及其他页面的动态卡转场阶段默认都降级（每屏无显式hero则该页全降）。`Card` 的 keepLive 默认false，后续可逐步给别的页面 top1–2加。
 - 其它：未改 WyoGlass Button正常配色、WyuChrome、导航/动画弹簧、深色取色还原；A3各层恢复依赖既有 pageSliding/morphActive 状态，无新增动画时钟。B 方案未启用，C未动。
-- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 17:10:33 pid30990 crash空。本轮仅编译安装启动/代码审查，未专门切Custom Clear/Soft做Perfetto前后量化；需用户在该档下自验转场流畅度、hero实时/其余落定后恢复是否跳色，以及带按钮卡在静止时是否仍显示正常。APK `wyu-glassplanA-20261220-1710.apk` 7,055,215B sha256 `5df602a76765753856184a7a4dc4c6f392c44f24e76e82a51b4c056abb91636c`。基线e5cbc5c。未改 `.workbuddy`，独立记忆 `memory/2026-12-20.md`。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.x.x，lastUpdateTime=2026-12-20 17:10:33 pid30990 crash空。本轮仅编译安装启动/代码审查，未专门切Custom Clear/Soft做Perfetto前后量化；需用户在该档下自验转场流畅度、hero实时/其余落定后恢复是否跳色，以及带按钮卡在静止时是否仍显示正常。APK `wyu-glassplanA-20261220-1710.apk` 7,055,215B sha256 `5df602a76765753856184a7a4dc4c6f392c44f24e76e82a51b4c056abb91636c`。基线e5cbc5c。未改 `.workbuddy`，独立记忆 `memory/2026-12-20.md`。
 
 
 ## 88. 去除方案 A-3 主次卡转场降级，仅保留 A-1、A-2（17:15，产物 `wyu-glassplanA12-20261220-1715.apk`）
@@ -1126,7 +1126,7 @@
 - `WyuGlass.kt` 删除 `keepLiveGlassInTransition` 参数、`transitionActive` 驱动的 `demoteGlass`、solidGlass中的demotion条件、向子控件 `LocalWyuSolidButtons provides ...||demoteGlass`、为demoted临时卡定制的浅色seed tint放宽，恢复 01c43ba^ 的取色条件（浅色仅 Custom+Default+非force使用seed淡色，深色保持中性容器）。
 - A-1保留：`exportCardLens = glassChildren && !solidGlass`，所有17处显式 glassChildren=true仍在未改。
 - A-2保留：`Card` 内部转场检测 `LocalWyuPageSliding.current || WyuMorphPageState.morphActive`，仅用于采样倍率0.25→落定0.5；不再改变任何卡片的 solidGlass/live状态或配色，转场期间所有动态卡仍实时通透/着色，只降低临场采样分辨率。
-- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 17:15:14 pid5711 crash空。APK `wyu-glassplanA12-20261220-1715.apk` 7,055,215B sha256 `091399950d860da5722869d102f8a559e41ac85ad45aad2ca8e271e8ef1df265`。基线01c43ba，新提交见git log最新。未做Custom档Perfetto复测。`.workbuddy`未改，独立记忆`memory/2026-12-20.md`。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.x.x，lastUpdateTime=2026-12-20 17:15:14 pid5711 crash空。APK `wyu-glassplanA12-20261220-1715.apk` 7,055,215B sha256 `091399950d860da5722869d102f8a559e41ac85ad45aad2ca8e271e8ef1df265`。基线01c43ba，新提交见git log最新。未做Custom档Perfetto复测。`.workbuddy`未改，独立记忆`memory/2026-12-20.md`。
 
 
 ## 89. 方案 C 仅卡片玻璃：每页一份共享低清采样底图（17:21，产物 `wyu-glassplanC-20261220-1721.apk`）
@@ -1135,7 +1135,7 @@
 - `WyuGlass.kt`：新增卡片专用 `LocalWyuCardGlassBackdrop`（`staticCompositionLocalOf<Backdrop?>`）；`Card` 的 `GlassSurface(backdrop=...)` 从 `liveBackdrop ?: LocalGlassBackdrop.current` 改为 `liveBackdrop ?: LocalWyuCardGlassBackdrop.current ?: LocalGlassBackdrop.current`。显式 liveBackdrop 的卡片保持自己的专用源。只有 WyuGlass.Card 读取这个local；Button/TextButton/IconButton/胶囊、顶栏底栏、页面 chrome、弹窗、sheet玻璃全部继续用原LocalGlassBackdrop，不改参数/材质/透明度。卡片内部导出给子玻璃按钮的 cardLensBackdrop 仍走原 `glassChildren` 流程。
 - `WyuChrome.kt` WyoPageScaffold：导入/调用库现有 `rememberSharedGlassBackdrop(base, source)`（glasmio-glass：SharedGlassBackdrop 把 source LayerBackdrop 压平成共享的 half-resolution sampled textures/full+bottom band，多个consumer共用层缓存；只采样像素降分辨率，轮廓/高光/文字仍原生）。每 page 取 `cardGlassSource = if(sampledPageMoving) backgroundBackdrop else (windowBackdrop as? LayerBackdrop) ?: backgroundBackdrop`，然后 `val sharedCardGlassBackdrop = rememberSharedGlassBackdrop(cardGlassSource, cardGlassSource)`；在现有 CompositionLocalProvider 内 `LocalWyuCardGlassBackdrop provides sharedCardGlassBackdrop`。静止动态卡采样根壁纸共享纹理；slide/morph采样本页随动壁纸层的同一共享栅格，避免每卡重放源DisplayList和嵌套纪录。
 - 预期：一页N张动态玻璃卡由N份各自采样源/图层遍历变为1份共享低清栅格，多张卡只从同一纹理按自身位置/shape执行原生材质；进一步减少A1/A2后的RenderThread/GPU/recordLayer成本。A2倍率仍作用在卡自身材质采样的scale上。未改library源码，使用其0.1.7公开API。
-- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.1.190:35541，lastUpdateTime=2026-12-20 17:21:33 pid13132 crash空。本轮只编译安装启/代码审查，没有切Custom Clear/Soft做逐帧或Perfetto前后量化；用户需实测高占用卡片页滚动/普通转场/一镜到底与返回是否更稳，动态玻璃是否仍实时通透且无明显糊/错位，其它非卡片玻璃观感不变。APK `wyu-glassplanC-20261220-1721.apk` 7,055,215B sha256 `dba5089da78b06b2c80aabf0c301f3b034048549097a8310424f69759c9a05e2`。基线9fc6821，未改`.workbuddy`，独立记忆`memory/2026-12-20.md`。
+- 验证：`:app:assembleRelease`成功，git diff --check通过；zipalign-P16 OK；cmd adb install-r成功192.168.x.x，lastUpdateTime=2026-12-20 17:21:33 pid13132 crash空。本轮只编译安装启/代码审查，没有切Custom Clear/Soft做逐帧或Perfetto前后量化；用户需实测高占用卡片页滚动/普通转场/一镜到底与返回是否更稳，动态玻璃是否仍实时通透且无明显糊/错位，其它非卡片玻璃观感不变。APK `wyu-glassplanC-20261220-1721.apk` 7,055,215B sha256 `dba5089da78b06b2c80aabf0c301f3b034048549097a8310424f69759c9a05e2`。基线9fc6821，未改`.workbuddy`，独立记忆`memory/2026-12-20.md`。
 
 ## 72. 电费充值记录 sheet 布局对齐截图（00:42，产物 `wyu-elecrecord-20261224-0042.apk`）
 
@@ -1143,4 +1143,19 @@
 - 三列统计改 `RechargeStatColumn`（无胶囊底）：合计 / 笔数 / 笔均，标签灰色小字在上，数值 28sp Bold 白色 + 单位灰字基线对齐；合计整数不留小数，笔均四舍五入取整。
 - `RechargeMonthlyBars`：实心 `primary` 柱、宽 28dp、四角 8dp 圆角，柱高 `14+86*ratio`，柱顶数值无货币符号、柱底月份，去掉横向 spacedBy。
 - `RechargeRow`：左列时间（body2 SemiBold）+ 次行 `record.method`（灰色 footnote2），右侧 `+80.00` 两位小数加号加粗；去掉金额胶囊、订单号与「已充值」；不再折叠前 5 条，全部记录直排。图表与列表之间保留 `dividerLine` 分隔线。
-- 删除不再使用的 `formatYuanCompact`。构建成功，自动装机（`Success`，`altdb-2f947b5806609d914bcf97cecd966cd2._adb-tls-connect._tcp`）。未做 UI 验证。
+- 删除不再使用的 `formatYuanCompact`。构建成功，自动装机（`Success`）。未做 UI 验证。
+
+## 73. Sheets 纯色底加高斯模糊 / 弹出菜单去分隔线（01:02，产物 `wyu-sheetblur-20261224-0102.apk`）
+
+- Glasmio 库提交 `c9097e8`：新增 `LocalGlasmioSheetBackdropBlur`（0..1，默认 0 保持原样）；`glasmioSheetBlurTintAlpha(f) = 1 - 0.32f * f`。`IosOverlays.GlasmioSheetSurface` 在 `opaqueSheet && reduceTransparency && blur > 0` 时于 `navigationGlassBackground` **之后**接 `drawPlainBackdrop(backdrop = 独立 CrossWindowBackdrop(0.5x raster), shape = shapeProvider, effects = { blur(20.dp.toPx()) }, onDrawSurface = { drawRect(systemBackground.copy(alpha = tintAlpha)) })`；不透明系统底色仍由外壳先画，模糊与半透明主题色覆在其上、sheet 内容之下。`IosSheets`：897 行内容背景在模糊模式改透明（避免二次叠色），908 行顶栏 chrome 层改同 tint alpha。
+- 踩坑：最初把 `containerColor` 传 `Color.Transparent` 再经 `drawRect(containerColor.copy(alpha = 1f))` → 变成不透明黑，整块 sheet 纯黑；且先画模糊会被不透明外壳盖住。改为保留原 containerColor、模糊层放到 `navigationGlassBackground` 之后解决。
+- 应用 `Theme.kt` 全局 `LocalGlasmioSheetBackdropBlur provides 1f`（所有 sheet 自动生效）。
+- 弹出菜单：`WyuTopBarMenu.kt` 去掉 `GlasmioMenuSeparator`、`dividerBefore`、`separatorCount`；所有顶栏「更多」菜单不再画组间横线。
+- 构建发布补丁后 `:app:assembleRelease` 自动用 mavenLocal 新 AAR（transform 时间更新即可确认）。真机验证：电费页更多菜单三项无分隔线；充值记录 sheet 在浅色模式自定义壁纸下外壳呈壁纸模糊+主题色、内容卡仍纯色；无 crash。
+
+## 74. Sheets 顶部半透明过渡改渐进模糊（01:14，产物 `wyu-sheetprogblur-20261224-0113.apk`）
+
+- Glasmio 提交 `193bfcb`（应用代码未改，重发布本地 `glasmio-ui:0.1.7` 并清 Gradle 缓存后编译）。
+- `IosSheets.kt`：不透明+模糊 sheet（`sheetBackdropBlur > 0f` 且 `reduceTransparency`）原先顶栏随 `topBarBlurProgress` 淡入的 `groupedBackground` 半透明色层，改为与 `appearance.usesBackdrop` 相同的 `Modifier.progressiveBlurBackdrop(chromeBackdrop, progress)`；`conditionalLayerBackdrop` 的捕获开关从仅 `appearance.usesBackdrop` 扩为 `appearance.usesBackdrop || (sheetBackdropBlur > 0f && topBarBlurProgress > 0.001f)`，仍复用 `reuseContent` + 顶带限高；零进度返回 `Modifier` 不画层。
+- 保留 `scrollEdgeContentFade`；纯色 opaque（无模糊）分支原有淡入不变。
+- 构建 `:app:assembleRelease` 成功并自动装机，启动无 crash。用户回复“可以了”。
