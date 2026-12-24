@@ -49,8 +49,8 @@ object WyuPerfFlags {
     /** 滑动期间非首页页（入场页）完全不绘制，用来量化入场页的 GPU 占比。 */
     const val SlideSkipIncoming = 10
 
-    /** 首页冻结改用离屏合成层（GPU 内部缓存，无 CPU readback），替代位图快照。 */
-    const val HomeOffscreen = 11
+    /** 整页冻结默认用 Offscreen 合成层（GPU 缓存，无 CPU readback）；此位为 A/B 对照：强制走 toImageBitmap() 位图快照。 */
+    const val ForceFreezeReadback = 11
 
     /** 滑动期间窗口壁纸只画纯色，用来量化全屏照片绘制 + backdrop 录制的成本。 */
     const val SkipWallpaperOnSlide = 12

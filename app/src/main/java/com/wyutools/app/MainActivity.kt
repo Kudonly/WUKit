@@ -73,6 +73,7 @@ import com.wyutools.app.ui.LocalWyuNavMotion
 import com.wyutools.app.ui.WyuHeaderActionOverlay
 import com.wyutools.app.ui.WyuHeaderPortal
 import com.wyutools.app.ui.WyuNavMotion
+import com.wyutools.app.ui.rememberWyuStatusBarTopInset
 import com.wyutools.app.ui.WyuNavSlideState
 import androidx.compose.runtime.State
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
@@ -1988,11 +1989,12 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
 /**
  * 任意页面（含首页）普通导航转场时把实时玻璃原样定格：不更改 LocalGlassAppearance / 卡片回退 / 性能模式。
  *
- * active 首次为 true：正常 drawContent 录进一整页 GraphicsLayer 并冻结重放；随后
- * layer.toImageBitmap() 转成静态位图，之后只 drawImage 这张位图，子级玻璃 Composable
- * 与原生 GlassSurface/NavigationBar 完全退出绘制，不跑 backdrop 采样/折射/mip 更新。
- * 玻璃颜色就是定格前一刻的真实玻璃，不降级成纯色或静态模糊卡。转场落定 active=false
- * 立即恢复实时内容；取消转场（组件销毁）则 snapshot 随 composition 一起释放。
+ * 默认用 CompositingStrategy.Offscreen 把整页留在 GPU 合成层缓存里，转场首帧不再做
+ * layer.toImageBitmap() 的整屏 CPU 读回与重新上传；内容 display list 在转场期不变，
+ * 合成器直接复用缓存纹理，两页只剩位移/缩放/透明度。ForceFreezeReadback 位可切回
+ * 旧的位图快照路径做 A/B 对照。定格期间子级玻璃 Composable 与原生
+ * GlassSurface/NavigationBar 不再逐帧绘制采样，玻璃颜色就是定格前一刻的真实玻璃。
+ * 转场落定 active=false 立即恢复实时内容。
  */
 /**
  * 顶栏 overlay 的整屏采样源：只有横向滑动转场期间才把 NavDisplay 录进 [backdrop]，
@@ -2008,7 +2010,17 @@ private fun WyuHeaderBackdropHost(
 ) {
     val sliding = LocalWyuNavMotion.current?.slide?.value?.sliding == true
     val enabled = active.value && sliding
-    Box(modifier.conditionalLayerBackdrop(backdrop, captureEnabled = enabled)) {
+    val statusTop = rememberWyuStatusBarTopInset()
+    // 顶栏按钮最远到 statusTop + 55 + 48 = 103dp，留 37dp 给折射/模糊取样余量。
+    // 只录顶部带，滑动期不再每帧录整个 NavDisplay 的全屏离屏纹理。
+    val headerCaptureHeight = statusTop + 140.dp
+    Box(
+        modifier.conditionalLayerBackdrop(
+            backdrop,
+            captureEnabled = enabled,
+            maxCaptureHeight = headerCaptureHeight,
+        )
+    ) {
         content()
     }
 }
@@ -2022,16 +2034,17 @@ private fun WyuFrozenPageHost(
     val layer = rememberGraphicsLayer()
     val snapshot = remember { mutableStateOf<ImageBitmap?>(null) }
     val recorded = remember { booleanArrayOf(false) }
-    LaunchedEffect(active) {
-        if (!active) {
+    val useOffscreen = !WyuPerfFlags.on(WyuPerfFlags.ForceFreezeReadback)
+    LaunchedEffect(active, useOffscreen) {
+        if (!active || useOffscreen) {
             snapshot.value = null
             recorded[0] = false
             return@LaunchedEffect
         }
         snapshot.value = null
         recorded[0] = false
-        // 等冻结后的第一帧 drawWithContent 把原实时内容录进 layer，然后立刻转成静态位图。
-        // 上限放宽到 40 帧：转场本身 20~30 帧，中途放弃就等于整场转场都在重放 display list。
+        // A/B 对照路径：等冻结后的第一帧 drawWithContent 把原实时内容录进 layer，
+        // 然后立刻转成静态位图。上限 40 帧（转场本身 20~30 帧）。
         repeat(40) {
             withFrameNanos { }
             if (recorded[0] && snapshot.value == null) {
@@ -2040,7 +2053,6 @@ private fun WyuFrozenPageHost(
             if (snapshot.value != null) return@LaunchedEffect
         }
     }
-    val useOffscreen = WyuPerfFlags.on(WyuPerfFlags.HomeOffscreen)
     Box(
         modifier
             .fillMaxSize()
