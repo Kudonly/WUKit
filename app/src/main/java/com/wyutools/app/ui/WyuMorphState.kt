@@ -130,6 +130,13 @@ internal val LocalWyuMorphRoute = androidx.compose.runtime.compositionLocalOf<St
 internal val LocalWyuPageSliding = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /**
+ * True while this route's whole page is frozen into a static bitmap by
+ * WyuFrozenPageHost during a slide. Chrome glass can then keep its full
+ * content-inclusive backdrop for the single frozen frame at no per-frame cost.
+ */
+internal val LocalWyuPageFrozen = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
  * Which route on the stack was entered through the one-take card morph (true)
  * versus an ordinary left/right push (false). The same tool route can be opened
  * either way — 常用卡片 pushes, 更多 icons morph — so edge-swipe back is disabled

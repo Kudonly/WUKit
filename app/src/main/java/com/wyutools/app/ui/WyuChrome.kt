@@ -373,13 +373,17 @@ fun WyuPageScaffold(
     // vs 始终录的 0.29ms，慢帧 38/32 vs 4/15）。真正省时间的是让 chrome 滑动期
     // 不去采样它（见 chromeBackdrop）。BodyBackdrop 开关仅留作「永不录」的对照。
     val recordBody = !WyuPerfFlags.on(WyuPerfFlags.BodyBackdrop)
-    // 滑动/morph 期间 chrome 只采本页壁纸层，和内容槽玻璃同一口径：bodyBackdrop
-    // 每帧要把整页内容重放到离屏纹理，两页转场时就是两份全页离屏渲染。实测这是
-    // 转场掉帧的最大单项（改后慢帧 88/33→4/15、均帧 18.5ms→11.8ms）。滑动时内容
-    // 在快速位移，玻璃里少一层内容几乎看不出；静止后回到含内容的 pageBackdrop。
+    // 非冻结的滑动/morph 期间 chrome 只采本页壁纸层，和内容槽玻璃同一口径：
+    // bodyBackdrop 每帧要把整页内容重放到离屏纹理，两页转场时就是两份全页离屏渲染
+    // （旧实测慢帧 88/33→4/15、均帧 18.5ms→11.8ms）。
+    // 整页冻结生效时（WyuFrozenPageHost 已把整页定格成静态位图，之后只 drawImage
+    // 不再 drawContent，DrawModifierNode 的 layerBackdrop 也不再逐帧重录），只在
+    // 冻结起始帧多录一次 pageBackdrop，顶栏渐进模糊与静止态保持一致，不会在转场
+    // 一瞬间退化成「只模糊壁纸」。ChromeBodyBackdrop 位仅用于 A/B 对照非冻结滑动。
+    val pageFrozen = LocalWyuPageFrozen.current
     val chromeBackdrop = when {
         WyuMorphPageState.suppressPageBackground -> captureBackdrop
-        sampledPageMoving && !WyuPerfFlags.on(WyuPerfFlags.ChromeBodyBackdrop) -> backgroundBackdrop
+        sampledPageMoving && !pageFrozen && !WyuPerfFlags.on(WyuPerfFlags.ChromeBodyBackdrop) -> backgroundBackdrop
         else -> pageBackdrop
     }
     // 顶栏玻璃按钮由根层 header overlay 渲染时，静止状态下沿用本页的 chrome 采样源

@@ -1211,3 +1211,11 @@
 - 用户：“readme加入演示图，并且标注自定义壁纸通透主题，精简并修正readme的一些描述”。
 - `docs/images/demo-home.jpg`、`demo-more.jpg`、`demo-me.jpg`：三张演示模式截图（常用/更多/我），新增「演示图」三列表格，标注「自定义壁纸 + 通透主题（设置 → 个性化：壁纸选「自定义」，外观主题选「通透」）」。
 - 精简修正：首段改为 Android 工具 + iOS 同步开发；主界面纠正底部三页为点按切换（旧文误写左右滑动）、更多页改为独立编辑模式（旧文误写同一套 sheet）、移除错误「4 个页面」描述；动画引擎删掉已过时的「同帧捕获」说法改 live 首页；课表滑条去掉「玻璃」修饰；新增「外观与玻璃」章节写清 晨雾/性能/自定义 壁纸、主题仅自定义可选默认/通透/着色、卡片静态预模糊 + 其余实时（底栏除外）；下载要求由 API 26 修正为 API 31（折射 API 33）、约 7 MB；构建补 mavenLocal Glasmio 0.1.7 补丁构件。开源鸣谢与 Glasmio 标注保留。
+
+## 82. 整页冻结生效时 chrome 保留含内容 backdrop，消除转场渐进模糊退化（17:48，产物 `wyu-frozenchrome-20261224-1748.apk`）
+
+- 用户问清「渐进模糊转场突然只模糊壁纸」是 `ChromeBodyBackdrop` 性能分支，确认整页冻结下该优化已过时，要求改并构建验证。
+- 新增 `WyuMorphState.LocalWyuPageFrozen`（staticCompositionLocalOf），`MainActivity.WyuRoutePage` 下发 `glassFrozen`（与 `WyuFrozenPageHost(active = glassFrozen)` 完全同一条件：`!morphActive && (pageSliding || navSliding) && !PageFreeze`）。
+- `WyuChrome.WyuPageScaffold` 的 `chromeBackdrop` 条件从 `sampledPageMoving && !ChromeBodyBackdrop` 收紧为 `sampledPageMoving && !pageFrozen && !ChromeBodyBackdrop`：冻结生效时起始帧仍用含内容的 `pageBackdrop`（顶栏渐进模糊与静止态一致），冻结后的帧由 `WyuFrozenPageHost` 只 `drawImage` 不 `drawContent`，`layerBackdrop` 等 DrawModifierNode 不逐帧重录；未冻结的滑动/morph 继续走 `backgroundBackdrop` 轻量路径。`ChromeBodyBackdrop` 注释同步改「非冻结的滑动期间」。
+- 已知边界：`WyuHeaderActionOverlay` 在根层滑动时强制 `rootBackdrop`，顶栏按钮仍不受本改动影响；横滑时大标题折叠进度不变，渐进模糊 alpha 本来静止。
+- 验证：`:app:assembleRelease` 成功（1m1s，无新增 warning）；APK 7,104,367B sha256 `66f5043ebc00d85adf934918907036eddb0fd588668a37e209494f247e6a7b67`，桌面副本 `C:\Users\26680\Desktop\wyutools\wyu-frozenchrome-20261224-1748.apk`。设备仍离线（`adb devices` 空、connect 192.168.1.190:5555 无响应），**未装机做视觉与 framestats A/B 验证**，待重连后 `adb install -r` 并对比冻结开关 `PageFreeze`（mask 262144）的首帧尖峰。

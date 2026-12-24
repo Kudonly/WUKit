@@ -34,7 +34,7 @@ object WyuPerfFlags {
     /** 底栏导航栏玻璃的 backdrop。 */
     const val NavBarGlass = 5
 
-    /** 滑动期间 chrome 槽仍采含内容的 pageBackdrop（旧的慢行为，用于 A/B）。 */
+    /** 非冻结的滑动期间 chrome 槽仍采含内容的 pageBackdrop（旧的慢行为，用于 A/B）。 */
     const val ChromeBodyBackdrop = 6
 
     /** 滑动期间仍把整个导航栈录进根层 headerBackdrop（旧的慢行为，用于 A/B）。 */

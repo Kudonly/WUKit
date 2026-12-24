@@ -82,6 +82,7 @@ import com.wyutools.app.ui.LocalWyuPageBackdropRelay
 import com.wyutools.app.ui.WyuPageBackdropRelay
 import com.wyutools.app.ui.LocalWyuMorphSurfacePool
 import com.wyutools.app.ui.MorphLiveSurfacePool
+import com.wyutools.app.ui.LocalWyuPageFrozen
 import com.wyutools.app.ui.LocalWyuPageSliding
 import com.wyutools.app.ui.LocalWyuPageContentCoordinates
 import com.wyutools.app.ui.WyuPageContentCoordinates
@@ -1955,6 +1956,7 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalGlassAppearance provides pageGlassAppearance,
         LocalWyuPageSliding provides pageSliding,
+        LocalWyuPageFrozen provides glassFrozen,
         LocalWyuPageBackdropRelay provides pageBackdropRelay,
         LocalWyuPageContentCoordinates provides pageContentCoordinates,
     ) {
