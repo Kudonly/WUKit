@@ -71,6 +71,61 @@ func sanitizeWyuText(_ raw: String?) -> String? {
     return text
 }
 
+private let studentCardLabels: Set<String> = ["姓名", "学号", "院系名称", "学院", "专业", "班级"]
+private let studentCardPrefixPattern = #"^(姓名|学号|院系名称|学院|专业|班级)\s*[：:]\s*"#
+
+/// 清洗学籍卡片单元格文本：去标签、实体与空白。
+private func cleanStudentCardCell(_ raw: String) -> String {
+    var text = raw.replacingOccurrences(of: "<[^>]*>", with: "", options: .regularExpression)
+    text = text
+        .replacingOccurrences(of: "&nbsp;", with: " ")
+        .replacingOccurrences(of: "&amp;", with: "&")
+        .replacingOccurrences(of: "&lt;", with: "<")
+        .replacingOccurrences(of: "&gt;", with: ">")
+        .replacingOccurrences(of: "&#160;", with: " ")
+        .replacingOccurrences(of: "\u{00a0}", with: " ")
+        .replacingOccurrences(of: "\u{3000}", with: " ")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    if text.caseInsensitiveCompare("null") == .orderedSame
+        || text.caseInsensitiveCompare("undefined") == .orderedSame {
+        return ""
+    }
+    return text
+}
+
+/// 去掉学籍卡片字段值前面可能带上的类别前缀，例如「学号：」「专业：」。
+func stripStudentCardLabel(_ raw: String?) -> String? {
+    guard let raw else { return nil }
+    var text = cleanStudentCardCell(raw)
+    guard !text.isEmpty else { return nil }
+    while true {
+        let next = text.replacingOccurrences(
+            of: studentCardPrefixPattern,
+            with: "",
+            options: .regularExpression
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        if next == text { break }
+        text = next
+    }
+    while let last = text.last, last == "-" || last == " " || last == "\u{00a0}" || last == "\u{3000}" {
+        text.removeLast()
+    }
+    let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return cleaned.isEmpty ? nil : cleaned
+}
+
+extension SsoStudentCard {
+    func normalized() -> SsoStudentCard {
+        SsoStudentCard(
+            name: stripStudentCardLabel(name),
+            account: stripStudentCardLabel(account),
+            college: stripStudentCardLabel(college),
+            major: stripStudentCardLabel(major),
+            className: stripStudentCardLabel(className)
+        )
+    }
+}
+
 // MARK: - 客户端
 
 /// 五邑大学统一身份认证 + 教务系统入口。
@@ -285,36 +340,81 @@ final class SSOClient {
             html: true
         )
 
-        func field(_ label: String) -> String? {
+        func legacyField(_ label: String) -> String? {
             let escaped = NSRegularExpression.escapedPattern(for: label)
             let pattern = "<td[^>]*>\\s*\(escaped)：\\s*</td>\\s*<td[^>]*>\\s*<label[^>]*>(.*?)</label>"
             guard let raw = html.firstMatch(
                 pattern,
                 options: [.dotMatchesLineSeparators]
             ) else { return nil }
-            var text = raw.replacingOccurrences(
-                of: "<[^>]*>",
-                with: "",
-                options: .regularExpression
-            )
-            text = text
-                .replacingOccurrences(of: "&nbsp;", with: " ")
-                .replacingOccurrences(of: "&amp;", with: "&")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            while let last = text.last, last == "-" || last == " " || last == "\u{a0}" {
-                text.removeLast()
+            return stripStudentCardLabel(raw)
+        }
+
+        // 整张表逐格清洗，不再只认 <td>标签：</td><td><label>值</label></td> 这一种写法。
+        let nsHtml = html as NSString
+        let cellPattern = try? NSRegularExpression(
+            pattern: "<t[dh]\\b[^>]*>(.*?)</t[dh]>",
+            options: [.caseInsensitive, .dotMatchesLineSeparators]
+        )
+        let cells: [String] = cellPattern?.matches(
+            in: html,
+            range: NSRange(location: 0, length: nsHtml.length)
+        ).map { cleanStudentCardCell(nsHtml.substring(with: $0.range(at: 1))) } ?? []
+
+        func labelText(_ text: String) -> String {
+            var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            while let last = trimmed.last, last == "：" || last == ":" {
+                trimmed.removeLast()
+                trimmed = trimmed.trimmingCharacters(in: .whitespacesAndNewlines)
             }
-            let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return cleaned.isEmpty ? nil : cleaned
+            return trimmed
+        }
+
+        func field(_ labels: [String]) -> String? {
+            for text in cells {
+                for label in labels {
+                    let escaped = NSRegularExpression.escapedPattern(for: label)
+                    let pattern = "^\(escaped)\\s*[：:]\\s*(.+)$"
+                    if let match = text.range(of: pattern, options: .regularExpression) {
+                        let remainder = String(text[match])
+                        let stripped = remainder.replacingOccurrences(
+                            of: "^\(escaped)\\s*[：:]\\s*",
+                            with: "",
+                            options: .regularExpression
+                        )
+                        if let value = stripStudentCardLabel(stripped) { return value }
+                    }
+                }
+            }
+            for index in cells.indices where labels.contains(labelText(cells[index])) {
+                var nextIndex = index + 1
+                while nextIndex < cells.count {
+                    let next = cells[nextIndex]
+                    if next.isEmpty {
+                        nextIndex += 1
+                        continue
+                    }
+                    let nextLabel = labelText(next)
+                    if labels.contains(nextLabel) {
+                        // 同一字段的类别在相邻格重复出现时继续往后找值。
+                        nextIndex += 1
+                        continue
+                    }
+                    if studentCardLabels.contains(nextLabel) { return nil }
+                    if let value = stripStudentCardLabel(next) { return value }
+                    nextIndex += 1
+                }
+            }
+            return nil
         }
 
         return SsoStudentCard(
-            name: field("姓名"),
-            account: field("学号"),
-            college: field("院系名称"),
-            major: field("专业"),
-            className: field("班级")
-        )
+            name: field(["姓名"]) ?? legacyField("姓名"),
+            account: field(["学号"]) ?? legacyField("学号"),
+            college: field(["院系名称", "学院"]) ?? legacyField("院系名称"),
+            major: field(["专业"]) ?? legacyField("专业"),
+            className: field(["班级"]) ?? legacyField("班级")
+        ).normalized()
     }
 
     /// 建立教务系统应用态会话（优先 ehall 卡片入口，失败回退 jxgl 自己的 CAS 入口）。

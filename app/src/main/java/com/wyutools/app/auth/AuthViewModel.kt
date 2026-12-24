@@ -291,9 +291,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             runCatching { api.fetchStudentCard() }
                 .onSuccess { card ->
-                    if (card.usable) {
-                        persistStudentCard(card)
-                        _studentCard.value = card
+                    val cleaned = card.normalized()
+                    if (cleaned.usable) {
+                        persistStudentCard(cleaned)
+                        _studentCard.value = cleaned
                     }
                 }
         }
@@ -673,7 +674,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             college = prefs.getString(KEY_CARD_COLLEGE, null),
             major = prefs.getString(KEY_CARD_MAJOR, null),
             className = prefs.getString(KEY_CARD_CLASS, null),
-        )
+        ).normalized().takeIf { it.usable }
     }
 
     private fun clearLocalSession() {

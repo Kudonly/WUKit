@@ -113,7 +113,8 @@ final class AuthStore {
         }
         if let data = defaults.data(forKey: Key.studentCard),
            let decoded = try? JSONDecoder().decode(SsoStudentCard.self, from: data) {
-            studentCard = decoded
+            let cleaned = decoded.normalized()
+            studentCard = cleaned.usable ? cleaned : nil
         }
         Task { await validateSession() }
     }
@@ -322,8 +323,9 @@ final class AuthStore {
     }
 
     private func apply(studentCard: SsoStudentCard) {
-        self.studentCard = studentCard
-        if let data = try? JSONEncoder().encode(studentCard) {
+        let cleaned = studentCard.normalized()
+        self.studentCard = cleaned
+        if let data = try? JSONEncoder().encode(cleaned) {
             defaults.set(data, forKey: Key.studentCard)
         }
     }

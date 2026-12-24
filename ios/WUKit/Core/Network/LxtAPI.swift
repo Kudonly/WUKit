@@ -324,7 +324,8 @@ enum LxtAPI {
             "Content-Type": isGet ? "application/x-www-form-urlencoded" : "application/json",
             "X-Sign": md5(signSalt + signBase),
             "X-Ghost": xGhost(),
-            "X-Sid": "0000000000000",
+            // 热水平台要求的客户端标识，不是个人学号。
+            "X-Sid": "2021011300001",
             "X-clientType": "4",
             "X-Product-Ver": "4.1.6.46#?1.13.23",
             "User-Agent": "okhttp/3.12.1"

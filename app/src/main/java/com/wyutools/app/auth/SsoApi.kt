@@ -72,6 +72,50 @@ internal fun sanitizeWyuText(raw: String?): String? {
     return text
 }
 
+private val StudentCardLabels = setOf("姓名", "学号", "院系名称", "学院", "专业", "班级")
+private val StudentCardPrefixPattern = Regex("""^(姓名|学号|院系名称|学院|专业|班级)\s*[：:]\s*""")
+
+/** 清洗学籍卡片单元格文本：去标签、实体与空白。 */
+private fun cleanStudentCardCell(raw: String): String {
+    val text = raw
+        .replace(Regex("""<[^>]*>"""), "")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&#160;", " ")
+        .replace('\u00a0', ' ')
+        .replace('\u3000', ' ')
+        .trim()
+    if (text.equals("null", ignoreCase = true) || text.equals("undefined", ignoreCase = true)) return ""
+    return text
+}
+
+/**
+ * 去掉学籍卡片字段值前面可能带上的类别前缀，例如「学号：」「专业：」；
+ * 同时清理旧缓存里已经带前缀的值。
+ */
+internal fun stripStudentCardLabel(raw: String?): String? {
+    var text = cleanStudentCardCell(raw.orEmpty())
+    if (text.isEmpty()) return null
+    while (true) {
+        val next = text.replace(StudentCardPrefixPattern, "").trim()
+        if (next == text) break
+        text = next
+    }
+    text = text.trim().trimEnd('-', ' ', '\u00a0', '\u3000').trim()
+    return text.takeIf { it.isNotEmpty() }
+}
+
+/** 缓存或解析出的学籍卡片统一再做一次清洗。 */
+internal fun SsoStudentCard.normalized(): SsoStudentCard = copy(
+    name = stripStudentCardLabel(name),
+    account = stripStudentCardLabel(account),
+    college = stripStudentCardLabel(college),
+    major = stripStudentCardLabel(major),
+    className = stripStudentCardLabel(className),
+)
+
 data class CookieEntry(
     val name: String,
     val value: String,
@@ -298,28 +342,62 @@ class SsoApi {
             html = true,
         )
 
-        fun field(label: String): String? {
+        fun legacyField(label: String): String? {
             val row = Regex(
                 """<td[^>]*>\s*${Regex.escape(label)}：\s*</td>\s*<td[^>]*>\s*<label[^>]*>(.*?)</label>""",
                 RegexOption.DOT_MATCHES_ALL,
             )
-            return row.find(html)?.groupValues?.getOrNull(1)
-                ?.replace(Regex("""<[^>]*>"""), "")
-                ?.replace("&nbsp;", " ")
-                ?.replace("&amp;", "&")
-                ?.trim()
-                ?.trimEnd('-', ' ', '\u00a0')
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
+            return stripStudentCardLabel(row.find(html)?.groupValues?.getOrNull(1))
+        }
+
+        // 整张表逐格清洗，不再只认 <td>标签：</td><td><label>值</label></td> 这一种写法。
+        val cells = Regex(
+            """<t[dh]\b[^>]*>(.*?)</t[dh]>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+        ).findAll(html).map { cleanStudentCardCell(it.groupValues[1]) }.toList()
+
+        fun labelText(text: String): String = text.trim().trimEnd('：', ':').trim()
+
+        fun field(labels: List<String>): String? {
+            for (text in cells) {
+                for (label in labels) {
+                    val pattern = Regex("""^${Regex.escape(label)}\s*[：:]\s*(.+)$""")
+                    val match = pattern.find(text)
+                    if (match != null) {
+                        stripStudentCardLabel(match.groupValues[1])?.let { return it }
+                    }
+                }
+            }
+            for (i in cells.indices) {
+                if (labelText(cells[i]) !in labels) continue
+                var j = i + 1
+                while (j < cells.size) {
+                    val next = cells[j]
+                    if (next.isEmpty()) {
+                        j += 1
+                        continue
+                    }
+                    val nextLabel = labelText(next)
+                    if (nextLabel in labels) {
+                        // 同一字段的类别在相邻格重复出现时继续往后找值。
+                        j += 1
+                        continue
+                    }
+                    if (nextLabel in StudentCardLabels) return null
+                    stripStudentCardLabel(next)?.let { return it }
+                    j += 1
+                }
+            }
+            return null
         }
 
         SsoStudentCard(
-            name = field("姓名"),
-            account = field("学号"),
-            college = field("院系名称"),
-            major = field("专业"),
-            className = field("班级"),
-        )
+            name = field(listOf("姓名")) ?: legacyField("姓名"),
+            account = field(listOf("学号")) ?: legacyField("学号"),
+            college = field(listOf("院系名称", "学院")) ?: legacyField("院系名称"),
+            major = field(listOf("专业")) ?: legacyField("专业"),
+            className = field(listOf("班级")) ?: legacyField("班级"),
+        ).normalized()
     }
 
     /**

@@ -185,11 +185,11 @@ struct MeView: View {
         let card = auth.studentCard
         let profile = auth.profile
         let fallback = Self.collegeAndMajor(profile?.dept)
-        let name = Self.nonBlank(card?.name) ?? Self.nonBlank(profile?.name) ?? "同学"
-        let account = Self.nonBlank(card?.account) ?? Self.nonBlank(profile?.account) ?? "—"
-        let college = Self.nonBlank(card?.college) ?? fallback.college
-        let major = Self.nonBlank(card?.major) ?? fallback.major
-        let className = Self.nonBlank(card?.className) ?? "—"
+        let name = stripStudentCardLabel(card?.name) ?? stripStudentCardLabel(profile?.name) ?? "同学"
+        let account = stripStudentCardLabel(card?.account) ?? stripStudentCardLabel(profile?.account) ?? "—"
+        let college = stripStudentCardLabel(card?.college) ?? fallback.college
+        let major = stripStudentCardLabel(card?.major) ?? fallback.major
+        let className = stripStudentCardLabel(card?.className) ?? "—"
         return (name, account, college, major, className)
     }
 

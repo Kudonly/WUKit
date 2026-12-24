@@ -46,6 +46,7 @@ import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.auth.JxglStatus
 import com.wyutools.app.auth.MeUiState
 import com.wyutools.app.auth.SsoStudentCard
+import com.wyutools.app.auth.stripStudentCardLabel
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import kotlinx.coroutines.launch
@@ -315,27 +316,29 @@ private fun LoggedInContent(
             val name = if (demoMode) {
                 DemoName
             } else {
-                studentCard?.name?.takeIf { it.isNotBlank() } ?: profile.name
+                stripStudentCardLabel(studentCard?.name) ?: stripStudentCardLabel(profile.name) ?: "同学"
             }
             val account = if (demoMode) {
                 DemoAccount
             } else {
-                studentCard?.account?.takeIf { it.isNotBlank() } ?: profile.account
+                stripStudentCardLabel(studentCard?.account)
+                    ?: stripStudentCardLabel(profile.account)
+                    ?: "—"
             }
             val college = if (demoMode) {
                 DemoCollege
             } else {
-                studentCard?.college?.takeIf { it.isNotBlank() } ?: fallback.first
+                stripStudentCardLabel(studentCard?.college) ?: fallback.first
             }
             val major = if (demoMode) {
                 DemoMajor
             } else {
-                studentCard?.major?.takeIf { it.isNotBlank() } ?: fallback.second
+                stripStudentCardLabel(studentCard?.major) ?: fallback.second
             }
             val className = if (demoMode) {
                 DemoClass
             } else {
-                studentCard?.className?.takeIf { it.isNotBlank() } ?: "—"
+                stripStudentCardLabel(studentCard?.className) ?: "—"
             }
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
