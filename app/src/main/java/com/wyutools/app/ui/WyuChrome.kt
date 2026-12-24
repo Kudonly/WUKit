@@ -75,6 +75,8 @@ import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.glasmioMenuAnchor
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdropBand
+import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdropBands
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import androidx.compose.ui.graphics.vector.ImageVector as ComposeImageVector
 import androidx.compose.ui.text.style.TextAlign
@@ -158,6 +160,7 @@ import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.createAnimatedBlurComposeRenderEffect
 import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
 import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassSamplingScaleMultiplier
 import io.github.neoruaa.glasmio.glass.render.backdrops.emptyBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
@@ -225,9 +228,8 @@ fun WyuPageScaffold(
     progress: () -> Float,
     snackbarHost: @Composable () -> Unit = {},
     maskCollapseHeight: Dp = 0.dp,
-    // GlasmioPageBody 的渐进模糊带 = 折叠后的栏高 + 34dp 渐隐尾巴：模糊在栏底
-    // 已经衰减得差不多，再多留一段给内容过渡，避免栏下沿出现一条硬边。
-    maskExtension: Dp = 34.dp,
+    // 渐进模糊带 = 折叠后的栏高 + 24dp 渐隐尾巴；2K 下把尾巴从 34dp 收紧，减少模糊带面积。
+    maskExtension: Dp = 24.dp,
     maskBaseAlpha: Float = 0f,
     topBarBlur: Boolean = true,
     backgroundBrush: Brush? = null,
@@ -286,7 +288,12 @@ fun WyuPageScaffold(
     // combination so it frosts both wallpaper and scrolled content, while cards in
     // the content keep the window wallpaper backdrop and never sample themselves.
     val backgroundBackdrop = rememberLayerBackdrop()
-    val bodyBackdrop = rememberLayerBackdrop()
+    // 整页内容按槽拆成顶带 / 底带 / 弹窗整页三份裁剪源，共用一次完整 display list 录制：
+    // 常驻 chrome 玻璃只采顶带 + 底带，不再每帧把整页内容重放进一张 2K 离屏纹理；
+    // 只有菜单/对话框展开（popupCaptureActive）才额外录整页供弹窗玻璃采样。
+    val topBodyBackdrop = rememberLayerBackdrop()
+    val bottomBodyBackdrop = rememberLayerBackdrop()
+    val fullBodyBackdrop = rememberLayerBackdrop()
     // 菜单玻璃的实时页面源：复用已录好的两层，不重新遍历页面内容；1/4 栅格
     // 缓存只在有弹出菜单展开时挂 OnPreDraw 监听并逐帧刷新。没有菜单时 enabled=false，
     // rememberRasterizedBackdrop 摘掉两条查看器，页面滚动不再为空闲菜单计数。
@@ -301,7 +308,7 @@ fun WyuPageScaffold(
         renderScale = popupRenderScale,
     )
     val popupBodyBackdrop = rememberWyuPopupRasterBackdrop(
-        bodyBackdrop,
+        fullBodyBackdrop,
         enabled = popupCaptureActive,
         renderScale = popupRenderScale,
     )
@@ -335,7 +342,19 @@ fun WyuPageScaffold(
     // is the one exception (see captureFrame): fall back to root there.
     val sampledPageMoving = !captureFrame &&
         (pageSliding || WyuMorphPageState.morphActive)
-    val pageBackdrop = rememberCombinedBackdrop(backgroundBackdrop, bodyBackdrop)
+    val bandChromeBackdrop = rememberCombinedBackdrop(
+        backgroundBackdrop,
+        topBodyBackdrop,
+        bottomBodyBackdrop,
+    )
+    val fullChromeBackdrop = rememberCombinedBackdrop(backgroundBackdrop, fullBodyBackdrop)
+    // 顶栏带 = 状态栏 + 折叠栏 + 大标题 + 34dp 尾巴；底栏带 180dp 覆盖导航栏/底部滑条。
+    val topBandHeight = statusBarTop + WyuCollapsedBarHeight + WyuLargeTitleHeight + 34.dp
+    val bandCaptureBands = listOf(
+        LayerBackdropBand(topBodyBackdrop, height = topBandHeight),
+        LayerBackdropBand(bottomBodyBackdrop, height = 180.dp, fromBottom = true),
+        LayerBackdropBand(fullBodyBackdrop, enabled = popupCaptureActive),
+    )
     // Plan C (cards only): flatten the card sampling source once per page and
     // let every dynamic card consume the same low-resolution raster. At rest
     // cards use the root wallpaper layer; during a slide/morph they use this
@@ -367,24 +386,19 @@ fun WyuPageScaffold(
     // glass sampling a layer that contains itself is the self-reference bug.
     val contentBackdrop = if (sampledPageMoving) backgroundBackdrop else windowBackdrop
     val contentBlurBackdrop = if (sampledPageMoving) backgroundBackdrop else windowBlurBackdrop
-    val captureBackdrop = rememberCombinedBackdrop(windowBackdrop, bodyBackdrop)
-    // 内容层始终录制：实测「滑动期不录、落定再录」反而更慢——每次转场开始/结束
-    // 挂/卸 layerBackdrop 都要重录，切换那几帧 RenderThread 被占住（sync 1.84ms
-    // vs 始终录的 0.29ms，慢帧 38/32 vs 4/15）。真正省时间的是让 chrome 滑动期
-    // 不去采样它（见 chromeBackdrop）。BodyBackdrop 开关仅留作「永不录」的对照。
+    val captureBackdrop = rememberCombinedBackdrop(windowBackdrop, fullBodyBackdrop)
+    // 内容层按顶带/底带常驻裁剪录制；BodyBackdrop 开关留作「永不录」的 A/B 对照。
     val recordBody = !WyuPerfFlags.on(WyuPerfFlags.BodyBackdrop)
-    // 非冻结的滑动/morph 期间 chrome 只采本页壁纸层，和内容槽玻璃同一口径：
-    // bodyBackdrop 每帧要把整页内容重放到离屏纹理，两页转场时就是两份全页离屏渲染
-    // （旧实测慢帧 88/33→4/15、均帧 18.5ms→11.8ms）。
-    // 整页冻结生效时（WyuFrozenPageHost 已把整页定格成静态位图，之后只 drawImage
-    // 不再 drawContent，DrawModifierNode 的 layerBackdrop 也不再逐帧重录），只在
-    // 冻结起始帧多录一次 pageBackdrop，顶栏渐进模糊与静止态保持一致，不会在转场
-    // 一瞬间退化成「只模糊壁纸」。ChromeBodyBackdrop 位仅用于 A/B 对照非冻结滑动。
+    // 非冻结的滑动/morph 期间 chrome 只采本页壁纸层，和内容槽玻璃同一口径。
+    // 整页冻结生效时（WyuFrozenPageHost 已定格成静态位图，之后只 drawImage 不再
+    // drawContent），冻结起始帧用含内容的 bandChromeBackdrop，顶栏渐进模糊与静止态
+    // 保持一致，不会在转场一瞬间退化成「只模糊壁纸」。ChromeBodyBackdrop 位仅用于
+    // A/B 对照非冻结滑动。
     val pageFrozen = LocalWyuPageFrozen.current
     val chromeBackdrop = when {
         WyuMorphPageState.suppressPageBackground -> captureBackdrop
         sampledPageMoving && !pageFrozen && !WyuPerfFlags.on(WyuPerfFlags.ChromeBodyBackdrop) -> backgroundBackdrop
-        else -> pageBackdrop
+        else -> bandChromeBackdrop
     }
     // 顶栏玻璃按钮由根层 header overlay 渲染时，静止状态下沿用本页的 chrome 采样源
     // 与外观档位，保证按钮从页内搬到 overlay 后观感完全一致。
@@ -502,12 +516,14 @@ fun WyuPageScaffold(
                                 .fillMaxSize()
                                 .then(
                                     if (recordBody) {
-                                        Modifier.layerBackdrop(bodyBackdrop, reuseContent = true)
+                                        Modifier.layerBackdropBands(
+                                            bandCaptureBands,
+                                            captureEnabled = true,
+                                        )
                                     } else {
                                         Modifier
                                     },
                                 )
-                                .trackBackdropPosition(bodyBackdrop)
                                 .nestedScroll(pull.connection)
                                 .graphicsLayer {
                                     translationY = pull.contentOffset
@@ -548,7 +564,7 @@ fun WyuPageScaffold(
                 }.map { it.measure(constraints) }
 
                 val popupPlaceables = subcompose("wyu-popup-layer") {
-                    PageGlassBackdrop(chromeBackdrop) {
+                    PageGlassBackdrop(fullChromeBackdrop) {
                         Box(Modifier.fillMaxSize()) { popupLayer() }
                     }
                 }.map { it.measure(constraints) }
@@ -619,7 +635,8 @@ private fun WyuTopBarMask(
                 backdrop = LocalGlassBackdrop.current,
                 active = active,
                 alpha = alpha,
-                maxRadius = 10.dp,
+                maxRadius = 8.dp,
+                samplingScale = { _, _ -> 0.25f },
             )
             .wyuTopBarContentFade(
                 wallpaper = wallpaper,
@@ -1770,7 +1787,12 @@ fun WyuNavigatorBar(
         // 只在真正采 backdrop 时才触发，Custom 壁纸 / 通透 / 着色主题下才有收益。
         val navFreezing = WyuPerfFlags.on(WyuPerfFlags.NavBarFreeze) &&
             (LocalWyuPageSliding.current || WyuMorphPageState.morphActive)
-        CompositionLocalProvider(LocalGlassAppearance provides barAppearance) {
+        CompositionLocalProvider(
+            LocalGlassAppearance provides barAppearance,
+            // 底栏玻璃的 backdrop 采样降为 1/2（几何/文字/高光保持原生分辨率）。
+            // 2K 下底栏是常驻实时采样的大面积玻璃，这一项直接省掉约 3/4 的采样像素。
+            LocalGlassSamplingScaleMultiplier provides 0.5f,
+        ) {
             WyuTransitionFreeze(freezing = navFreezing) {
                 GlasmioNavigationBar(
                     items = items,

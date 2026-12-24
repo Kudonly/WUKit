@@ -1989,12 +1989,11 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
 /**
  * 任意页面（含首页）普通导航转场时把实时玻璃原样定格：不更改 LocalGlassAppearance / 卡片回退 / 性能模式。
  *
- * 默认用 CompositingStrategy.Offscreen 把整页留在 GPU 合成层缓存里，转场首帧不再做
- * layer.toImageBitmap() 的整屏 CPU 读回与重新上传；内容 display list 在转场期不变，
- * 合成器直接复用缓存纹理，两页只剩位移/缩放/透明度。ForceFreezeReadback 位可切回
- * 旧的位图快照路径做 A/B 对照。定格期间子级玻璃 Composable 与原生
- * GlassSurface/NavigationBar 不再逐帧绘制采样，玻璃颜色就是定格前一刻的真实玻璃。
- * 转场落定 active=false 立即恢复实时内容。
+ * 冻结后第一帧把整页录进 GraphicsLayer 并转成静态 ImageBitmap，之后只 drawImage 这张
+ * 位图：不占常驻全屏 GPU render target，2K 下每帧只做纹理合成。首帧有一次整屏 CPU
+ * readback；OffscreenFreeze 位可切到 CompositingStrategy.Offscreen（免 readback，但
+ * 常驻两张全屏 render target）做 A/B。定格期间子级玻璃与 backdrop 采样全部退出绘制，
+ * 玻璃颜色就是定格前一刻的真实玻璃。转场落定 active=false 立即恢复实时内容。
  */
 /**
  * 顶栏 overlay 的整屏采样源：只有横向滑动转场期间才把 NavDisplay 录进 [backdrop]，
@@ -2034,7 +2033,7 @@ private fun WyuFrozenPageHost(
     val layer = rememberGraphicsLayer()
     val snapshot = remember { mutableStateOf<ImageBitmap?>(null) }
     val recorded = remember { booleanArrayOf(false) }
-    val useOffscreen = !WyuPerfFlags.on(WyuPerfFlags.ForceFreezeReadback)
+    val useOffscreen = WyuPerfFlags.on(WyuPerfFlags.OffscreenFreeze)
     LaunchedEffect(active, useOffscreen) {
         if (!active || useOffscreen) {
             snapshot.value = null
@@ -2043,8 +2042,8 @@ private fun WyuFrozenPageHost(
         }
         snapshot.value = null
         recorded[0] = false
-        // A/B 对照路径：等冻结后的第一帧 drawWithContent 把原实时内容录进 layer，
-        // 然后立刻转成静态位图。上限 40 帧（转场本身 20~30 帧）。
+        // 等冻结后的第一帧 drawWithContent 把原实时内容录进 layer，然后立刻转成静态位图。
+        // 上限 40 帧（转场本身 20~30 帧）。
         repeat(40) {
             withFrameNanos { }
             if (recorded[0] && snapshot.value == null) {

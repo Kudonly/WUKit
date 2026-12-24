@@ -1226,3 +1226,11 @@
 - `MainActivity.WyuFrozenPageHost`：默认改用 `CompositingStrategy.Offscreen`（`useOffscreen = !WyuPerfFlags.on(ForceFreezeReadback)`），转场首帧不再做 `layer.toImageBitmap()` 整屏 CPU 读回与重新上传；display list 在转场期不变时合成器复用 GPU 缓存纹理。`LaunchedEffect` 在 offscreen 路径直接返回，不再空转 40 帧等待 `recorded`。
 - `WyuPerfFlags`：bit 11 由 `HomeOffscreen` 改为 `ForceFreezeReadback`（默认关，即默认 Offscreen；开启则走旧 toImageBitmap 位图快照做 A/B）。
 - 验证：`:app:assembleRelease` 成功（55s）；APK 7,104,367B sha256 `78441079ff3c75d75e26b5f432655e7b49f8b0514d3e12515d055142960d886c`，桌面 `wyu-headercap-offscreen-20261224-1813.apk`；设备在线并已 `adb install -r` 成功，视觉与 framestats 由用户自行验证。
+
+## 91. 2K GPU 全屏 pass 削减：回退位图冻结 + 按槽裁剪 bodyBackdrop + 顶栏/底栏降采样（19:05，产物 `wyu-bandbackdrop-2k-20261224-1905.apk`）
+
+- 用户要求落实 1/2/3：
+  1. **冻结回位图快照**：`MainActivity.WyuFrozenPageHost` 默认恢复 `toImageBitmap()` 路径，取消常驻两张 1440×3200 GPU render target；`WyuPerfFlags` bit 11 由 `ForceFreezeReadback` 改名为 `OffscreenFreeze`（默认关，开启可切回 Offscreen 做 A/B）。
+  2. **按槽拆 `bodyBackdrop`**：Glasmio 本地补丁 `8371e7d` 新增 `LayerBackdropBand` + `Modifier.layerBackdropBands`（一次完整 display list 录制 + 多条裁剪带捕获，`LayerBackdrop.captureOffsetY` 修正坐标映射/签名/snapshotTransformIn），并给 `progressiveBlurBackdrop` 增加可选 `samplingScale`。`WyuChrome.WyuPageScaffold` 把整页 `bodyBackdrop` 换成顶带（`statusTop + 56 + 46 + 34dp`）、底带（底部 180dp）、弹窗整页（仅 `popupCaptureActive`）三份；常驻 chrome 用 `bandChromeBackdrop = combined(background, topBody, bottomBody)`，弹窗层用 `fullChromeBackdrop = combined(background, fullBody)`，弹窗栅格源与 morph capture 接 `fullBodyBackdrop`。
+  3. **顶栏/底栏降采样**：`WyuTopBarMask` 渐进模糊采样 0.5→0.25、半径 10→8dp、`maskExtension` 34→24dp；`WyuNavigatorBar` 提供 `LocalGlassSamplingScaleMultiplier = 0.5f`（几何/文字/高光保持原生分辨率）。
+- 验证：glasmio-glass mavenLocal AAR 发布成功（临时关 native 编译 + JDK17，构建文件已还原），Wyutools `:app:assembleRelease` 成功（1m10s），APK 6,720,790B sha256 `8923e4e4c80930c05938d11d6ddd7efe99820405e437357ac393aed8b0061dd9`；已 `adb install -r` 装机、启动并截屏确认顶栏/底栏玻璃正常、无崩溃；GPU/framestats 由用户自验。
