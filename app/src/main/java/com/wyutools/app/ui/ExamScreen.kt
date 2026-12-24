@@ -119,7 +119,7 @@ private fun ExamContent(
     onBack: () -> Unit,
 ) {
     val pagerState = rememberPagerState(pageCount = { 2 })
-    val pagerSwipeModifier = rememberWyuPagerSwipeModifier(pagerState, wyuPagerManualBack(onBack))
+    val pagerSwipeModifier = rememberWyuPagerSwipeModifier(pagerState)
     val scope = rememberCoroutineScope()
     val upcomingListState = rememberLazyListState()
     val pastListState = rememberLazyListState()

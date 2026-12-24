@@ -6,7 +6,9 @@ import SwiftUI
 struct RootView: View {
     @State private var settings = AppSettings.shared
     @State private var tab: AppTab = .home
+    @State private var autoUpdateOutcome: UpdateOutcome?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let scale = settings.textScale > AppSettings.textScaleFollowSystem
@@ -37,6 +39,49 @@ struct RootView: View {
         .environment(\.wkFontScale, scale)
         .preferredColorScheme(settings.themeMode.colorScheme)
         .tint(Color.primary)
+        .task {
+            // 启动后自动检查更新：开关关闭 / 24 小时内查过 / 该版本点过「稍后」都静默跳过。
+            if autoUpdateOutcome == nil {
+                autoUpdateOutcome = await UpdateCenter.autoCheck(settings: settings)
+            }
+        }
+        .alert(autoUpdateTitle, isPresented: autoUpdatePresented) {
+            if case let .available(latest, _, url)? = autoUpdateOutcome {
+                Button("前往下载") {
+                    UpdateCenter.dismiss(version: latest)
+                    if let url { openURL(url) }
+                    autoUpdateOutcome = nil
+                }
+                Button("稍后", role: .cancel) {
+                    UpdateCenter.dismiss(version: latest)
+                    autoUpdateOutcome = nil
+                }
+            } else {
+                Button("知道了") { autoUpdateOutcome = nil }
+            }
+        } message: {
+            Text(autoUpdateMessage)
+        }
+    }
+
+    private var autoUpdatePresented: Binding<Bool> {
+        Binding(
+            get: { autoUpdateOutcome != nil },
+            set: { if !$0 { autoUpdateOutcome = nil } }
+        )
+    }
+
+    private var autoUpdateTitle: String {
+        if case .available? = autoUpdateOutcome { return "发现新版本" }
+        return ""
+    }
+
+    private var autoUpdateMessage: String {
+        if case let .available(latest, notes, _)? = autoUpdateOutcome {
+            let base = "当前版本 \(UpdateCenter.currentVersion) · 最新版本 \(latest)"
+            return notes.isEmpty ? base : "\(base)\n\n\(notes)"
+        }
+        return ""
     }
 
     @ViewBuilder

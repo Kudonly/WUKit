@@ -1,5 +1,7 @@
 package com.wyutools.app.update
 
+import android.content.Context
+import com.wyutools.app.ui.WyuAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -26,9 +28,11 @@ sealed interface UpdateResult {
 
 /** 通过 GitHub Releases 检查更新；仓库没有 Release 时返回 [UpdateResult.NoRelease]。 */
 object UpdateChecker {
-    private const val REPO = "Kudonly/WYUTools"
+    private const val REPO = "Kudonly/WUKit"
     private const val RELEASES_API = "https://api.github.com/repos/$REPO/releases/latest"
     private const val RELEASES_PAGE = "https://github.com/$REPO/releases"
+    /** 自动检查的节流间隔：同一台设备最多每 24 小时自动请求一次 GitHub。 */
+    private const val AUTO_CHECK_INTERVAL_MILLIS = 24L * 60 * 60 * 1000
 
     private val client = OkHttpClient.Builder()
         .callTimeout(15, TimeUnit.SECONDS)
@@ -36,12 +40,28 @@ object UpdateChecker {
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
+    /**
+     * 启动时的自动检查：开关开启、距上次自动检查超过节流间隔、且该版本没被
+     * 「稍后」跳过时才返回 [UpdateResult.Available]；其余情况（含网络失败）返回 null，
+     * 静默不打扰。开关状态与跳过记录都存在 [WyuAppearance] 的偏好里。
+     */
+    suspend fun autoCheck(context: Context, currentVersion: String): UpdateResult.Available? {
+        if (!WyuAppearance.autoUpdateCheck.value) return null
+        val now = System.currentTimeMillis()
+        if (now - WyuAppearance.autoUpdateCheckedAt(context) < AUTO_CHECK_INTERVAL_MILLIS) return null
+        WyuAppearance.setAutoUpdateCheckedAt(context, now)
+        val result = check(currentVersion)
+        if (result !is UpdateResult.Available) return null
+        if (result.release.version == WyuAppearance.autoUpdateDismissedVersion(context)) return null
+        return result
+    }
+
     suspend fun check(currentVersion: String): UpdateResult = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(RELEASES_API)
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
-            .header("User-Agent", "WYUTools-Android")
+            .header("User-Agent", "WUKit-Android")
             .get()
             .build()
         try {

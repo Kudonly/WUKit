@@ -318,6 +318,9 @@ object WyuAppearance {
     private const val KeyCardTheme = "card_theme"
     private const val KeyMonetSeed = "monet_seed"
     private const val KeyPaletteScheme = "monet_palette_scheme"
+    private const val KeyAutoUpdateCheck = "auto_update_check"
+    private const val KeyAutoUpdateCheckedAt = "auto_update_checked_at"
+    private const val KeyAutoUpdateDismissedVersion = "auto_update_dismissed_version"
     private const val CustomFileName = "custom_wallpaper.jpg"
     private const val MaxWallpaperSide = 2560
 
@@ -356,6 +359,10 @@ object WyuAppearance {
     private val _paletteScheme = MutableStateFlow(WyuPaletteScheme.Default)
     val paletteScheme: StateFlow<WyuPaletteScheme> = _paletteScheme.asStateFlow()
 
+    /** 启动时自动检查 GitHub Releases 新版本；默认开启，可在设置里关闭。 */
+    private val _autoUpdateCheck = MutableStateFlow(true)
+    val autoUpdateCheck: StateFlow<Boolean> = _autoUpdateCheck.asStateFlow()
+
     private val _customWallpaperResolved = MutableStateFlow(false)
 
     /** True once the custom wallpaper bitmap is available (or known absent). */
@@ -387,6 +394,7 @@ object WyuAppearance {
         }
         _monetSeed.value = loaded.getInt(KeyMonetSeed, 0).takeIf { it != 0 }
         _paletteScheme.value = WyuPaletteScheme.fromStored(loaded.getString(KeyPaletteScheme, null))
+        _autoUpdateCheck.value = loaded.getBoolean(KeyAutoUpdateCheck, true)
         val saved = WyuWallpaper.entries
             .firstOrNull { it.name == loaded.getString(KeyWallpaper, null) }
         // 晨雾是默认外观；旧的青岚/晚霞/极光已归入「性能」预设，无图自定义回晨雾。
@@ -469,6 +477,39 @@ object WyuAppearance {
         if (_paletteScheme.value == scheme) return
         _paletteScheme.value = scheme
         prefs?.edit()?.putString(KeyPaletteScheme, scheme.name)?.apply()
+    }
+
+    /** 自动检查更新开关；关闭后启动时不再请求 GitHub Releases，手动检查不受影响。 */
+    fun setAutoUpdateCheck(context: Context, enabled: Boolean) {
+        ensureLoaded(context)
+        if (_autoUpdateCheck.value == enabled) return
+        _autoUpdateCheck.value = enabled
+        prefs?.edit()?.putBoolean(KeyAutoUpdateCheck, enabled)?.apply()
+    }
+
+    /** 上次自动检查更新的时间（毫秒时间戳），用于限制自动检查的频率。 */
+    internal fun autoUpdateCheckedAt(context: Context): Long {
+        ensureLoaded(context)
+        return prefs?.getLong(KeyAutoUpdateCheckedAt, 0L) ?: 0L
+    }
+
+    internal fun setAutoUpdateCheckedAt(context: Context, at: Long) {
+        ensureLoaded(context)
+        prefs?.edit()?.putLong(KeyAutoUpdateCheckedAt, at)?.apply()
+    }
+
+    /** 用户在新版本提示里点「稍后」时记下的版本；同一版本不再自动弹窗。 */
+    internal fun autoUpdateDismissedVersion(context: Context): String {
+        ensureLoaded(context)
+        return prefs?.getString(KeyAutoUpdateDismissedVersion, null).orEmpty()
+    }
+
+    internal fun setAutoUpdateDismissedVersion(context: Context, version: String?) {
+        ensureLoaded(context)
+        prefs?.edit()?.apply {
+            if (version.isNullOrBlank()) remove(KeyAutoUpdateDismissedVersion)
+            else putString(KeyAutoUpdateDismissedVersion, version)
+        }?.apply()
     }
 
     suspend fun loadCustomWallpaper(context: Context) {

@@ -166,7 +166,7 @@ private fun GradesContent(
     onOpenEntry: (GradeEntry) -> Unit,
 ) {
     val pagerState = rememberPagerState(pageCount = { 2 })
-    val pagerSwipeModifier = rememberWyuPagerSwipeModifier(pagerState, wyuPagerManualBack(onBack))
+    val pagerSwipeModifier = rememberWyuPagerSwipeModifier(pagerState)
     val scope = rememberCoroutineScope()
     val gradesListState = rememberLazyListState()
     val gpaListState = rememberLazyListState()

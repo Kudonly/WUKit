@@ -1159,3 +1159,30 @@
 - `IosSheets.kt`：不透明+模糊 sheet（`sheetBackdropBlur > 0f` 且 `reduceTransparency`）原先顶栏随 `topBarBlurProgress` 淡入的 `groupedBackground` 半透明色层，改为与 `appearance.usesBackdrop` 相同的 `Modifier.progressiveBlurBackdrop(chromeBackdrop, progress)`；`conditionalLayerBackdrop` 的捕获开关从仅 `appearance.usesBackdrop` 扩为 `appearance.usesBackdrop || (sheetBackdropBlur > 0f && topBarBlurProgress > 0.001f)`，仍复用 `reuseContent` + 顶带限高；零进度返回 `Modifier` 不画层。
 - 保留 `scrollEdgeContentFade`；纯色 opaque（无模糊）分支原有淡入不变。
 - 构建 `:app:assembleRelease` 成功并自动装机，启动无 crash。用户回复“可以了”。
+
+## 75. 默认主题玻璃推广：卡片静态壁纸模糊，其它玻璃实时采样，底栏除外（14:09，产物 `wyu-defaultglass-20261224-1409.apk`）
+
+- 用户：“把这种高斯模糊玻璃推广到所有默认主题的玻璃里面，但是要求除了卡片外，其他玻璃要实时渲染后面覆盖的内容而不是卡片只选染背景壁纸”，补充“底栏除外”。承接上一轮自定义壁纸+默认主题卡片的静态预烘焙高斯模糊壁纸（`WyuDefaultCardBlur.kt`），本轮推广到所有壁纸的默认卡片主题（晨雾/性能预设壁纸也强制默认主题）。
+- 卡片（仍只染壁纸）：`WyuGlass.Card` 的 `cardBlurBackdrop` 条件从 `wallpaper == Custom && cardTheme == Default` 放宽到 `cardTheme == Default && wallpaper != Default && !forceSolid && solidGlass`。`WyuDefaultCardBlur.kt` 的 `rememberWyuDefaultCardBlurBackdrop` 增加预设壁纸源：用共享缓存 `PresetWallpaperSourceCache` 调 `wyuPresetWallpaperImage(wallpaper, dark, surface, view.width, view.height)` 栅格化同一套渐变（全页共用一份，避免每卡各建位图/缓存失效），再送进 `rememberWyuBlurCardBackdrop` 走 1/8（或着色档 1/16）+ 压暗 + 三次盒式模糊；自定义照片仍取 `LocalWyuCustomWallpaper` + 压暗。晨雾卡片由此变成半透明纯色玻璃面（同现有 `blurTintAlpha` 0.46/0.54，带 tint 0.66/0.58）+ 模糊渐变底；“性能”壁纸的 demo 纯色卡分支（`WyuSolidDefaultCard`）保持纯色不动；sheet 内 `forceSolid` 卡片仍实色。
+- 其它玻璃（实时采样）：`wyuSolidButtonColor` 改为只有 `LocalWyuSolidButtons`（sheet 内容）才返回纯色底，其它情况一律 null，于是 `WyuGlass.Button`/`TextButton`/`IconButton`、`WyuChrome.WyuGlassPillButton` 在预设壁纸+默认主题下也 `sampleBackdrop=true` 走原生实时玻璃，实时采样各自背后的页面/壁纸（顶栏按钮、浮动标签、弹窗、菜单、气泡此前已是实时采样同一 `chromeBackdrop`/页面 backdrop）；sheet 内按钮/卡片保持纯色。`wyuSolidButtonColor` 的 forceSolid 取色逻辑保留（自定义壁纸混容器色，预设壁纸用 `glassStateColor`）。
+- 档位统一：`MainActivity.WyuRoutePage` 的 `pageGlassDiffusion` 不再按预设壁纸降到 0.5：`cardTheme == Clear -> DefaultGlassDiffusion(0.5)`，其余（默认/着色）统一 `1f`，所以预设壁纸下顶栏按钮、标签栏、按钮胶囊、弹窗/菜单都进入与自定义+默认主题相同的着色磨砂实时玻璃档；`Theme.kt` 根 `GlassAppearance(glassDiffusion = 1f)` 同步。
+- 底栏除外：`WyuChrome.WyuNavigatorBar` 仍对 Default 主题 `barAppearance = base.copy(glassDiffusion = 0f)`（通透档）；同时把 `cardTheme` 校正为生效主题（预设壁纸按 `Default` 算，与 Card/RoutePage 一致），避免此前在预设壁纸下若存过 Clear/SoftGlass 导致底栏不降 0f、被本次 1f 页面档带偏。底栏 backdrop/glassDiffusion=0 未动。
+- `WyuCardTheme.Default` 摘要改为“卡片用壁纸模糊玻璃，其余玻璃实时采样”并更新 KDoc；`WyuChrome.WyuGlassPillButton` 注释同步。
+- 验证：`:app:assembleRelease` 成功；APK 7,104,367B `wyu-defaultglass-20261224-1409.apk`，sha256 `632fa27f5bb62014e19b6a0180483f7d7ba02c4a18118224e4050798006bc8fa`；`adb install -r` 成功，启动无 crash（logcat crash 空，pid 29524）。装前截图确认自定义壁纸+默认主题卡片仍为壁纸模糊玻璃、底栏通透、顶栏按钮实时正常；未切真机到晨雾验证（用户自验预设壁纸卡片/各按钮玻璃实时性、底栏不变）。
+- 未提交：工作区仍有此前未提交的右滑返回修复（`WyuPagerSwipe.kt` + 4 屏）、Plan D 静态卡片 backdrop（`WyuChrome`/`WyuGlassFallback`/`WyuPerfFlags` bit19）、`WyuActionBar` 标题居中重构；本轮在 `WyuGlass`/`WyuDefaultCardBlur`/`WyuChrome` 上继续叠加，暂未 commit。基线 `9ce9a62`。
+
+## 76. 静态高斯模糊壁纸采样分辨率降至最低，模糊度略降（14:15，产物 `wyu-blurlowres-20261224-1415.apk`）
+
+- 用户：“把高斯模糊采样分辨率降到最低，模糊度略微降一点”。
+- `WyuGlassFallback.kt`：静态预模糊壁纸降采样常量 `BlurDownsampleDefault` 8→16、`BlurDownsampleTinted` 16→32（1/16 与 1/32 输出边长，1440×3200 壁纸约 90×200 → 45×100）；`boxRadius = blurDp*density/downsample` 随采样率按比例缩小，三次盒式模糊的等效模糊量基本保持。
+- 模糊度略降：`BlurMinDp` 8f 不变、`BlurMaxDp` 32f→28f；映射 8dp + 20dp*d，默认 0.5 档 20dp→18dp（-10%），着色 1 档 32dp→28dp（-12.5%）。
+- 同步更新 `WyuGlassFallback.kt`、`WyuDefaultCardBlur.kt` 的 KDoc/注释（1/8·1/16 → 1/16·1/32）。不改实时玻璃采样（`LocalGlassSamplingScaleMultiplier` 0.5/转场 0.25 已是库下限 1/8 最终倍率）、不改 sheet/顶栏渐进模糊。
+- 验证：`:app:assembleRelease` 成功；APK 7,104,367B `wyu-blurlowres-20261224-1415.apk`，sha256 `cc1706013b75dda36bd9824a45aa61f22a4230068ec5ffff0ae1f9e5fc050b53`；`adb install -r` 成功，启动无 crash（pid 9266，crash buffer 空）。未 commit。
+
+## 77. 静态模糊卡片左右转场：页内坐标采样 + 卡片冻结渲染（14:32，产物 `wyu-blurcardfreeze-20261224-1432.apk`）
+
+- 用户：“修改使高斯模糊玻璃卡片在左右转场时背景采样固定成预定位置，跟实际背景的运动逻辑一致，可以通过卡片冻结渲染实现”。
+- 根因：`WyuGlass.Card` 的模糊层 `wyuCardBlurLayer` 原用 `onGloballyPositioned { it.positionInRoot() }` 从固定窗口的模糊壁纸裁块；左右转场滑动时卡片根坐标跟着变化，裁取区域跟着卡片走，卡片内透出的模糊底相对屏幕固定，与随页面一起平移的实际壁纸背景不一致（入场页首次组合即处于偏移位）。
+- 页内坐标：`WyuDefaultCardBlur.kt` 新增 `WyuPageContentCoordinates`（普通可变 holder，非 snapshot state）与 `LocalWyuPageContentCoordinates`；`MainActivity.WyuRoutePage` 的 `pageContent` Box 上 `.onGloballyPositioned { pageContentCoordinates.value = it }` 并下发。`WyuGlass.Card` 用 `page.localPositionOf(coords, Offset.Zero)` 得到卡片相对页面内容根的坐标；静止时与根坐标一致，滑动时页面根与卡片一起平移、相减恒定。`onGloballyPositioned` 仅当页内坐标变化（滚动/落定）时写 `blurOrigin` state 触发重绘；`wyuCardBlurLayer` 的绘制 lambda 仍然读 `blurOrigin` 注册状态观察，但实际裁块用保存的 `LayoutCoordinates` 在绘制时实时换算，避免回调先后产生一帧错位，转场中坐标恒定不逐帧重绘。
+- 卡片冻结：`WyuGlass.Card` 的 `freezing` 原为 `transitionActive && !solidGlass`（跳过纯色/模糊卡）；新增 `blurCardSliding = !captureFrame && blurredSolid && (pageSliding || navSliding || WyuMorphPageState.morphActive)`，其中 `navSliding = LocalWyuNavMotion.current?.slide?.value?.sliding == true`（覆盖首页离场时 `LocalWyuPageSliding=false` 的情况）；`freezing = !CardsFreeze && (blurCardSliding || (transitionActive && !solidGlass))`。转场期模糊卡由 `WyuTransitionFreeze` 录成起始帧位图（含页内坐标裁出的模糊底+玻璃面层），之后只随卡片位移，背景固定在卡片预定位置与实际壁纸运动一致；实时玻璃卡逻辑不变。
+- 验证：`:app:assembleRelease` 成功（1m24s）；APK 7,104,367B `wyu-blurcardfreeze-20261224-1432.apk`，sha256 `ef4b63756f6b232b27baa1139623789b79d122d17628539b85a33b4d3a578043`。装机时设备已从无线 adb 断开（`adb devices` 为空，mdns 无设备），未能自动安装验证，待重新连接后 `adb install -r` 验证左右转场/右滑返回。未 commit。

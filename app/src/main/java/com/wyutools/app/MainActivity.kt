@@ -54,7 +54,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -81,6 +83,8 @@ import com.wyutools.app.ui.WyuPageBackdropRelay
 import com.wyutools.app.ui.LocalWyuMorphSurfacePool
 import com.wyutools.app.ui.MorphLiveSurfacePool
 import com.wyutools.app.ui.LocalWyuPageSliding
+import com.wyutools.app.ui.LocalWyuPageContentCoordinates
+import com.wyutools.app.ui.WyuPageContentCoordinates
 import com.wyutools.app.ui.MorphBackdropTrack
 import com.wyutools.app.ui.MorphSession
 import com.wyutools.app.ui.WyuPerfFlags
@@ -92,6 +96,10 @@ import com.wyutools.app.ui.clearMorphOpened
 import com.wyutools.app.ui.isMorphOpened
 import com.wyutools.app.ui.markMorphOpened
 import com.wyutools.app.ui.WyuWallpaper
+import com.wyutools.app.ui.UpdateResultDialog
+import com.wyutools.app.ui.appVersionName
+import com.wyutools.app.update.UpdateChecker
+import com.wyutools.app.update.UpdateResult
 import com.wyutools.app.ui.WyuMorphStyle
 import com.wyutools.app.ui.WyuTool
 import com.wyutools.app.ui.WyuAppearance
@@ -295,6 +303,33 @@ fun WyuApp(
     val densityValue = LocalDensity.current.density
     val layoutDirection = LocalLayoutDirection.current
     val subpageOpens = remember { HashMap<String, Long>() }
+
+    // 启动后自动检查更新：设置里关闭开关即不请求；24 小时内只自动检查一次，
+    // 同一版本点过「稍后」后不再自动弹窗（逻辑都在 UpdateChecker.autoCheck）。
+    val updateUriHandler = LocalUriHandler.current
+    val updateVersionName = remember(context) { appVersionName(context) }
+    var autoUpdateRelease by remember { mutableStateOf<com.wyutools.app.update.ReleaseInfo?>(null) }
+    LaunchedEffect(Unit) {
+        // 等首帧和启动动画过去再查，避免和冷启动抢主线程与网络。
+        delay(2500)
+        autoUpdateRelease = UpdateChecker.autoCheck(context, updateVersionName)?.release
+    }
+    autoUpdateRelease?.let { release ->
+        UpdateResultDialog(
+            result = UpdateResult.Available(release),
+            versionName = updateVersionName,
+            onDismiss = {
+                WyuAppearance.setAutoUpdateDismissedVersion(context, release.version)
+                autoUpdateRelease = null
+            },
+            onRetry = {},
+            onOpenRelease = { url ->
+                WyuAppearance.setAutoUpdateDismissedVersion(context, release.version)
+                autoUpdateRelease = null
+                runCatching { updateUriHandler.openUri(url) }
+            },
+        )
+    }
 
     fun navPush(route: String) {
         if (backStack.lastOrNull() != route) backStack.add(route)
@@ -1873,17 +1908,16 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
     // 由自己的返回/手势接管，不能再叠预测返回。普通左右推入的工具页（常用
     // 卡片进入）、设置、常用卡片以及二级子页都保留右滑退出。
     val route = LocalWyuMorphRoute.current
-    // 默认/晨雾壁纸都不提供主题选择：固定默认主题（纯色卡），整页所有玻璃统一走
-    // 库默认档（0.5）。首页以前单独降到 0f（通透档），在深色纯色壁纸上透明档没有
-    // 面层渐变、只剩材质自带的黑位抬升，顶栏小圆按钮会渲染成一块带暗环的实心灰盘，
-    // 和其余页面的按钮观感不一致；现在首页与其它路由同档。自定义照片仍由主题决定。
+    // 默认/晨雾壁纸固定默认卡片主题（卡片用静态模糊壁纸玻璃）；整页其它玻璃
+    // 统一走着色档（1f），与自定义照片下的默认主题同档：按钮/胶囊/顶栏按钮/标签/
+    // 弹窗/菜单都实时采样它们背后的页面内容，不再只染壁纸或走纯色。通透主题仍用
+    // 库默认档（0.5）。自定义照片由主题决定。底栏自己在 WyuNavigatorBar 里设 0f。
     // 每个 NavEntry 各自覆盖 LocalGlassAppearance，推拉转场里两页不会互相串色。
     val storedCardTheme by WyuAppearance.cardTheme.collectAsState()
     val wallpaper by WyuAppearance.wallpaper.collectAsState()
     val cardTheme = if (wallpaper != WyuWallpaper.Custom) WyuCardTheme.Default else storedCardTheme
     val isHome = route == "home"
     val pageGlassDiffusion = when {
-        wallpaper != WyuWallpaper.Custom -> DefaultGlassDiffusion
         cardTheme == WyuCardTheme.Clear -> DefaultGlassDiffusion
         else -> 1f
     }
@@ -1917,15 +1951,20 @@ private fun WyuRoutePage(content: @Composable () -> Unit) {
         )
     }
     val pageBackdropRelay = remember { WyuPageBackdropRelay() }
+    val pageContentCoordinates = remember { WyuPageContentCoordinates() }
     CompositionLocalProvider(
         LocalGlassAppearance provides pageGlassAppearance,
         LocalWyuPageSliding provides pageSliding,
         LocalWyuPageBackdropRelay provides pageBackdropRelay,
+        LocalWyuPageContentCoordinates provides pageContentCoordinates,
     ) {
         val pageContent: @Composable () -> Unit = {
             Box(
                 Modifier
                     .fillMaxSize()
+                    // 页面内容根的实时布局坐标：玻璃卡片把背景采样点从根坐标换算成
+                    // 页内坐标，左右转场随页面一起平移时背景固定在卡片预定位置。
+                    .onGloballyPositioned { pageContentCoordinates.value = it }
                     // 只有一镜到底进入的页面屏蔽右滑返回；同一工具路由从常用
                     // 卡片左右推入时保留 iOS 侧滑返回（按进入方式区分的状态）。
                     .swipeBackExcluded(route != null && isMorphOpened(route)),

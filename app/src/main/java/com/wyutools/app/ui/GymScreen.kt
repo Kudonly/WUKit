@@ -213,7 +213,7 @@ private fun GymContent(
         sportGroups.firstOrNull { it.title == projectSheetTitle }
     }
     val pagerState = rememberPagerState(pageCount = { 2 })
-    val pagerSwipeModifier = rememberWyuPagerSwipeModifier(pagerState, wyuPagerManualBack(onBack))
+    val pagerSwipeModifier = rememberWyuPagerSwipeModifier(pagerState)
     val scope = rememberCoroutineScope()
     val venueListState = rememberLazyListState()
     val recordsListState = rememberLazyListState()

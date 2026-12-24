@@ -6,6 +6,7 @@ import UIKit
 struct SettingsView: View {
     @State private var checkingUpdate = false
     @State private var outcome: UpdateOutcome?
+    @Environment(AppSettings.self) private var settings
     @Environment(\.openURL) private var openURL
 
     private var outcomePresented: Binding<Bool> {
@@ -28,6 +29,7 @@ struct SettingsView: View {
                     .padding(.top, 8)
 
                 updateCard
+                autoUpdateCard
                 gitHubCard
 
                 Color.clear.frame(height: 32)
@@ -40,12 +42,16 @@ struct SettingsView: View {
         .navigationTitle("设置")
         .toolbarTitleDisplayMode(.inlineLarge)
         .alert(outcomeTitle, isPresented: outcomePresented) {
-            if case let .available(_, _, url)? = outcome {
+            if case let .available(latest, _, url)? = outcome {
                 Button("前往下载") {
+                    UpdateCenter.dismiss(version: latest)
                     if let url { openURL(url) }
                     outcome = nil
                 }
-                Button("稍后", role: .cancel) { outcome = nil }
+                Button("稍后", role: .cancel) {
+                    UpdateCenter.dismiss(version: latest)
+                    outcome = nil
+                }
             } else if case .failed? = outcome {
                 Button("重试") { checkUpdate() }
                 Button("取消", role: .cancel) { outcome = nil }
@@ -102,12 +108,33 @@ struct SettingsView: View {
         .disabled(checkingUpdate)
     }
 
+    private var autoUpdateCard: some View {
+        GlassCard(padding: 0) {
+            Toggle(isOn: Binding(
+                get: { settings.autoUpdateCheck },
+                set: { settings.autoUpdateCheck = $0 }
+            )) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("自动检查更新")
+                        .wkFont(size: 16, weight: .semibold)
+                    Text("启动时在后台检查 GitHub Releases，有新版本时提示")
+                        .wkFont(size: 13)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(settings.accentColor)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+        }
+    }
+
     private var gitHubCard: some View {
-        Link(destination: URL(string: "https://github.com/Kudonly/WYUTools")!) {
+        Link(destination: UpdateCenter.repoPage) {
             GlassCard(padding: 0) {
                 rowContent(
                     title: "GitHub 项目",
-                    summary: "Kudonly/WYUTools · 查看源码与发布版本"
+                    summary: "Kudonly/WUKit · 查看源码与发布版本"
                 ) {
                     Image(systemName: "chevron.right")
                         .wkFont(size: 14, weight: .semibold)
@@ -170,36 +197,7 @@ struct SettingsView: View {
         guard !checkingUpdate else { return }
         checkingUpdate = true
         Task {
-            var next: UpdateOutcome
-            do {
-                var request = URLRequest(
-                    url: URL(string: "https://api.github.com/repos/Kudonly/WYUTools/releases/latest")!
-                )
-                request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-                request.timeoutInterval = 15
-                let (data, response) = try await URLSession.shared.data(for: request)
-                guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                    throw URLError(.badServerResponse)
-                }
-                guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let tag = root["tag_name"] as? String
-                else {
-                    throw URLError(.cannotParseResponse)
-                }
-                let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-                let notes = (root["body"] as? String ?? "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                let link = root["html_url"] as? String
-                    ?? "https://github.com/Kudonly/WYUTools/releases"
-                let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0"
-                if UpdateOutcome.isNewer(latest, than: current) {
-                    next = .available(latest: latest, notes: notes, url: URL(string: link))
-                } else {
-                    next = .latest
-                }
-            } catch {
-                next = .failed(message: "无法连接 GitHub Releases，请检查网络后重试。")
-            }
+            let next = await UpdateCenter.check()
             await MainActor.run {
                 checkingUpdate = false
                 outcome = next
@@ -208,7 +206,68 @@ struct SettingsView: View {
     }
 }
 
-private enum UpdateOutcome {
+/// 检查更新的统一入口：手动检查（设置页）和启动自动检查（RootView）共用。
+enum UpdateCenter {
+    static let repo = "Kudonly/WUKit"
+    static let repoPage = URL(string: "https://github.com/\(repo)")!
+    static let latestAPI = URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!
+    static let releasesPage = URL(string: "https://github.com/\(repo)/releases")!
+    /// 自动检查的节流间隔：同一台设备最多每 24 小时自动请求一次 GitHub。
+    static let autoCheckInterval: TimeInterval = 24 * 60 * 60
+    private static let lastAutoCheckKey = "wk.update.lastAutoCheck"
+    private static let dismissedVersionKey = "wk.update.dismissedVersion"
+
+    static var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0"
+    }
+
+    static func check() async -> UpdateOutcome {
+        do {
+            var request = URLRequest(url: latestAPI)
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.timeoutInterval = 15
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                throw URLError(.badServerResponse)
+            }
+            guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tag = root["tag_name"] as? String
+            else {
+                throw URLError(.cannotParseResponse)
+            }
+            let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+            let notes = (root["body"] as? String ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let link = root["html_url"] as? String ?? releasesPage.absoluteString
+            if UpdateOutcome.isNewer(latest, than: currentVersion) {
+                return .available(latest: latest, notes: notes, url: URL(string: link))
+            }
+            return .latest
+        } catch {
+            return .failed(message: "无法连接 GitHub Releases，请检查网络后重试。")
+        }
+    }
+
+    /// 启动时自动检查：开关关闭、24 小时内查过、或该版本已被「稍后」跳过时返回 nil。
+    static func autoCheck(settings: AppSettings) async -> UpdateOutcome? {
+        guard settings.autoUpdateCheck else { return nil }
+        let defaults = UserDefaults.standard
+        let now = Date().timeIntervalSince1970
+        if now - defaults.double(forKey: lastAutoCheckKey) < autoCheckInterval { return nil }
+        defaults.set(now, forKey: lastAutoCheckKey)
+        let outcome = await check()
+        guard case let .available(latest, _, _) = outcome else { return nil }
+        if defaults.string(forKey: dismissedVersionKey) == latest { return nil }
+        return outcome
+    }
+
+    /// 新版本被「稍后」或点开下载后，自动检查不再为同一版本弹窗。
+    static func dismiss(version: String) {
+        UserDefaults.standard.set(version, forKey: dismissedVersionKey)
+    }
+}
+
+enum UpdateOutcome {
     case available(latest: String, notes: String, url: URL?)
     case latest
     case failed(message: String)

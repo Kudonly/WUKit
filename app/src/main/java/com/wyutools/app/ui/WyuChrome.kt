@@ -112,6 +112,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.node.DrawModifierNode
@@ -348,6 +349,17 @@ fun WyuPageScaffold(
         (windowBackdrop as? LayerBackdrop) ?: backgroundBackdrop
     }
     val sharedCardGlassBackdrop = rememberSharedGlassBackdrop(cardGlassSource, cardGlassSource)
+    // Plan D (cards only, resting): replace the live shared glass backdrop with
+    // a static pre-baked 1/4-viewport wallpaper bitmap, mirroring main's baked
+    // underlay approach. The card's GlassSurface material still does its own
+    // blur/refraction, so the source texture can stay sharp and static.
+    // During slide/morph the wallpaper moves with the page, so keep Plan C.
+    val staticCardBackdrop = rememberWyuStaticCardBackdrop(
+        enabled = !sampledPageMoving &&
+            !WyuPerfFlags.on(WyuPerfFlags.CardsStaticBackdrop),
+    )
+    val restingCardGlassBackdrop: Backdrop =
+        staticCardBackdrop ?: sharedCardGlassBackdrop
     // Backdrop for everything composed inside the content recording. Wallpaper
     // only: the page's own moving wallpaper layer during a slide/morph (same
     // parent transform, stable relative position, reused recording), the root
@@ -479,7 +491,7 @@ fun WyuPageScaffold(
                         // 内容层本身在 bodyBackdrop 录制范围内，采它就会采到含自己的层。
                         LocalGlassBackdrop provides contentBackdrop,
                         LocalBlurBackdrop provides contentBlurBackdrop,
-                        LocalWyuCardGlassBackdrop provides sharedCardGlassBackdrop,
+                        LocalWyuCardGlassBackdrop provides restingCardGlassBackdrop,
                     ) {
                         Box(
                             Modifier
@@ -844,80 +856,101 @@ fun WyuActionBar(
     Box(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
             Spacer(Modifier.height(statusTop))
-            Row(
+            // 折叠栏三层布局：左导航、居中标题、右操作。标题始终以整行中心对齐，
+            // 不再按「剩余空间」居中（有返回键的页面会被导航按钮整体挤偏）。
+            // 标题最大宽度按两侧较宽者对称预留，避免长标题与按钮重叠，同时保持真正居中。
+            Layout(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(WyuCollapsedBarHeight)
-                    // 和展开态取同一个左边距，两个标题交叉淡入淡出时才不会横向错位。
-                    .padding(
-                        start = if (navigationIcon != null) {
-                            WyuNestedTitlePadding
-                        } else {
-                            WyuLargeTitlePadding
-                        },
-                        end = 10.dp,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (navigationIcon != null) {
-                    if (useHeaderOverlay) {
-                        Spacer(Modifier.size(48.dp))
-                    } else {
-                        navigationIcon()
-                    }
-                    Spacer(Modifier.width(2.dp))
-                }
-                Box(
-                    modifier = Modifier.weight(1f),
-                    // 折叠标题在顶栏整行水平居中（2026-12-21 用户要求）。
-                    contentAlignment = Alignment.Center,
-                ) {
-                    WyuSwitchingTitle(
-                        primary = title,
-                        secondary = altTitle,
-                        fraction = altFraction,
-                        style = collapsedStyle,
-                        baseAlpha = { 1f },
-                        modifier = Modifier.graphicsLayer {
-                            // GlasmioTopBar 折叠标题：随收起淡入 + 0.92→1 放大 + 8dp→0 模糊。
-                            // 非大标题页面没有展开态，始终按 1 显示。
-                            val p = if (largeTitle) effectiveFraction() else 1f
-                            alpha = p
-                            val s = 0.92f + 0.08f * p
-                            scaleX = s
-                            scaleY = s
-                            transformOrigin = TransformOrigin(0f, 0.5f)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                                !WyuPerfFlags.on(WyuPerfFlags.TitleBlur)
-                            ) {
-                                val blurPx = 8.dp.toPx() * (1f - p)
-                                clip = blurPx >= 0.5f
-                                renderEffect = if (blurPx >= 0.5f) {
-                                    createAnimatedBlurComposeRenderEffect(
-                                        blurPx,
-                                        Shader.TileMode.CLAMP,
-                                        size,
-                                    )
-                                } else {
-                                    null
-                                }
+                    .height(WyuCollapsedBarHeight),
+                content = {
+                    Box(
+                        modifier = Modifier
+                            .padding(
+                                start = if (navigationIcon != null) WyuNestedTitlePadding else 0.dp,
+                                end = 2.dp,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (navigationIcon != null) {
+                            if (useHeaderOverlay) {
+                                Spacer(Modifier.size(48.dp))
+                            } else {
+                                navigationIcon()
                             }
-                        },
-                    )
-                }
-                if (useHeaderOverlay) {
-                    CompositionLocalProvider(LocalWyuHeaderActionRegistrar provides actionRegistrar) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            content = actions,
+                        }
+                    }
+                    Box {
+                        WyuSwitchingTitle(
+                            primary = title,
+                            secondary = altTitle,
+                            fraction = altFraction,
+                            style = collapsedStyle,
+                            baseAlpha = { 1f },
+                            modifier = Modifier.graphicsLayer {
+                                // GlasmioTopBar 折叠标题：随收起淡入 + 0.92→1 放大 + 8dp→0 模糊。
+                                // 非大标题页面没有展开态，始终按 1 显示。
+                                val p = if (largeTitle) effectiveFraction() else 1f
+                                alpha = p
+                                val s = 0.92f + 0.08f * p
+                                scaleX = s
+                                scaleY = s
+                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                    !WyuPerfFlags.on(WyuPerfFlags.TitleBlur)
+                                ) {
+                                    val blurPx = 8.dp.toPx() * (1f - p)
+                                    clip = blurPx >= 0.5f
+                                    renderEffect = if (blurPx >= 0.5f) {
+                                        createAnimatedBlurComposeRenderEffect(
+                                            blurPx,
+                                            Shader.TileMode.CLAMP,
+                                            size,
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                }
+                            },
                         )
                     }
-                } else {
                     Row(
+                        modifier = Modifier.padding(end = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        content = actions,
+                    ) {
+                        if (useHeaderOverlay) {
+                            CompositionLocalProvider(LocalWyuHeaderActionRegistrar provides actionRegistrar) {
+                                actions()
+                            }
+                        } else {
+                            actions()
+                        }
+                    }
+                },
+            ) { measurables, constraints ->
+                val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                val leadingPlaceable = measurables[0].measure(loose)
+                val titleMeasurable = measurables[1]
+                val trailingPlaceable = measurables[2].measure(loose)
+                val titleGap = 8.dp.roundToPx()
+                val reserved = maxOf(leadingPlaceable.width, trailingPlaceable.width) + titleGap
+                val titleMaxWidth = (constraints.maxWidth - reserved * 2).coerceAtLeast(0)
+                val titlePlaceable = titleMeasurable.measure(
+                    loose.copy(maxWidth = titleMaxWidth),
+                )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    leadingPlaceable.placeRelative(
+                        0,
+                        (constraints.maxHeight - leadingPlaceable.height) / 2,
+                    )
+                    trailingPlaceable.placeRelative(
+                        constraints.maxWidth - trailingPlaceable.width,
+                        (constraints.maxHeight - trailingPlaceable.height) / 2,
+                    )
+                    titlePlaceable.placeRelative(
+                        (constraints.maxWidth - titlePlaceable.width) / 2,
+                        (constraints.maxHeight - titlePlaceable.height) / 2,
                     )
                 }
             }
@@ -1120,8 +1153,8 @@ private val WyuGlassPillCorner = 15.dp
  * capsule instead of a circle; [enabled] = false keeps it in place as a "you
  * are here" tag.
  *
- * 预设壁纸下使用与纯色按钮同源的 tint + 玻璃态代表色，不再持续采样页面；
- * 自定义照片仍走实时玻璃。禁用/按压的整钮 alpha 与形变逻辑不变。
+ * 页面上的胶囊按钮默认走实时玻璃（实时采样页面内容/壁纸）；只有 sheet 内容
+ * 经 [LocalWyuSolidButtons] 才回退纯色。禁用/按压的整钮 alpha 与形变逻辑不变。
  */
 @Composable
 fun WyuGlassPillButton(
@@ -1695,16 +1728,24 @@ fun WyuNavigatorBar(
     // Glasmio shrinks the bar into a compact capsule when compactProgress = 1;
     // the floating tab bar always rests in its expanded form.
     val compactProgress = remember { mutableFloatStateOf(0f) }
-    // 默认卡片主题下其它控件走着色玻璃，底栏单独回到旧液态玻璃的通透档(diffusion0)。
-    val cardTheme by WyuAppearance.cardTheme.collectAsState()
-    val baseAppearance = LocalGlassAppearance.current
-    val barAppearance = remember(baseAppearance, cardTheme) {
-        if (cardTheme == WyuCardTheme.Default) {
-            baseAppearance.copy(glassDiffusion = 0f)
-        } else {
-            baseAppearance
-        }
-    }
+            // 默认卡片主题（预设壁纸固定、自定义由设置选择）下底栏独立保持旧液态
+            // 玻璃的通透档(diffusion0)，不跟随页面其它玻璃的实时/磨砂档位。
+            // 预设壁纸的生效主题同 WyuGlass.Card / WyuRoutePage 一样按壁纸校正。
+            val wallpaper by WyuAppearance.wallpaper.collectAsState()
+            val storedCardTheme by WyuAppearance.cardTheme.collectAsState()
+            val cardTheme = if (wallpaper != WyuWallpaper.Custom) {
+                WyuCardTheme.Default
+            } else {
+                storedCardTheme
+            }
+            val baseAppearance = LocalGlassAppearance.current
+            val barAppearance = remember(baseAppearance, cardTheme) {
+                if (cardTheme == WyuCardTheme.Default) {
+                    baseAppearance.copy(glassDiffusion = 0f)
+                } else {
+                    baseAppearance
+                }
+            }
     val items = remember(selectedIndex) {
         listOf(
             GlasmioTabItem(

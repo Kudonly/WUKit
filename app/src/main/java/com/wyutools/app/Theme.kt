@@ -121,7 +121,9 @@ fun WyuTheme(
                 colorScheme = glasmioColorScheme(darkTheme, scheme.primary),
                 colors = glassColors,
                 appearance = GlassAppearance(
-                    glassDiffusion = if (wallpaper != WyuWallpaper.Custom) 0f else 1f,
+                    // 默认主题所有玻璃统一着色档；通透主题在 WyuRoutePage 按路由
+                    // 覆盖成库默认档（0.5），底栏在 WyuNavigatorBar 单独设 0f。
+                    glassDiffusion = 1f,
                 ),
                 typography = glasmioTypography(FontFamily.Default),
             ) {

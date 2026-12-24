@@ -74,6 +74,9 @@ object WyuPerfFlags {
     /** 关闭转场期整页冻结（所有页面照一镜到底定格成静态位图；默认开，此位为「关掉」的对照）。 */
     const val PageFreeze = 18
 
+    /** 关闭卡片静止态的静态预烘焙壁纸 backdrop（默认开，此位为「关掉」的对照）。 */
+    const val CardsStaticBackdrop = 19
+
     fun on(bit: Int): Boolean = (mask and (1 shl bit)) != 0
 
     fun set(value: Int) {

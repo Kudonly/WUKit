@@ -123,6 +123,7 @@ final class AppSettings {
         static let smartWeekend = "wk.schedule.smartWeekend"
         static let weekendHintSeen = "wk.schedule.weekendHintSeen"
         static let demoMode = "wk.profile.demoMode"
+        static let autoUpdateCheck = "wk.update.autoUpdateCheck"
     }
 
     private static let defaultCommon: [WKTool] = [.schedule, .today, .lxt, .elec, .gym]
@@ -172,6 +173,11 @@ final class AppSettings {
 
     var demoMode: Bool {
         didSet { defaults.set(demoMode, forKey: Key.demoMode) }
+    }
+
+    /// 启动时自动检查 GitHub Releases 更新；默认开启，可在设置里关闭。
+    var autoUpdateCheck: Bool {
+        didSet { defaults.set(autoUpdateCheck, forKey: Key.autoUpdateCheck) }
     }
 
     /// 常用页卡片，顺序就是显示顺序。
@@ -233,6 +239,7 @@ final class AppSettings {
         smartWeekend = d.object(forKey: Key.smartWeekend) as? Bool ?? true
         weekendHintSeen = d.bool(forKey: Key.weekendHintSeen)
         demoMode = d.object(forKey: Key.demoMode) as? Bool ?? true
+        autoUpdateCheck = d.object(forKey: Key.autoUpdateCheck) as? Bool ?? true
 
         let storedCommon = (d.array(forKey: Key.common) as? [String])?.compactMap(WKTool.init(rawValue:))
         let storedMore = (d.array(forKey: Key.more) as? [String])?.compactMap(WKTool.init(rawValue:))

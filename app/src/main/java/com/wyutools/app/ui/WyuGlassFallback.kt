@@ -15,6 +15,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -29,20 +30,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.core.LocalGlassContentColor
 import io.github.neoruaa.glasmio.core.normalizeGlassDiffusion
+import io.github.neoruaa.glasmio.glass.render.Backdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -50,7 +56,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** 静态预模糊壁纸在 Compose 根坐标里的比例（Default 主题固定 1/8）。 */
+/** 静态预模糊壁纸在 Compose 根坐标里的比例（默认档 1/16、着色档 1/32，取最低采样分辨率）。 */
 @Immutable
 internal class WyuBlurCardBackdrop(
     val image: ImageBitmap,
@@ -61,24 +67,25 @@ internal class WyuBlurCardBackdrop(
 /** main「默认」卡片主题的静态预模糊壁纸；只供 WyuGlass.Card 使用，不改变其它玻璃控件。 */
 internal val LocalWyuBlurCardBackdrop = staticCompositionLocalOf<WyuBlurCardBackdrop?> { null }
 
-private const val BlurDownsampleDefault = 8
-private const val BlurDownsampleTinted = 16
+private const val BlurDownsampleDefault = 16
+private const val BlurDownsampleTinted = 32
 private const val BlurPasses = 3
 private const val BlurMinDp = 8f
-private const val BlurMaxDp = 32f
+private const val BlurMaxDp = 28f
 private const val BlurRegenerateDelayMillis = 70L
 
 /** 着色档的判定阈值；两档实际有效值是 0、0.5（通透档二级页）、1（着色）。 */
 internal fun wyuIsTintedDiffusion(diffusion: Float): Boolean =
     normalizeGlassDiffusion(diffusion) >= 0.85f
 
-/** 着色档允许更粗的采样：静态预模糊位图边长降为 1/16，其它档保持 1/8。 */
+/** 静态预模糊位图取最低采样分辨率：着色档 1/32，其它档 1/16。 */
 internal fun wyuDiffusionBlurDownsample(diffusion: Float): Int =
     if (wyuIsTintedDiffusion(diffusion)) BlurDownsampleTinted else BlurDownsampleDefault
 
 /**
- * 高斯模糊强度跟随设置里的「通透度」（0=通透，1=磨砂着色）：8dp → 32dp，
- * 默认 0.5 正好是 20dp。静态壁纸预模糊等高斯回退统一用这一个映射。
+ * 高斯模糊强度跟随设置里的「通透度」（0=通透，1=磨砂着色）：8dp → 28dp，
+ * 默认 0.5 是 18dp（比原先 20dp 略低，着色档 32dp 略降到 28dp）。
+ * 静态壁纸预模糊等高斯回退统一用这一个映射。
  */
 internal fun wyuDiffusionBlurDp(diffusion: Float): Dp {
     val d = normalizeGlassDiffusion(diffusion)
@@ -112,7 +119,7 @@ private object BlurCache {
 }
 
 /**
- * main「默认」卡片主题：把自定义壁纸按 cover 方式缩到 1/8，叠当前主题的压暗量，
+ * main「默认」卡片主题：把自定义壁纸按 cover 方式缩到 1/16（着色档 1/32），叠当前主题的压暗量，
  * 再做三次盒式模糊（近似高斯），得到卡片背景用的静态位图。失效键覆盖壁纸对象、
  * 深浅色、亮度 dim、视图像素尺寸、采样倍率和模糊半径。生成在 Default 线程，
  * 期间保留旧快照避免闪白；只由卡片的 Default 主题请求，不影响其它玻璃表面。
@@ -268,7 +275,7 @@ private fun boxBlurVertical(src: IntArray, dst: IntArray, width: Int, height: In
 }
 
 /**
- * main「默认」卡片主题：自定义壁纸时，从一次性生成的 1/8 高斯模糊壁纸里，
+ * main「默认」卡片主题：自定义壁纸时，从一次性生成的 1/16（着色档 1/32）高斯模糊壁纸里，
  * 按卡片在根窗口的位置裁出对应区域，再叠主题玻璃色与顶部柔光（无边缘描边高光）。
  * 返回按钮/点击语义、圆角、内边距、文字颜色与原 Card 一致；该主题只作用于卡片。
  */
@@ -386,5 +393,145 @@ internal fun WyuSolidDefaultCard(
         ) {
             Column(modifier = Modifier.padding(insideMargin), content = content)
         }
+    }
+}
+
+private const val StaticCardBackdropDownsample = 4
+private const val StaticCardBackdropDelayMillis = 70L
+
+private data class StaticCardBackdropKey(
+    val source: ImageBitmap,
+    val dim: Float,
+    val width: Int,
+    val height: Int,
+)
+
+private object StaticCardBackdropCache {
+    private val entries = ArrayDeque<Pair<StaticCardBackdropKey, WyuStaticCardBackdrop>>()
+
+    @Synchronized
+    fun peek(key: StaticCardBackdropKey): WyuStaticCardBackdrop? =
+        entries.firstOrNull { it.first == key }?.second
+
+    @Synchronized
+    fun store(key: StaticCardBackdropKey, value: WyuStaticCardBackdrop) {
+        if (entries.any { it.first == key }) return
+        entries.addFirst(key to value)
+        while (entries.size > 2) entries.removeLast()
+    }
+}
+
+/**
+ * 卡片静止态的静态预烘焙壁纸 backdrop（对齐 main 的 WyuGlassUnderlay 思路）。
+ *
+ * 把整窗壁纸按 cover 缩到 1/4 视口分辨率并叠好压暗，作为卡片玻璃的 backdrop 源：
+ * 卡片不再实时采样窗口/页面录制层（[rememberSharedGlassBackdrop] 那条链路），
+ * 每次只需把这一张静态纹理画进自己的采样层。Glasmio 的 GlassSurface 仍负责
+ * 模糊/折射/高光材质，所以位图保持清晰、不预模糊，避免二次模糊改变观感。
+ * 整窗壁纸按根坐标映射，采样 padding 区（折射/模糊取边缘外像素）也有正确内容。
+ */
+@Immutable
+internal class WyuStaticCardBackdrop(
+    val image: ImageBitmap,
+    val windowWidthPx: Int,
+    val windowHeightPx: Int,
+) : Backdrop {
+    override val isCoordinatesDependent: Boolean = true
+
+    override fun DrawScope.drawBackdrop(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?,
+    ) {
+        if (image.width <= 0 || image.height <= 0) return
+        val root = coordinates?.takeIf { it.isAttached }?.positionInRoot()
+        drawImage(
+            image = image,
+            srcOffset = IntOffset.Zero,
+            srcSize = IntSize(image.width, image.height),
+            dstOffset = IntOffset(
+                (-(root?.x ?: 0f)).roundToInt(),
+                (-(root?.y ?: 0f)).roundToInt(),
+            ),
+            dstSize = IntSize(windowWidthPx, windowHeightPx),
+            filterQuality = FilterQuality.Low,
+        )
+    }
+}
+
+/**
+ * 只给卡片用的静态预烘焙壁纸，静止态取代 [rememberSharedGlassBackdrop] 的实时源。
+ * 动态玻璃卡只在自定义壁纸下出现；预设渐变壁纸固定走 Default 纯色卡主题。
+ * 烘焙在后台线程，期间保留上一张快照；滑动/一镜到底时调用方传 enabled=false
+ * 退回 Plan C 的页面实时源（壁纸随页面一起移动）。
+ */
+@Composable
+internal fun rememberWyuStaticCardBackdrop(enabled: Boolean): WyuStaticCardBackdrop? {
+    val wallpaper = LocalWyuWallpaper.current
+    val custom = if (wallpaper == WyuWallpaper.Custom) LocalWyuCustomWallpaper.current else null
+    val dark = LocalWyuDarkTheme.current
+    val cardTheme by WyuAppearance.cardTheme.collectAsState()
+    val brightnessLight by WyuAppearance.customBrightnessLight.collectAsState()
+    val brightnessDark by WyuAppearance.customBrightnessDark.collectAsState()
+    val dim = wyuCustomWallpaperDim(if (dark) brightnessDark else brightnessLight)
+    val view = LocalView.current
+    val width = view.width
+    val height = view.height
+    if (!enabled || cardTheme == WyuCardTheme.Default || custom == null ||
+        width <= 0 || height <= 0
+    ) {
+        return null
+    }
+    val key = StaticCardBackdropKey(custom, dim, width, height)
+    val state = produceState<WyuStaticCardBackdrop?>(
+        initialValue = StaticCardBackdropCache.peek(key),
+        key,
+    ) {
+        val hit = StaticCardBackdropCache.peek(key)
+        if (hit != null) {
+            value = hit
+            return@produceState
+        }
+        // 背景亮度滑条拖动时会连续改 dim，等手指停顿再重烘，避免每个中间值都启动一轮。
+        delay(StaticCardBackdropDelayMillis)
+        val generated = withContext(Dispatchers.Default) {
+            runCatching { createWyuStaticCardBackdrop(custom, dim, width, height) }.getOrNull()
+        }
+        if (generated != null) {
+            StaticCardBackdropCache.store(key, generated)
+            value = generated
+        }
+    }
+    return state.value
+}
+
+private fun createWyuStaticCardBackdrop(
+    source: ImageBitmap,
+    dim: Float,
+    windowWidth: Int,
+    windowHeight: Int,
+): WyuStaticCardBackdrop? {
+    val src = source.asAndroidBitmap()
+    if (src.width <= 0 || src.height <= 0) return null
+    val outW = max(1, ceil(windowWidth.toFloat() / StaticCardBackdropDownsample).toInt())
+    val outH = max(1, ceil(windowHeight.toFloat() / StaticCardBackdropDownsample).toInt())
+    val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+    try {
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+        val cover = max(outW.toFloat() / src.width, outH.toFloat() / src.height)
+        val drawW = src.width * cover
+        val drawH = src.height * cover
+        val left = (outW - drawW) / 2f
+        val top = (outH - drawH) / 2f
+        canvas.drawBitmap(src, null, RectF(left, top, left + drawW, top + drawH), paint)
+        val dimAlpha = (dim.coerceIn(0f, 1f) * 255f).roundToInt()
+        if (dimAlpha > 0) {
+            canvas.drawColor(android.graphics.Color.argb(dimAlpha, 0, 0, 0))
+        }
+        return WyuStaticCardBackdrop(bitmap.asImageBitmap(), windowWidth, windowHeight)
+    } catch (t: Throwable) {
+        bitmap.recycle()
+        throw t
     }
 }

@@ -80,6 +80,7 @@ fun SettingsScreen(
     val fraction = rememberWyuCollapseFraction(scroll)
     val context = LocalContext.current
     val versionName = remember(context) { appVersionName(context) }
+    val autoUpdateCheck by WyuAppearance.autoUpdateCheck.collectAsState()
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<UpdateResult?>(null) }
     val uriHandler = LocalUriHandler.current
@@ -185,6 +186,36 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "自动检查更新",
+                            style = WyuType.headline2,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "启动时在后台检查 GitHub Releases，有新版本时提示",
+                            style = WyuType.footnote1,
+                            color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Switch(
+                        checked = autoUpdateCheck,
+                        onCheckedChange = { WyuAppearance.setAutoUpdateCheck(context, it) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 pressFeedbackType = PressFeedbackType.Sink,
                 onClick = { openLink(GitHubUrl) },
             ) {
@@ -200,7 +231,7 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            text = "Kudonly/WYUTools · 查看源码与发布版本",
+                            text = "Kudonly/WUKit · 查看源码与发布版本",
                             style = WyuType.footnote1,
                             color = WyuColorScheme.current.onSurfaceVariantSummary,
                         )
@@ -221,9 +252,18 @@ fun SettingsScreen(
     UpdateResultDialog(
         result = updateResult,
         versionName = versionName,
-        onDismiss = { updateResult = null },
+        onDismiss = {
+            // 手动检查里点掉新版本提示后，自动检查也不再为同一版本反复弹窗。
+            (updateResult as? UpdateResult.Available)?.let {
+                WyuAppearance.setAutoUpdateDismissedVersion(context, it.release.version)
+            }
+            updateResult = null
+        },
         onRetry = { checkUpdate() },
         onOpenRelease = { url ->
+            (updateResult as? UpdateResult.Available)?.let {
+                WyuAppearance.setAutoUpdateDismissedVersion(context, it.release.version)
+            }
             updateResult = null
             openLink(url)
         },
@@ -736,7 +776,7 @@ fun PersonalizationScreen(
 }
 
 @Composable
-private fun UpdateResultDialog(
+internal fun UpdateResultDialog(
     result: UpdateResult?,
     versionName: String,
     onDismiss: () -> Unit,
@@ -954,9 +994,9 @@ private fun PaletteStripe(colors: List<Color>?, height: Dp) {
     }
 }
 
-private const val GitHubUrl = "https://github.com/Kudonly/WYUTools"
+private const val GitHubUrl = "https://github.com/Kudonly/WUKit"
 
-private fun appVersionName(context: Context): String = runCatching {
+internal fun appVersionName(context: Context): String = runCatching {
     context.packageManager.getPackageInfo(context.packageName, 0).versionName
 }.getOrNull().orEmpty().ifBlank { "1.0" }
 

@@ -185,7 +185,7 @@ private fun EvalContent(
 ) {
     // 与课表一致：两页各自持有滚动状态，折叠进度按分页器的连续位置混合。
     val pagerState = rememberPagerState(pageCount = { 2 })
-    val pagerSwipeModifier = rememberWyuPagerSwipeModifier(pagerState, wyuPagerManualBack(onBack))
+    val pagerSwipeModifier = rememberWyuPagerSwipeModifier(pagerState)
     val currentListState = rememberLazyListState()
     val pastListState = rememberLazyListState()
     val currentFraction = rememberWyuCollapseFraction(currentListState)

@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,13 +26,19 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kyant.capsule.ContinuousRoundedRectangle
@@ -316,6 +323,17 @@ fun Card(
         forceSolid || cardTheme == WyuCardTheme.Default ||
             (wallpaper != WyuWallpaper.Custom && !themedLiveGlass)
     )
+    // 默认卡片主题的玻璃卡片：单独叠一层预烘焙高斯模糊壁纸（照片或预设渐变）。
+    // 默认主题下卡片仍是纯色玻璃配方（不采样实时 backdrop），只是把模糊壁纸
+    // 垫在半透明纯色玻璃面下方；模糊位图按壁纸/亮度/尺寸缓存，逐卡只裁自己
+    // 那一块，和玻璃卡片一样不做逐卡逐帧的实时采样，见 WyuDefaultCardBlur.kt。
+    // 「性能」壁纸的普通卡片仍走 demo 纯色卡分支，不在此列。
+    val cardBlurBackdrop = rememberWyuDefaultCardBlurBackdrop(
+        enabled = solidGlass && !forceSolid &&
+            cardTheme == WyuCardTheme.Default &&
+            wallpaper != WyuWallpaper.Default,
+    )
+    val blurredSolid = cardBlurBackdrop != null
     // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
     // 预设壁纸用其玻璃代表色。浅色自定义照片的 Default 主题（非 sheet 强实色）
     // 用已提取的壁纸 Monet 种子算壁纸同源淡色玻璃；深色模式保持还原后的
@@ -338,6 +356,44 @@ fun Card(
     }
     val tap: (() -> Unit)? = if (onClick != null) hapticClick(action = onClick) else null
     val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
+    // 静态模糊壁纸按「页内坐标」裁块而不是根窗口坐标：左右转场滑动时页面根与卡片
+    // 一起平移，相减后页内坐标纹丝不动，模糊底固定在卡片预定位置随卡片一起移动，
+    // 和页面内实际壁纸背景的运动逻辑一致（转场里还会被 WyuTransitionFreeze 冻结）。
+    val pageContentCoordinates = LocalWyuPageContentCoordinates.current
+    val blurCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    var blurOrigin by remember { mutableStateOf(Offset.Zero) }
+    val cardModifier = if (blurredSolid) {
+        modifier
+            .onGloballyPositioned { coords ->
+                blurCoordinates[0] = coords
+                val page = pageContentCoordinates?.value?.takeIf { it.isAttached }
+                val origin = if (page != null && coords.isAttached) {
+                    page.localPositionOf(coords, Offset.Zero)
+                } else if (coords.isAttached) {
+                    coords.positionInRoot()
+                } else {
+                    blurOrigin
+                }
+                if (origin != blurOrigin) blurOrigin = origin
+            }
+            .clip(shape)
+            .wyuCardBlurLayer(cardBlurBackdrop) {
+                // 读 blurOrigin 让页内位置变化（滚动/落定）触发重绘；实际裁块在绘制
+                // 时按当前布局坐标实时换算，避免 onGloballyPositioned 回调先后造成
+                // 一帧错位，左右转场中该值恒定所以不会逐帧重绘。
+                val saved = blurOrigin
+                val coords = blurCoordinates[0]
+                val page = pageContentCoordinates?.value
+                if (coords != null && coords.isAttached && page != null && page.isAttached) {
+                    page.localPositionOf(coords, Offset.Zero)
+                } else {
+                    saved
+                }
+            }
+    } else {
+        modifier
+    }
+    val solidSurfaceColor = solidColor ?: customTint ?: baseContainer
     // 只有 demo 风格「默认」壁纸的普通卡片直接画纯色、完全不创建 GlassSurface。
     // 「晨雾」以及自定义照片下的「默认」主题保留纯色玻璃：继续走下面
     // solidGlass 的 GlassSurface(RegularMedium, sampleBackdrop=false)。
@@ -382,8 +438,10 @@ fun Card(
         // keep the normal resolution instead of freezing a quarter-res sample.
         val captureFrame = WyuMorphPageState.homeCapturePending ||
             WyuMorphPageState.suppressPageBackground
+        val pageSliding = LocalWyuPageSliding.current
+        val navSliding = LocalWyuNavMotion.current?.slide?.value?.sliding == true
         val transitionActive = !captureFrame &&
-            (LocalWyuPageSliding.current || WyuMorphPageState.morphActive)
+            (pageSliding || WyuMorphPageState.morphActive)
         CompositionLocalProvider(
             LocalGlassSamplingScaleMultiplier provides if (transitionActive) {
                 WyuTransitionCardSamplingScaleMultiplier
@@ -395,11 +453,19 @@ fun Card(
         // 每帧为它重录 backdrop 采样源。卡片在转场里只有位移/缩放/透明度变化，这些
         // 照旧实时算在冻结层外。只有真正采 backdrop 的卡片值得冻——纯色玻璃卡本来
         // 就不采样，冻它只是白花一次 readback。
-        val freezing = transitionActive && !solidGlass &&
-            !WyuPerfFlags.on(WyuPerfFlags.CardsFreeze)
+        //
+        // 默认主题的静态模糊壁纸卡（blurredSolid）例外：它不采实时 backdrop，但
+        // 背景是按页内坐标从模糊壁纸位图裁出的固定块。左右转场里页面/卡片在滑，
+        // 冻结成起始帧位图后模糊底固定在卡片预定位置随卡片同步移动，与随页面
+        // 一起平移的实际壁纸背景运动一致，也不再逐帧重画玻璃面层；首页离场
+        // （LocalWyuPageSliding 为 false，需看 navSliding）也一样生效。
+        val blurCardSliding = !captureFrame && blurredSolid &&
+            (pageSliding || navSliding || WyuMorphPageState.morphActive)
+        val freezing = !WyuPerfFlags.on(WyuPerfFlags.CardsFreeze) &&
+            (blurCardSliding || (transitionActive && !solidGlass))
         WyuTransitionFreeze(freezing = freezing) {
         GlassSurface(
-            modifier = modifier,
+            modifier = cardModifier,
             shape = shape,
             material = cardMaterial,
             // Shared page raster is only for ordinary card glass. Explicit
@@ -407,10 +473,22 @@ fun Card(
             // inside the card still use their own existing locals.
             backdrop = liveBackdrop ?: LocalWyuCardGlassBackdrop.current ?: LocalGlassBackdrop.current,
             navigationSurfaceColor = if (solidGlass) {
-                solidColor ?: customTint ?: baseContainer
+                if (blurredSolid) {
+                    // 面层仍用原来的纯色玻璃代表色，压低不透明度让后面的高斯模糊
+                    // 壁纸透出来；带高亮色/深色卡沿用原默认主题磨砂的压色比例。
+                    val blurTintAlpha = if (customTint != null) {
+                        if (dark) 0.66f else 0.58f
+                    } else {
+                        if (dark) 0.46f else 0.54f
+                    }
+                    solidSurfaceColor.copy(alpha = blurTintAlpha)
+                } else {
+                    solidSurfaceColor
+                }
             } else {
                 customTint
             },
+            navigationSurfaceAlphaMultiplier = if (blurredSolid) 1f else 1.25f,
             sampleBackdrop = !solidGlass,
             onClick = tap,
             onLongClick = onLongPress,
@@ -434,19 +512,19 @@ fun Card(
 }
 
 /**
- * 按钮的纯色玻璃底色。预设壁纸用与卡片同源的玻璃态代表色叠当前 fill；
- * 自定义壁纸默认返回 null 走实时玻璃（照片要透出来），但 sheet 内经
- * [LocalWyuSolidButtons] 强制走纯色：用当前 fill 与主题容器色混一份稳定颜色，
- * 不采样独立 sheet 窗口之外的像素。
+ * 按钮的纯色玻璃底色。只给 sheet 内容使用（[LocalWyuSolidButtons]）：sheet 在
+ * 独立不透明窗口里，没有可用的实时 backdrop，固定用主题容器色混当前 fill 的
+ * 稳定纯色。页面上的普通按钮/胶囊在默认主题下也返回 null，一律走实时玻璃，
+ * 实时采样其背后的页面内容/壁纸（通透、着色主题早已如此）。
  */
 @Composable
 internal fun wyuSolidButtonColor(tint: Color, strength: Float): Color? {
+    val forceSolid = LocalWyuSolidButtons.current
+    if (!forceSolid) return null
     val wallpaper = LocalWyuWallpaper.current
     val dark = LocalWyuDarkTheme.current
-    val forceSolid = LocalWyuSolidButtons.current
     val scheme = WyuColorScheme.current
-    if (wallpaper == WyuWallpaper.Custom && !forceSolid) return null
-    return remember(wallpaper, dark, tint, strength, forceSolid, scheme) {
+    return remember(wallpaper, dark, tint, strength, scheme) {
         if (wallpaper == WyuWallpaper.Custom) {
             // 自定义壁纸没有固定色标：以主题容器色为玻璃底，叠按钮强调色。
             val base = scheme.surfaceContainer
