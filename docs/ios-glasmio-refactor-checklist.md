@@ -1219,3 +1219,10 @@
 - `WyuChrome.WyuPageScaffold` 的 `chromeBackdrop` 条件从 `sampledPageMoving && !ChromeBodyBackdrop` 收紧为 `sampledPageMoving && !pageFrozen && !ChromeBodyBackdrop`：冻结生效时起始帧仍用含内容的 `pageBackdrop`（顶栏渐进模糊与静止态一致），冻结后的帧由 `WyuFrozenPageHost` 只 `drawImage` 不 `drawContent`，`layerBackdrop` 等 DrawModifierNode 不逐帧重录；未冻结的滑动/morph 继续走 `backgroundBackdrop` 轻量路径。`ChromeBodyBackdrop` 注释同步改「非冻结的滑动期间」。
 - 已知边界：`WyuHeaderActionOverlay` 在根层滑动时强制 `rootBackdrop`，顶栏按钮仍不受本改动影响；横滑时大标题折叠进度不变，渐进模糊 alpha 本来静止。
 - 验证：`:app:assembleRelease` 成功（1m1s，无新增 warning）；APK 7,104,367B sha256 `66f5043ebc00d85adf934918907036eddb0fd588668a37e209494f247e6a7b67`，桌面副本 `C:\Users\26680\Desktop\wyutools\wyu-frozenchrome-20261224-1748.apk`。设备仍离线（`adb devices` 空、connect 192.168.1.190:5555 无响应），**未装机做视觉与 framestats A/B 验证**，待重连后 `adb install -r` 并对比冻结开关 `PageFreeze`（mask 262144）的首帧尖峰。
+
+## 90. 2026-12-24 18:13 根层 headerBackdrop 顶部裁剪 + 冻结默认 Offscreen 合成层
+
+- `MainActivity.WyuHeaderBackdropHost`：`conditionalLayerBackdrop` 增加 `maxCaptureHeight = rememberWyuStatusBarTopInset() + 140.dp`。顶栏按钮最远到 `statusTop + 55 + 48 = 103dp`，留 37dp 折射/模糊余量。滑动期每帧从整屏 `NavDisplay` 离屏录制降为只录顶部带；`LayerBackdropNode` 在 `maxCaptureHeight` 有限且 `reuseContent=false` 时直接 `drawContent()` + 顶带 `recordLayer`，不额外增加全屏离屏层。
+- `MainActivity.WyuFrozenPageHost`：默认改用 `CompositingStrategy.Offscreen`（`useOffscreen = !WyuPerfFlags.on(ForceFreezeReadback)`），转场首帧不再做 `layer.toImageBitmap()` 整屏 CPU 读回与重新上传；display list 在转场期不变时合成器复用 GPU 缓存纹理。`LaunchedEffect` 在 offscreen 路径直接返回，不再空转 40 帧等待 `recorded`。
+- `WyuPerfFlags`：bit 11 由 `HomeOffscreen` 改为 `ForceFreezeReadback`（默认关，即默认 Offscreen；开启则走旧 toImageBitmap 位图快照做 A/B）。
+- 验证：`:app:assembleRelease` 成功（55s）；APK 7,104,367B sha256 `78441079ff3c75d75e26b5f432655e7b49f8b0514d3e12515d055142960d886c`，桌面 `wyu-headercap-offscreen-20261224-1813.apk`；设备在线并已 `adb install -r` 成功，视觉与 framestats 由用户自行验证。
