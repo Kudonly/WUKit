@@ -1234,3 +1234,10 @@
   2. **按槽拆 `bodyBackdrop`**：Glasmio 本地补丁 `8371e7d` 新增 `LayerBackdropBand` + `Modifier.layerBackdropBands`（一次完整 display list 录制 + 多条裁剪带捕获，`LayerBackdrop.captureOffsetY` 修正坐标映射/签名/snapshotTransformIn），并给 `progressiveBlurBackdrop` 增加可选 `samplingScale`。`WyuChrome.WyuPageScaffold` 把整页 `bodyBackdrop` 换成顶带（`statusTop + 56 + 46 + 34dp`）、底带（底部 180dp）、弹窗整页（仅 `popupCaptureActive`）三份；常驻 chrome 用 `bandChromeBackdrop = combined(background, topBody, bottomBody)`，弹窗层用 `fullChromeBackdrop = combined(background, fullBody)`，弹窗栅格源与 morph capture 接 `fullBodyBackdrop`。
   3. **顶栏/底栏降采样**：`WyuTopBarMask` 渐进模糊采样 0.5→0.25、半径 10→8dp、`maskExtension` 34→24dp；`WyuNavigatorBar` 提供 `LocalGlassSamplingScaleMultiplier = 0.5f`（几何/文字/高光保持原生分辨率）。
 - 验证：glasmio-glass mavenLocal AAR 发布成功（临时关 native 编译 + JDK17，构建文件已还原），Wyutools `:app:assembleRelease` 成功（1m10s），APK 6,720,790B sha256 `8923e4e4c80930c05938d11d6ddd7efe99820405e437357ac393aed8b0061dd9`；已 `adb install -r` 装机、启动并截屏确认顶栏/底栏玻璃正常、无崩溃；GPU/framestats 由用户自验。
+
+## 92. 修复底带录制高度：首页上下滚动时底栏/底部玻璃恢复实时内容采样（2026-12-25 10:43，产物 `wyu-bottomband-20261225-1043.apk`）
+
+- 用户反馈：底带在首页上下列表滑动时不要只渲染壁纸部分，要实时采样。
+- 根因：`LayerBackdropBandsNode.draw()` 的 `fromBottom` 带计算错误——`captureHeight = (bandHeightPx - topPx)`，2K 屏（full.height≈3200px，180dp≈630px）算出 `topPx≈2570`、`captureHeight` 被 `coerceAtLeast(1)` 压成 1px，且 `clipRect(0, -topPx, w, captureHeight - topPx)` 局部 Y 为负，剪不到 cached 内容。底带纹理几乎全空，`bandChromeBackdrop` 只剩 `backgroundBackdrop` 壁纸，表现为底栏玻璃只模糊壁纸、不折射滚动内容。
+- 修复（Glasmio `d42723e`）：`captureHeight = bandHeightPx`；录制用 `clipRect(0, 0, w, captureHeight)` 包 `translate(0, -topPx)` 把源底部带移到层原点；`captureOffsetY = topPx` 保持采样映射/签名不变；顶带 `topPx=0` 不受影响。顺带改 `publish_glass_bands.py`：发布时临时替换为 Wyutools 的 Gradle 9.8.2 `gradle-wrapper.properties`（glasmio-src 原 9.6.0 未缓存，会卡在下载），结束还原。
+- 验证：`:glasmio-glass:publishToMavenLocal` 成功（1m7s，native 临时关闭后已还原）；`:app:assembleRelease` 成功（1m56s）；APK 6,720,790B sha256 `faf8e9d836059c3f47a6226ea0416597505afff6eb86af6e0e234bee409f1d7c`，桌面 `wyu-bottomband-20261225-1043.apk`；设备在线，`adb install -r` 成功，启动/上滑截屏无崩溃，底栏玻璃后可见页面内容模糊。
