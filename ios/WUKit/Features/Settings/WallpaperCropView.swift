@@ -24,12 +24,17 @@ struct WallpaperCropView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let topInset = proxy.safeAreaInsets.top
+            let bottomInset = proxy.safeAreaInsets.bottom
             let aspect = UIScreen.main.bounds.width / max(1, UIScreen.main.bounds.height)
             let areaWidth = max(1, proxy.size.width - sidePadding * 2)
-            let areaHeight = max(1, proxy.size.height - toolbarHeight)
+            let areaHeight = max(1, proxy.size.height - topInset - toolbarHeight - bottomInset)
             let vpWidth = min(areaWidth, areaHeight * aspect)
             let vpHeight = vpWidth / aspect
-            let vpCenter = CGPoint(x: proxy.size.width / 2, y: toolbarHeight + areaHeight / 2)
+            let vpCenter = CGPoint(
+                x: proxy.size.width / 2,
+                y: topInset + toolbarHeight + areaHeight / 2
+            )
             let vpRect = CGRect(
                 x: vpCenter.x - vpWidth / 2,
                 y: vpCenter.y - vpHeight / 2,
@@ -96,6 +101,8 @@ struct WallpaperCropView: View {
                         .padding(.bottom, 18)
                 }
                 .padding(.horizontal, 8)
+                .padding(.top, topInset)
+                .padding(.bottom, bottomInset)
             }
             .contentShape(Rectangle())
             .gesture(

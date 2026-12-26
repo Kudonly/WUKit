@@ -124,17 +124,10 @@ struct EvalView: View {
                         Text(term.name)
                             .wkFont(size: 12, weight: active ? .semibold : .medium)
                             .lineLimit(1)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(
-                                active
-                                    ? AnyShapeStyle(settings.accentColor)
-                                    : AnyShapeStyle(Color.primary.opacity(0.06)),
-                                in: Capsule()
-                            )
-                            .foregroundStyle(active ? Color.white : Color.secondary)
                     }
-                    .buttonStyle(.plain)
+                    .wkNativeButtonStyle(prominent: active)
+                    .controlSize(.small)
+                    .tint(settings.accentColor)
                 }
             }
             .padding(.horizontal, 2)

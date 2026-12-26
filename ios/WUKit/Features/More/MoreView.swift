@@ -111,7 +111,7 @@ struct MoreView: View {
                 iconLabel(tool)
                     .frame(height: tileHeight)
             }
-            .buttonStyle(WKPressStyle())
+            .buttonStyle(.plain)
             .onLongPressGesture(minimumDuration: 0.45) {
                 WKHaptics.impact(.medium)
                 withAnimation(.snappy(duration: 0.22)) { editing = true }

@@ -15,9 +15,45 @@ extension View {
         #endif
     }
 
-    /// 详情页整页铺开；底栏已改为根页面内悬浮胶囊，这里保留为无操作占位。
+    /// 详情页整页铺开，底栏让位——和 Android 的整页打开一致。
     func wkFullScreenDetail() -> some View {
-        self
+        toolbar(.hidden, for: .tabBar)
+    }
+
+    /// 原生按钮样式：iOS 26 用系统液态玻璃按钮，旧系统退回 bordered / borderedProminent。
+    @ViewBuilder
+    func wkNativeButtonStyle(prominent: Bool) -> some View {
+        if prominent {
+            wkNativeProminentButtonStyle()
+        } else {
+            wkNativeBorderedButtonStyle()
+        }
+    }
+
+    @ViewBuilder
+    private func wkNativeProminentButtonStyle() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            buttonStyle(.glassProminent)
+        } else {
+            buttonStyle(.borderedProminent)
+        }
+        #else
+        buttonStyle(.borderedProminent)
+        #endif
+    }
+
+    @ViewBuilder
+    private func wkNativeBorderedButtonStyle() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            buttonStyle(.glass)
+        } else {
+            buttonStyle(.bordered)
+        }
+        #else
+        buttonStyle(.bordered)
+        #endif
     }
 }
 
@@ -38,7 +74,7 @@ struct WKToolbarIcon: View {
     }
 }
 
-/// 大按钮：强调色胶囊，用于登录、保存这类主操作。
+/// 大按钮：交给系统原生按钮样式，用于登录、保存这类主操作。
 struct WKProminentButton: View {
     let title: String
     var symbol: String? = nil
@@ -57,13 +93,12 @@ struct WKProminentButton: View {
                 Text(title)
                     .wkFont(size: 16, weight: .semibold)
             }
-            .foregroundStyle(settings.onAccentColor)
             .frame(maxWidth: .infinity)
-            .frame(height: 50)
-            .background(settings.accentColor.gradient, in: Capsule())
+            .frame(minHeight: 32)
         }
-        .buttonStyle(WKPressStyle())
+        .wkNativeButtonStyle(prominent: true)
+        .controlSize(.large)
+        .tint(settings.accentColor)
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.45)
     }
 }

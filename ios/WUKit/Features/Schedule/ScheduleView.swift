@@ -20,10 +20,9 @@ struct ScheduleView: View {
     @State private var showWeekendHint = false
 
     @State private var selectedWeek: Int
-    @State private var visibleWeek: Int?
     @State private var saturdayWeight: CGFloat
     @State private var sundayWeight: CGFloat
-    @State private var scrollIdle = true
+    @State private var pagerProgress: CGFloat = 0
 
     // 尺寸对齐 Android ScheduleScreen。
     private let axisLeftInset: CGFloat = 2
@@ -45,7 +44,6 @@ struct ScheduleView: View {
         let week = min(max(store.currentWeek, 1), store.maxWeek)
         let days = AppSettings.shared.smartWeekend ? store.weekendColumnCount(week: week) : 7
         _selectedWeek = State(initialValue: week)
-        _visibleWeek = State(initialValue: week)
         _saturdayWeight = State(initialValue: days >= 6 ? 1 : 0)
         _sundayWeight = State(initialValue: days >= 7 ? 1 : 0)
     }
@@ -100,12 +98,7 @@ struct ScheduleView: View {
         .onAppear {
             let week = min(max(store.currentWeek, 1), maxWeek)
             selectedWeek = week
-            visibleWeek = week
             showWeekendHint = !settings.weekendHintSeen
-        }
-        .onChange(of: visibleWeek) { _, _ in
-            guard scrollIdle else { return }
-            syncSelectedWeekFromVisible()
         }
         .onChange(of: targetDays) { _, days in
             withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.26)) {
@@ -117,13 +110,11 @@ struct ScheduleView: View {
             let week = min(max(selectedWeek, 1), maxWeek)
             if week != selectedWeek {
                 selectedWeek = week
-                visibleWeek = week
             }
         }
         .onChange(of: store.anchor) { _, _ in
             let week = min(max(store.currentWeek, 1), maxWeek)
             selectedWeek = week
-            visibleWeek = week
         }
         .sheet(isPresented: $showAdd) {
             AddCourseView(store: store)
@@ -334,36 +325,70 @@ struct ScheduleView: View {
         gridTone: ScheduleTone,
         gridAccent: Color
     ) -> some View {
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
-                ForEach(1...maxWeek, id: \.self) { week in
-                    weekPage(
-                        week,
-                        width: width,
-                        gridHeight: gridHeight,
-                        axisTone: axisTone,
-                        gridTone: gridTone,
-                        gridAccent: gridAccent
-                    )
-                    .frame(width: width, height: gridHeight, alignment: .topLeading)
-                    .id(week)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                // 不用 LazyHStack：懒加载在初始非第 1 周时算不准页宽和滚动偏移，
+                // 滑到后面的周次也会出现整页错位；周数最多 30，全部铺开更稳。
+                HStack(spacing: 0) {
+                    ForEach(1...maxWeek, id: \.self) { week in
+                        weekPage(
+                            week,
+                            width: width,
+                            gridHeight: gridHeight,
+                            axisTone: axisTone,
+                            gridTone: gridTone,
+                            gridAccent: gridAccent
+                        )
+                        .frame(width: width, height: gridHeight, alignment: .topLeading)
+                        .id(week)
+                    }
                 }
             }
-            .scrollTargetLayout()
-        }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $visibleWeek)
-        .scrollIndicators(.hidden)
-        .onScrollPhaseChange { _, phase in
-            switch phase {
-            case .idle:
-                scrollIdle = true
-                syncSelectedWeekFromVisible()
-            default:
-                scrollIdle = false
+            .scrollTargetBehavior(.paging)
+            .scrollIndicators(.hidden)
+            .frame(width: width, height: gridHeight)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                let pageWidth = max(1, geometry.containerSize.width)
+                return geometry.contentOffset.x / pageWidth
+            } action: { _, page in
+                pagerProgress = page
+            }
+            .onScrollPhaseChange { oldPhase, phase in
+                guard phase == .idle else { return }
+                switch oldPhase {
+                case .idle:
+                    return
+                default:
+                    syncSelectedWeekFromPager()
+                }
+            }
+            .onAppear {
+                scrollPager(proxy, to: selectedWeek)
+            }
+            .onChange(of: width) { _, _ in
+                scrollPager(proxy, to: selectedWeek)
+            }
+            .onChange(of: maxWeek) { _, _ in
+                scrollPager(proxy, to: selectedWeek)
+            }
+            .onChange(of: selectedWeek) { _, week in
+                let current = Int(pagerProgress.rounded()) + 1
+                guard current != week else { return }
+                scrollPager(proxy, to: week)
             }
         }
-        .frame(width: width, height: gridHeight)
+    }
+
+    /// 先等布局完成再滚到目标周，首帧进入当前周（非第 1 周）也能一次对齐。
+    private func scrollPager(_ proxy: ScrollViewProxy, to week: Int) {
+        let target = min(max(week, 1), maxWeek)
+        DispatchQueue.main.async {
+            var transaction = Transaction()
+            transaction.animation = nil
+            withTransaction(transaction) {
+                proxy.scrollTo(target, anchor: .leading)
+            }
+        }
     }
 
     private func weekPage(
@@ -561,14 +586,11 @@ struct ScheduleView: View {
             } label: {
                 Text(isCurrent ? "本周" : "返回本周")
                     .wkFont(size: 11, weight: .medium)
-                    .foregroundStyle(Color.primary.opacity(0.9))
-                    .frame(width: pillWidth, height: bottomControlHeight)
-                    .wkSurface(Capsule(), style: .clear, interactive: false)
-                    .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .wkNativeButtonStyle(prominent: false)
+            .controlSize(.small)
+            .tint(settings.accentColor)
             .disabled(isCurrent)
-            .opacity(isCurrent ? 0.6 : 1)
             .accessibilityLabel(isCurrent ? "当前是本周" : "返回本周")
         }
         .padding(.horizontal, bottomBarInset)
@@ -592,17 +614,11 @@ struct ScheduleView: View {
         let clamped = min(max(week, 1), maxWeek)
         guard clamped != selectedWeek else { return }
         selectedWeek = clamped
-        var transaction = Transaction()
-        transaction.animation = nil
-        withTransaction(transaction) {
-            visibleWeek = clamped
-        }
         WKHaptics.selection()
     }
 
-    private func syncSelectedWeekFromVisible() {
-        guard let new = visibleWeek else { return }
-        let target = min(max(new, 1), maxWeek)
+    private func syncSelectedWeekFromPager() {
+        let target = min(max(Int(pagerProgress.rounded()) + 1, 1), maxWeek)
         guard target != selectedWeek else { return }
         selectedWeek = target
         WKHaptics.selection()
@@ -636,7 +652,6 @@ struct ScheduleView: View {
                     store.replaceAll(courses)
                     let week = min(max(store.currentWeek, 1), maxWeek)
                     selectedWeek = week
-                    visibleWeek = week
                     importMessage = imported.isEmpty
                         ? "教务没有返回本学期课程。"
                         : "已导入 \(courses.count) 门课。"
@@ -825,9 +840,7 @@ private struct CourseDetailSheet: View {
     }
 
     private var detailDivider: some View {
-        Rectangle()
-            .fill(Color.primary.opacity(0.12))
-            .frame(height: 0.5)
+        Divider()
     }
 
     /// 与安卓 formatCourseWeeks 一致：支持“1-15单周”与区间列表。
@@ -892,9 +905,7 @@ private struct ScheduleSettingsSheet: View {
                 }
                 .padding(.vertical, 8)
 
-                Rectangle()
-                    .fill(Color.primary.opacity(0.12))
-                    .frame(height: 0.5)
+                Divider()
                     .padding(.vertical, 4)
 
                 HStack(alignment: .center, spacing: 10) {
@@ -950,13 +961,11 @@ private struct ScheduleSettingsSheet: View {
         } label: {
             Text(text)
                 .wkFont(size: 18, weight: .medium)
-                .foregroundStyle(.primary)
-                .frame(width: 36, height: 36)
-                .background(Color.primary.opacity(0.08), in: Circle())
         }
-        .buttonStyle(.plain)
+        .wkNativeButtonStyle(prominent: false)
+        .buttonBorderShape(.circle)
+        .tint(settings.accentColor)
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.4)
     }
 
     private var stampText: String {

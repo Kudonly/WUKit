@@ -112,16 +112,6 @@ struct GlassCard<Content: View>: View {
     }
 }
 
-/// 按压反馈：轻微下沉 + 变淡，liquid glass 的 interactive 会自己加高光。
-struct WKPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.982 : 1)
-            .opacity(configuration.isPressed ? 0.92 : 1)
-            .animation(.snappy(duration: 0.16), value: configuration.isPressed)
-    }
-}
-
 /// 可点击的玻璃卡（内部用 NavigationLink 时传 plain 样式即可）。
 struct GlassCardButton<Content: View>: View {
     private let radius: CGFloat
@@ -150,7 +140,7 @@ struct GlassCardButton<Content: View>: View {
                 content
             }
         }
-        .buttonStyle(WKPressStyle())
+        .buttonStyle(.plain)
     }
 }
 
@@ -207,9 +197,7 @@ struct WKSettingRow: View {
 /// 分隔线，缩进对齐文字。
 struct WKDivider: View {
     var body: some View {
-        Rectangle()
-            .fill(Color.primary.opacity(0.08))
-            .frame(height: 0.5)
+        Divider()
     }
 }
 
@@ -223,11 +211,9 @@ struct WKActionChip: View {
         Button(action: action) {
             Text(title)
                 .wkFont(size: 13, weight: .semibold)
-                .foregroundStyle(settings.accentColor)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(settings.accentColor.opacity(0.14), in: Capsule())
         }
-        .buttonStyle(WKPressStyle())
+        .wkNativeButtonStyle(prominent: false)
+        .controlSize(.small)
+        .tint(settings.accentColor)
     }
 }

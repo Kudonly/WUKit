@@ -115,31 +115,13 @@ struct GymView: View {
     }
 
     private var tabSwitcher: some View {
-        HStack(spacing: 0) {
+        Picker("", selection: $tab) {
             ForEach(Array(Self.tabTitles.indices), id: \.self) { index in
-                let title = Self.tabTitles[index]
-                Button {
-                    withAnimation(.snappy(duration: 0.22)) { tab = index }
-                    WKHaptics.selection()
-                } label: {
-                    Text(title)
-                        .wkFont(size: 14, weight: tab == index ? .semibold : .medium)
-                        .foregroundStyle(tab == index ? Color.primary : Color.secondary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
-                        .background {
-                            if tab == index {
-                                Capsule()
-                                    .fill(WKPalette.plainCard)
-                                    .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 2)
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
+                Text(Self.tabTitles[index]).tag(index)
             }
         }
-        .padding(4)
-        .background(Color.primary.opacity(0.06), in: Capsule())
+        .pickerStyle(.segmented)
+        .labelsHidden()
     }
 
     // MARK: - 场地预约
@@ -211,16 +193,10 @@ struct GymView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                    .background(
-                        selected
-                            ? AnyShapeStyle(settings.accentColor)
-                            : AnyShapeStyle(Color.primary.opacity(0.06)),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
-                    .foregroundStyle(selected ? Color.white : Color.primary)
+                    .frame(minHeight: 40)
                 }
-                .buttonStyle(WKPressStyle())
+                .wkNativeButtonStyle(prominent: selected)
+                .tint(settings.accentColor)
             }
         }
         .padding(.vertical, 2)
@@ -280,7 +256,7 @@ struct GymView: View {
             .padding(.vertical, 12)
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(WKPressStyle())
+        .buttonStyle(.plain)
     }
 
     // MARK: - 我的预约
@@ -347,7 +323,7 @@ struct GymView: View {
                 }
             }
         }
-        .buttonStyle(WKPressStyle())
+        .buttonStyle(.plain)
     }
 
     // MARK: - 日期文案
@@ -621,7 +597,7 @@ struct GymBookingFlowSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(WKPalette.plainCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                .buttonStyle(WKPressStyle())
+                .buttonStyle(.plain)
                 .disabled(store.booking)
             }
         }
@@ -698,19 +674,17 @@ struct GymBookingFlowSheet: View {
                     if store.booking {
                         ProgressView()
                             .controlSize(.small)
-                            .tint(settings.onAccentColor)
                     }
                     Text(store.booking ? "提交中…" : "确认预约")
                         .wkFont(size: 16, weight: .semibold)
                 }
-                .foregroundStyle(settings.onAccentColor)
                 .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background(settings.accentColor.gradient, in: Capsule())
+                .frame(minHeight: 32)
             }
-            .buttonStyle(WKPressStyle())
+            .wkNativeButtonStyle(prominent: true)
+            .controlSize(.large)
+            .tint(settings.accentColor)
             .disabled(store.booking)
-            .opacity(store.booking ? 0.7 : 1)
             .padding(.top, 4)
 
             Button {
@@ -718,12 +692,11 @@ struct GymBookingFlowSheet: View {
             } label: {
                 Text("取消")
                     .wkFont(size: 16, weight: .semibold)
-                    .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .background(Color.primary.opacity(0.06), in: Capsule())
+                    .frame(minHeight: 32)
             }
-            .buttonStyle(WKPressStyle())
+            .wkNativeButtonStyle(prominent: false)
+            .controlSize(.large)
             .disabled(store.booking)
         }
     }
@@ -807,14 +780,12 @@ private struct GymVenueCard: View {
                         Text("选择时段")
                             .wkFont(size: 14, weight: .medium)
                     }
-                    .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(minHeight: 30)
                 }
-                .buttonStyle(WKPressStyle())
+                .wkNativeButtonStyle(prominent: false)
+                .tint(settings.accentColor)
                 .disabled(!enabled)
-                .opacity(enabled ? 1 : 0.5)
                 .padding(.top, 8)
             }
         }

@@ -79,13 +79,12 @@ struct TodayView: View {
                     Button(action: addTodo) {
                         Image(systemName: "plus")
                             .wkFont(size: 16, weight: .semibold)
-                            .foregroundStyle(settings.onAccentColor)
-                            .frame(width: 40, height: 40)
-                            .background(settings.accentColor, in: Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+                    .tint(settings.accentColor)
                     .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .opacity(draft.trimmingCharacters(in: .whitespaces).isEmpty ? 0.4 : 1)
                 }
 
                 if todos.items.isEmpty {

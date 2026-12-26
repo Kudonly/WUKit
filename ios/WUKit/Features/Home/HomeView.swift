@@ -24,7 +24,7 @@ struct HomeView: View {
                                 RoundedRectangle(cornerRadius: WK.cardRadius, style: .continuous)
                             )
                     }
-                    .buttonStyle(WKPressStyle())
+                    .buttonStyle(.plain)
                 }
 
                 if settings.commonTools.isEmpty {

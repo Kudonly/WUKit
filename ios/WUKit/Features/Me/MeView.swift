@@ -322,20 +322,15 @@ struct MeView: View {
         Button {
             confirmLogout = true
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "rectangle.portrait.and.arrow.right")
-                    .wkFont(size: 15, weight: .semibold)
-                Text("退出登录")
-                    .wkFont(size: 16, weight: .semibold)
-            }
-            .foregroundStyle(.red)
-            .frame(maxWidth: .infinity)
-            .frame(height: 48)
-            .background(Color.red.opacity(0.14), in: Capsule())
+            Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
+                .wkFont(size: 16, weight: .semibold)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 32)
         }
-        .buttonStyle(WKPressStyle())
+        .wkNativeButtonStyle(prominent: false)
+        .controlSize(.large)
+        .tint(.red)
         .disabled(auth.loggingOut)
-        .opacity(auth.loggingOut ? 0.5 : 1)
     }
 
     // MARK: - 头像

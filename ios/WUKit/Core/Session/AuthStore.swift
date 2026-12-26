@@ -43,6 +43,46 @@ enum Keychain {
     }
 }
 
+/// 首次启动清理：UserDefaults 会随卸载清空，用它判断是不是全新安装。
+/// 卸载重装时 Keychain 里的旧密码仍然存在，这里在首个页面读取前删掉，
+/// 保证重装后的原始状态没有任何凭据；正常使用时不会触发。
+enum WKFirstLaunchCleanup {
+    private static let flag = "wk.install.initialized"
+    private static let knownKeys = [
+        "wk.appearance.themeMode",
+        "wk.appearance.wallpaper",
+        "wk.appearance.cardStyle",
+        "wk.appearance.textScale",
+        "wk.layout.common",
+        "wk.layout.more",
+        "wk.schedule.smartWeekend",
+        "wk.profile.demoMode",
+        "wk.auth.account",
+        "wk.auth.loggedOut",
+        "wk.auth.cookies",
+        "wk.auth.profile",
+        "wk.lxt.account",
+        "wk.lxt.remember",
+        "wk.update.lastAutoCheck"
+    ]
+
+    static func run() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: flag) else { return }
+        // 已有旧版本设置或登录痕迹说明是覆盖升级，保留用户凭据；
+        // 全新安装 / 卸载重装时 UserDefaults 为空，才清掉 Keychain 残留密码。
+        let isUpgrade = knownKeys.contains { defaults.object(forKey: $0) != nil }
+        if !isUpgrade {
+            Keychain.delete("wk.auth.password")
+            Keychain.delete("wk.lxt.password")
+            defaults.removeObject(forKey: "wk.auth.account")
+            defaults.removeObject(forKey: "wk.lxt.account")
+            defaults.removeObject(forKey: "wk.lxt.remember")
+        }
+        defaults.set(true, forKey: flag)
+    }
+}
+
 /// 统一身份认证会话。页面只读 `profile` / `loggedIn`，登录细节都收在这里。
 @Observable
 final class AuthStore {

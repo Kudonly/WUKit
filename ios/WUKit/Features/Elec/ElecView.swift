@@ -171,12 +171,10 @@ struct ElecView: View {
                     } label: {
                         Text("充值")
                             .wkFont(size: 14, weight: .semibold)
-                            .foregroundStyle(settings.onAccentColor)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(settings.accentColor, in: Capsule())
                     }
-                    .buttonStyle(WKPressStyle())
+                    .wkNativeButtonStyle(prominent: true)
+                    .controlSize(.small)
+                    .tint(settings.accentColor)
                     .disabled(!store.canQuery)
                 }
 
@@ -528,14 +526,10 @@ struct ElecPaySheet: View {
                                     Text("\(value) 元")
                                         .wkFont(size: 15, weight: .semibold)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 44)
-                                        .background(
-                                            amount == value ? settings.accentColor : Color.primary.opacity(0.06),
-                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        )
-                                        .foregroundStyle(amount == value ? Color.white : Color.primary)
+                                        .frame(minHeight: 30)
                                 }
-                                .buttonStyle(.plain)
+                                .wkNativeButtonStyle(prominent: amount == value)
+                                .tint(settings.accentColor)
                             }
                         }
 

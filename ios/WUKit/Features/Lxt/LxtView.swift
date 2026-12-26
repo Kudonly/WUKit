@@ -118,21 +118,15 @@ struct LxtView: View {
                 passwordField
                     .padding(.top, 12)
 
-                Button {
-                    store.rememberPassword.toggle()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: store.rememberPassword ? "checkmark.square.fill" : "square")
-                            .wkFont(size: 18)
-                            .foregroundStyle(store.rememberPassword ? settings.accentColor : .secondary)
-                        Text("记住密码")
-                            .wkFont(size: 14)
-                            .foregroundStyle(.primary)
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
+                Toggle(isOn: Binding(
+                    get: { store.rememberPassword },
+                    set: { store.rememberPassword = $0 }
+                )) {
+                    Text("记住密码")
+                        .wkFont(size: 14)
+                        .foregroundStyle(.primary)
                 }
-                .buttonStyle(.plain)
+                .tint(settings.accentColor)
                 .padding(.top, 10)
                 .disabled(store.loginBusy)
 
@@ -195,19 +189,17 @@ struct LxtView: View {
                         if store.loginBusy {
                             ProgressView()
                                 .controlSize(.small)
-                                .tint(settings.onAccentColor)
                         }
                         Text(store.loginBusy ? "登录中…" : "登录")
                             .wkFont(size: 16, weight: .semibold)
                     }
-                    .foregroundStyle(settings.onAccentColor)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(settings.accentColor.gradient, in: Capsule())
+                    .frame(minHeight: 32)
                 }
-                .buttonStyle(WKPressStyle())
+                .wkNativeButtonStyle(prominent: true)
+                .controlSize(.large)
+                .tint(settings.accentColor)
                 .disabled(store.loginBusy)
-                .opacity(store.loginBusy ? 0.7 : 1)
                 .padding(.top, 20)
 
                 Text("密码仅用于向热水平台换取登录凭证；勾选记住密码后使用系统密钥库加密保存在本机。")
@@ -313,7 +305,6 @@ struct LxtView: View {
                         if store.valveOpening {
                             ProgressView()
                                 .controlSize(.small)
-                                .tint(settings.onAccentColor)
                             Text("正在开阀…")
                                 .wkFont(size: 16, weight: .semibold)
                         } else {
@@ -323,14 +314,13 @@ struct LxtView: View {
                                 .wkFont(size: 16, weight: .semibold)
                         }
                     }
-                    .foregroundStyle(settings.onAccentColor)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .background(settings.accentColor.gradient, in: Capsule())
+                    .frame(minHeight: 32)
                 }
-                .buttonStyle(WKPressStyle())
+                .wkNativeButtonStyle(prominent: true)
+                .controlSize(.large)
+                .tint(settings.accentColor)
                 .disabled(!remoteSupported || store.valveOpening || store.valveChecking)
-                .opacity(remoteSupported && !store.valveOpening && !store.valveChecking ? 1 : 0.5)
                 .padding(.top, 12)
 
                 if store.valveChecking {
@@ -415,12 +405,10 @@ private struct BalanceTitle: View {
             Button(action: onEdit) {
                 Text("修改")
                     .wkFont(size: 13, weight: .medium)
-                    .foregroundStyle(settings.accentColor)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(settings.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .wkNativeButtonStyle(prominent: false)
+            .controlSize(.small)
+            .tint(settings.accentColor)
         }
     }
 }
@@ -630,7 +618,7 @@ struct LxtBindSheet: View {
             .padding(.vertical, 18)
             .background(WKPalette.plainCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(WKPressStyle())
+        .buttonStyle(.plain)
     }
 
     private func optionCard(_ node: LxtAreaNode) -> some View {
@@ -657,7 +645,7 @@ struct LxtBindSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(WKPalette.plainCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(WKPressStyle())
+        .buttonStyle(.plain)
     }
 
     private func selectedRoomCard(_ room: LxtAreaNode) -> some View {
@@ -720,14 +708,13 @@ struct LxtBindSheet: View {
             } label: {
                 Text("确认绑定")
                     .wkFont(size: 16, weight: .semibold)
-                    .foregroundStyle(settings.onAccentColor)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background(settings.accentColor.gradient, in: Capsule())
+                    .frame(minHeight: 32)
             }
-            .buttonStyle(WKPressStyle())
+            .wkNativeButtonStyle(prominent: true)
+            .controlSize(.large)
+            .tint(settings.accentColor)
             .disabled(!canConfirm)
-            .opacity(canConfirm ? 1 : 0.45)
             .padding(.top, 12)
         }
         .padding(16)

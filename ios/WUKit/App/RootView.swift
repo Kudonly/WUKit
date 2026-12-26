@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// 原生壳：全屏壁纸 + 三个各自独立的 NavigationStack。
-/// 不用系统 TabView：底栏在根页面内绘制，进入二级页时随首页一起滑走，
-/// 任何二级页面都不会再露出底栏。
+/// 原生壳：系统 TabView（iOS 26 起底栏就是液态玻璃）+ 全屏壁纸。
 struct RootView: View {
     @State private var settings = AppSettings.shared
     @State private var tab: AppTab = .home
@@ -18,27 +16,31 @@ struct RootView: View {
         ZStack {
             WKWallpaperBackground()
 
-            ForEach(AppTab.allCases) { item in
-                let active = tab == item
-                NavigationStack {
-                    rootView(item)
-                        .safeAreaInset(edge: .bottom, spacing: 0) {
-                            WKBottomBar(selection: tab) { next in
-                                withAnimation(.easeInOut(duration: 0.18)) {
-                                    tab = next
-                                }
-                            }
-                        }
+            TabView(selection: $tab) {
+                Tab(AppTab.home.title, systemImage: AppTab.home.symbol, value: AppTab.home) {
+                    NavigationStack {
+                        HomeView()
+                    }
                 }
-                .opacity(active ? 1 : 0)
-                .allowsHitTesting(active)
-                .zIndex(active ? 1 : 0)
+
+                Tab(AppTab.more.title, systemImage: AppTab.more.symbol, value: AppTab.more) {
+                    NavigationStack {
+                        MoreView()
+                    }
+                }
+
+                Tab(AppTab.me.title, systemImage: AppTab.me.symbol, value: AppTab.me) {
+                    NavigationStack {
+                        MeView()
+                    }
+                }
             }
+            .tint(settings.accentColor)
+            .wkTabBarMinimizeOnScroll()
         }
         .environment(settings)
         .environment(\.wkFontScale, scale)
         .preferredColorScheme(settings.themeMode.colorScheme)
-        .tint(Color.primary)
         .task {
             // 启动后自动检查更新：开关关闭 / 24 小时内查过 / 该版本点过「稍后」都静默跳过。
             if autoUpdateOutcome == nil {
@@ -83,16 +85,6 @@ struct RootView: View {
         }
         return ""
     }
-
-    @ViewBuilder
-    private func rootView(_ item: AppTab) -> some View {
-        switch item {
-        case .home: HomeView()
-        case .more: MoreView()
-        case .me: MeView()
-        }
-    }
-
 }
 
 #Preview {

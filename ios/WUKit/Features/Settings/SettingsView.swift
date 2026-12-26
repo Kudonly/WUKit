@@ -41,6 +41,7 @@ struct SettingsView: View {
         .scrollIndicators(.hidden)
         .navigationTitle("设置")
         .toolbarTitleDisplayMode(.inlineLarge)
+        .wkFullScreenDetail()
         .alert(outcomeTitle, isPresented: outcomePresented) {
             if case let .available(latest, _, url)? = outcome {
                 Button("前往下载") {
@@ -79,7 +80,7 @@ struct SettingsView: View {
                 }
             }
         }
-        .buttonStyle(WKPressStyle())
+        .buttonStyle(.plain)
     }
 
     private var updateCard: some View {
@@ -104,7 +105,7 @@ struct SettingsView: View {
                 }
             }
         }
-        .buttonStyle(WKPressStyle())
+        .buttonStyle(.plain)
         .disabled(checkingUpdate)
     }
 
@@ -142,7 +143,7 @@ struct SettingsView: View {
                 }
             }
         }
-        .buttonStyle(WKPressStyle())
+        .buttonStyle(.plain)
     }
 
     private func rowContent<Trailing: View>(
@@ -349,6 +350,7 @@ struct PersonalizationView: View {
         .scrollIndicators(.hidden)
         .navigationTitle("个性化")
         .toolbarTitleDisplayMode(.inlineLarge)
+        .wkFullScreenDetail()
         .onChange(of: photoKey) { _, _ in
             importWallpaper()
         }
@@ -605,15 +607,10 @@ struct PersonalizationView: View {
                     } label: {
                         Text("跟随系统")
                             .wkFont(size: 13, weight: followingSystem ? .medium : .regular)
-                            .foregroundStyle(followingSystem ? settings.onAccentColor : Color.secondary)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 38)
-                            .background(
-                                followingSystem ? settings.accentColor : Color.primary.opacity(0.08),
-                                in: Capsule()
-                            )
                     }
-                    .buttonStyle(.plain)
+                    .wkNativeButtonStyle(prominent: followingSystem)
+                    .controlSize(.small)
+                    .tint(settings.accentColor)
                 }
 
                 HStack {
@@ -677,7 +674,7 @@ struct PersonalizationView: View {
                 }
             }
         }
-        .buttonStyle(WKPressStyle())
+        .buttonStyle(.plain)
     }
 
     // MARK: 其他
@@ -756,17 +753,9 @@ private struct PaletteSchemePickerSheet: View {
             }
             .scrollIndicators(.hidden)
 
-            Button {
+            WKProminentButton(title: "完成") {
                 dismiss()
-            } label: {
-                Text("完成")
-                    .wkFont(size: 16, weight: .semibold)
-                    .foregroundStyle(settings.onAccentColor)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(settings.accentColor.gradient, in: Capsule())
             }
-            .buttonStyle(WKPressStyle())
             .padding(.bottom, 8)
         }
         .padding(.horizontal, 20)
