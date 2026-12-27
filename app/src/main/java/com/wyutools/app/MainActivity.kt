@@ -172,7 +172,6 @@ import com.wyutools.app.ui.SettingsScreen
 import com.wyutools.app.ui.PersonalizationScreen
 import com.wyutools.app.ui.ExperimentalScreen
 import com.wyutools.app.ui.TodayScreen
-import com.wyutools.app.ui.WyuLaunchSplash
 import com.wyutools.app.ui.WyuCardTheme
 import com.wyutools.app.ui.WyuDefaultMotionSpeed
 import com.wyutools.app.ui.WyuMotion
@@ -280,9 +279,6 @@ class MainActivity : ComponentActivity() {
                         initialRoute = initialRoute,
                         onExit = { finish() },
                     )
-                    // The page composes and the wallpaper decodes in parallel;
-                    // this mask covers the wait and fades out per AOSP.
-                    WyuLaunchSplash()
                 }
             }
         }
