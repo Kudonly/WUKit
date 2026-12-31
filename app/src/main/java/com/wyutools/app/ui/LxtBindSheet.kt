@@ -36,6 +36,8 @@ import com.wyutools.app.lxt.LxtApi
 import com.wyutools.app.lxt.LxtViewModel
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.glass.LocalControlLensBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
@@ -152,9 +154,12 @@ internal fun LxtBindSheet(
                 }
             },
         ) {
+            val wyuSheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
             CompositionLocalProvider(
-                LocalWyuSolidButtons provides true,
-                LocalGlassAppearance provides originalGlassAppearance,
+                                LocalGlassAppearance provides originalGlassAppearance,
+                                LocalGlassBackdrop provides wyuSheetBackdrop,
+                                LocalBlurBackdrop provides wyuSheetBackdrop,
+                                LocalWyuCardGlassBackdrop provides null,
             ) {
                 val sheetPadding = LocalGlasmioSheetContentPadding.current
                 val stateReady = ui.bindLevel == level && ui.bindPath.size == level

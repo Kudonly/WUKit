@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.lerp
@@ -46,6 +47,7 @@ import com.kyant.capsule.ContinuousRoundedRectangle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.core.LocalGlassContentColor
@@ -56,9 +58,11 @@ import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.LocalGlassSamplingScaleMultiplier
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCanvasBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetDarkBackground
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetOpaqueBackground
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioTextField
@@ -358,10 +362,12 @@ fun Card(
     // 垫在半透明纯色玻璃面下方；模糊位图按壁纸/亮度/尺寸缓存，逐卡只裁自己
     // 那一块，和玻璃卡片一样不做逐卡逐帧的实时采样，见 WyuDefaultCardBlur.kt。
     // 「默认」壁纸的普通卡片仍走 demo 纯色卡分支，不在此列。
+    // 预设壁纸（默认/晨雾）的卡片统一强制纯色块，不再烘焙/绘制模糊壁纸；
+    // 只有自定义照片壁纸的默认主题才走模糊玻璃卡片。
     val cardBlurBackdrop = rememberWyuDefaultCardBlurBackdrop(
         enabled = solidGlass && !forceSolid && !sheetPureCards &&
             cardTheme == WyuCardTheme.Default &&
-            wallpaper != WyuWallpaper.Default,
+            wallpaper == WyuWallpaper.Custom,
     )
     val blurredSolid = cardBlurBackdrop != null
     // 取色固定、只跟壁纸/深浅/customTint 走，remember 缓存避免每次重组重算。
@@ -413,44 +419,38 @@ fun Card(
     }
     val tap: (() -> Unit)? = if (onClick != null) hapticClick(action = onClick) else null
     val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
-    // 静态模糊壁纸按「页内坐标」裁块而不是根窗口坐标：左右转场滑动时页面根与卡片
-    // 一起平移，相减后页内坐标纹丝不动，模糊底固定在卡片预定位置随卡片一起移动，
-    // 和页面内实际壁纸背景的运动逻辑一致（转场里还会被 WyuTransitionFreeze 冻结）。
-    val pageContentCoordinates = LocalWyuPageContentCoordinates.current
-    val blurCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    var blurOrigin by remember { mutableStateOf(Offset.Zero) }
-    val cardModifier = if (blurredSolid) {
-        modifier
-            .onGloballyPositioned { coords ->
-                blurCoordinates[0] = coords
-                val page = pageContentCoordinates?.value?.takeIf { it.isAttached }
-                val origin = if (page != null && coords.isAttached) {
-                    page.localPositionOf(coords, Offset.Zero)
-                } else if (coords.isAttached) {
-                    coords.positionInRoot()
-                } else {
-                    blurOrigin
-                }
-                if (origin != blurOrigin) blurOrigin = origin
-            }
-            .clip(shape)
-            .wyuCardBlurLayer(cardBlurBackdrop) {
-                // 读 blurOrigin 让页内位置变化（滚动/落定）触发重绘；实际裁块在绘制
-                // 时按当前布局坐标实时换算，避免 onGloballyPositioned 回调先后造成
-                // 一帧错位，左右转场中该值恒定所以不会逐帧重绘。
-                val saved = blurOrigin
-                val coords = blurCoordinates[0]
-                val page = pageContentCoordinates?.value
-                if (coords != null && coords.isAttached && page != null && page.isAttached) {
-                    page.localPositionOf(coords, Offset.Zero)
-                } else {
-                    saved
-                }
-            }
-    } else {
-        modifier
-    }
     val solidSurfaceColor = solidColor ?: customTint ?: baseContainer
+    // 自定义照片壁纸 + 默认主题：直接画「预模糊位图 + 半透明玻璃面层」，
+    // 不走 GlassSurface 材质模拟，也不创建 graphicsLayer 圆角裁剪。
+    if (blurredSolid && cardBlurBackdrop != null) {
+        val blurTintAlpha = if (customTint != null) {
+            if (dark) 0.66f else 0.58f
+        } else {
+            if (dark) 0.46f else 0.54f
+        }
+        val sheen = remember(dark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = if (dark) 0.075f else 0.20f),
+                    Color.Transparent,
+                ),
+            )
+        }
+        WyuBlurredDefaultCard(
+            modifier = modifier,
+            shape = shape,
+            backdrop = cardBlurBackdrop,
+            tintColor = solidSurfaceColor.copy(alpha = blurTintAlpha),
+            sheen = sheen,
+            contentColor = colors.contentColor,
+            insideMargin = insideMargin,
+            onClick = tap,
+            pageContentCoordinates = LocalWyuPageContentCoordinates.current,
+            content = content,
+        )
+        return
+    }
+    val cardModifier = modifier
     // 普通 sheet 内的卡片：直接纯色卡片（无纯色玻璃、无阴影、无 GlassSurface），
     // 浅色白、深色比 sheet 背景浅一档。常用卡片/洗澡/体育馆预约 sheet 不设标记。
     if (sheetPureCardColor != null) {
@@ -465,11 +465,11 @@ fun Card(
         )
         return
     }
-    // 只有 demo 风格「默认」壁纸的普通卡片直接画纯色、完全不创建 GlassSurface。
-    // 「晨雾」以及自定义照片下的「默认」主题保留纯色玻璃：继续走下面
-    // solidGlass 的 GlassSurface(RegularMedium, sampleBackdrop=false)。
-    // 但 sheet 作用域(forceSolid=true)的卡片不跳这一步，统一走实色玻璃配方。
-    if (cardTheme == WyuCardTheme.Default && wallpaper == WyuWallpaper.Default &&
+    // 预设壁纸（默认与晨雾）的普通卡片一律直接画纯色块，完全不创建 GlassSurface，
+    // 也不做模糊背景；自定义照片壁纸的「默认」主题仍保留模糊玻璃卡片。
+    // sheet 作用域(forceSolid=true)的卡片不跳这一步，统一走实色配方。
+    if (wallpaper != WyuWallpaper.Custom &&
+        cardTheme == WyuCardTheme.Default &&
         liveBackdrop == null && onLongPress == null && !forceSolid
     ) {
         WyuSolidDefaultCard(
@@ -495,6 +495,14 @@ fun Card(
     // is actually live. A plain dynamic card no longer records a lens layer.
     val exportCardLens = glassChildren && !solidGlass
     val cardLensBackdrop = if (exportCardLens) rememberLayerBackdrop() else null
+    // Sheet 内的实色玻璃卡（如洗澡绑定 sheet 的已选宿舍卡）也没有导出的卡片表面，
+    // 卡内按钮会采样 sheet 窗口的壁纸；用卡片纯色面生成本地 backdrop 供子控件采样。
+    val inSheetScope = LocalGlasmioSheetOpaqueBackground.current
+    val sheetSolidCardBackdrop = if (inSheetScope && solidGlass) {
+        rememberCanvasBackdrop(solidSurfaceColor)
+    } else {
+        null
+    }
     // 通透档遵循旧液态玻璃通透档：保持 RegularMedium 的底色/折射，
     // 不切到完全透明的 NavigationGlassMaterial.Clear。
     val cardMaterial = NavigationGlassMaterial.RegularMedium
@@ -566,10 +574,11 @@ fun Card(
             contentAlignment = Alignment.TopStart,
             exportedBackdrop = cardLensBackdrop,
         ) {
-            if (cardLensBackdrop != null) {
+            val childBackdrop = cardLensBackdrop ?: sheetSolidCardBackdrop
+            if (childBackdrop != null) {
                 CompositionLocalProvider(
-                    LocalGlassBackdrop provides cardLensBackdrop,
-                    LocalBlurBackdrop provides cardLensBackdrop,
+                    LocalGlassBackdrop provides childBackdrop,
+                    LocalBlurBackdrop provides childBackdrop,
                 ) {
                     Column(modifier = Modifier.padding(insideMargin), content = content)
                 }
@@ -662,6 +671,12 @@ fun Button(
         CompositionLocalProvider(
             LocalContentColor provides contentTint,
             LocalGlassContentColor provides contentTint,
+            LocalWyuGlassButton provides !solidGlass,
+            LocalTextStyle provides if (solidGlass) {
+                LocalTextStyle.current
+            } else {
+                LocalTextStyle.current.copy(shadow = WyuGlassButtonTextShadow)
+            },
         ) {
             content()
         }
@@ -684,7 +699,16 @@ fun TextButton(
         navigationSurfaceColor = solidTint,
         sampleBackdrop = solidTint == null,
     ) {
-        Text(text)
+        if (solidTint == null) {
+            CompositionLocalProvider(
+                LocalWyuGlassButton provides true,
+                LocalTextStyle provides LocalTextStyle.current.copy(shadow = WyuGlassButtonTextShadow),
+            ) {
+                Text(text)
+            }
+        } else {
+            Text(text)
+        }
     }
 }
 

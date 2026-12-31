@@ -40,6 +40,8 @@ import com.wyutools.app.plan.StudyPlanUiState
 import com.wyutools.app.plan.StudyPlanViewModel
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.glass.LocalControlLensBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
@@ -285,10 +287,13 @@ private fun PlanTermSheet(
                 }
             },
         ) {
+            val wyuSheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
             CompositionLocalProvider(
                 LocalWyuSheetPureCards provides true,
-                LocalWyuSolidButtons provides true,
-                LocalGlassAppearance provides originalGlassAppearance,
+                LocalGlassBackdrop provides wyuSheetBackdrop,
+                LocalBlurBackdrop provides wyuSheetBackdrop,
+                LocalWyuCardGlassBackdrop provides null,
+                                LocalGlassAppearance provides originalGlassAppearance,
             ) {
                 val sheetPadding = LocalGlasmioSheetContentPadding.current
                 LazyColumn(

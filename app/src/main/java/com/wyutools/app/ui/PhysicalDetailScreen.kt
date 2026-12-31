@@ -31,6 +31,8 @@ import com.wyutools.app.academics.PhysicalItem
 import com.wyutools.app.academics.PhysicalTest
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.glass.LocalControlLensBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetOpaqueBackground
@@ -109,10 +111,13 @@ internal fun PhysicalDetailSheet(
         ) {
         if (test == null) return@GlasmioBottomSheet
         // 按钮保持纯色，内容恢复原 appearance（工具栏按钮走原来的玻璃外观）。
+        val wyuSheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
         CompositionLocalProvider(
             LocalWyuSheetPureCards provides true,
-                LocalWyuSolidButtons provides true,
-            LocalGlassAppearance provides originalGlassAppearance,
+            LocalGlassBackdrop provides wyuSheetBackdrop,
+            LocalBlurBackdrop provides wyuSheetBackdrop,
+            LocalWyuCardGlassBackdrop provides null,
+                            LocalGlassAppearance provides originalGlassAppearance,
         ) {
             val sheetPadding = LocalGlasmioSheetContentPadding.current
             LazyColumn(

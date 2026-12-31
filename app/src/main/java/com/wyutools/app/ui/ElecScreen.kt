@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.glass.LocalControlLensBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetOpaqueBackground
@@ -735,10 +737,13 @@ private fun RechargeRecordSheet(
                 }
             },
         ) {
+            val wyuSheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
             CompositionLocalProvider(
                 LocalWyuSheetPureCards provides true,
-                LocalWyuSolidButtons provides true,
-                LocalGlassAppearance provides originalGlassAppearance,
+                LocalGlassBackdrop provides wyuSheetBackdrop,
+                LocalBlurBackdrop provides wyuSheetBackdrop,
+                LocalWyuCardGlassBackdrop provides null,
+                                LocalGlassAppearance provides originalGlassAppearance,
             ) {
                 val sheetPadding = LocalGlasmioSheetContentPadding.current
                 Column(
@@ -975,10 +980,13 @@ private fun RechargeDialog(
         ) {
         // sheet 是独立窗口，里面的按钮一律走纯色玻璃（含自定义壁纸），
         // 避免跨窗口实时采样出诡异颜色。
+        val wyuSheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
         CompositionLocalProvider(
             LocalWyuSheetPureCards provides true,
-                LocalWyuSolidButtons provides true,
-            LocalGlassAppearance provides originalGlassAppearance,
+            LocalGlassBackdrop provides wyuSheetBackdrop,
+            LocalBlurBackdrop provides wyuSheetBackdrop,
+            LocalWyuCardGlassBackdrop provides null,
+                            LocalGlassAppearance provides originalGlassAppearance,
         ) {
             val sheetPadding = LocalGlasmioSheetContentPadding.current
             Column(

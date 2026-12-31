@@ -140,7 +140,7 @@ fun SettingsScreen(
                 text = "关于",
                 insideMargin = PaddingValues(horizontal = WyuTextInset, vertical = 8.dp),
             )
-            Card(
+            Card(insideMargin = PaddingValues(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -182,7 +182,7 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Card(
+            Card(insideMargin = PaddingValues(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -212,7 +212,7 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Card(
+            Card(insideMargin = PaddingValues(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -276,7 +276,7 @@ private fun SettingsNavCard(
     summary: String,
     onClick: () -> Unit,
 ) {
-    Card(
+    Card(insideMargin = PaddingValues(8.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
@@ -350,7 +350,7 @@ fun ExperimentalScreen(
             )
             // HDR 效果与 demo 同一套策略：只在运行时着色器可用时允许开启；
             // 写入偏好后重建 Activity，让窗口在 onCreate 里切到 HDR 输出模式。
-            Card(
+            Card(insideMargin = PaddingValues(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -531,7 +531,7 @@ fun PersonalizationScreen(
                 text = "外观",
                 insideMargin = PaddingValues(horizontal = WyuTextInset, vertical = 8.dp),
             )
-            Card(
+            Card(insideMargin = PaddingValues(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -569,7 +569,7 @@ fun PersonalizationScreen(
             Spacer(Modifier.height(12.dp))
             if (selected == WyuWallpaper.Custom) {
             // 主题只对自定义照片壁纸开放；默认壁纸固定使用默认主题，不显示主题设置。
-            Card(
+            Card(insideMargin = PaddingValues(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -608,7 +608,7 @@ fun PersonalizationScreen(
             Spacer(Modifier.height(12.dp))
             }
             Spacer(Modifier.height(12.dp))
-            Card(
+            Card(insideMargin = PaddingValues(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -683,7 +683,7 @@ fun PersonalizationScreen(
             }
             Spacer(Modifier.height(12.dp))
             // 取色方案对默认与液态玻璃主题同样生效：壁纸种子重映射强调色。
-            Card(
+            Card(insideMargin = PaddingValues(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -732,7 +732,7 @@ fun PersonalizationScreen(
                 text = "其他",
                 insideMargin = PaddingValues(horizontal = WyuTextInset, vertical = 8.dp),
             )
-            Card(
+            Card(insideMargin = PaddingValues(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -1037,7 +1037,7 @@ private fun CustomBrightnessCard(
     brightness: Float,
     onChange: (Float) -> Unit,
 ) {
-    Card(
+    Card(insideMargin = PaddingValues(8.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),

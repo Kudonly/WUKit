@@ -27,15 +27,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -44,11 +49,16 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.core.LocalGlassContentColor
 import io.github.neoruaa.glasmio.core.normalizeGlassDiffusion
+import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCanvasBackdrop
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetOpaqueBackground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -362,6 +372,112 @@ internal fun WyuBlurGlassCard(
 
 
 /**
+ * 自定义照片壁纸 + 默认主题的模糊玻璃卡片：直接绘制预模糊壁纸 + 纯色玻璃面层
+ * （含顶部柔光），不创建 GlassSurface 材质，也不使用 graphicsLayer 圆角裁剪。
+ * 圆角在 drawWithCache 里用预生成路径裁剪，滚动时只重绘图片位置与面层，成本
+ * 从全卡片材质着色器降为一次纹理绘制 + 一次纯色覆盖。
+ */
+@Composable
+internal fun WyuBlurredDefaultCard(
+    modifier: Modifier,
+    shape: Shape,
+    backdrop: WyuBlurCardBackdrop,
+    tintColor: Color,
+    sheen: Brush,
+    contentColor: Color,
+    insideMargin: PaddingValues,
+    onClick: (() -> Unit)?,
+    pageContentCoordinates: WyuPageContentCoordinates?,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val tapModifier = if (onClick != null) {
+        Modifier.clickable(
+            interactionSource = null,
+            indication = null,
+            onClick = onClick,
+        )
+    } else {
+        Modifier
+    }
+    val blurCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    var blurOrigin by remember { mutableStateOf(Offset.Zero) }
+    Box(
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                blurCoordinates[0] = coords
+                val page = pageContentCoordinates?.value?.takeIf { it.isAttached }
+                val origin = if (page != null && coords.isAttached) {
+                    page.localPositionOf(coords, Offset.Zero)
+                } else if (coords.isAttached) {
+                    coords.positionInRoot()
+                } else {
+                    blurOrigin
+                }
+                if (origin != blurOrigin) blurOrigin = origin
+            }
+            .then(tapModifier)
+            .drawWithCache {
+                val path = shape.createOutlinePath(size, layoutDirection, this)
+                val image = backdrop.image
+                val scaleX = backdrop.scaleX
+                val scaleY = backdrop.scaleY
+                onDrawBehind {
+                    if (image.width <= 0 || image.height <= 0 ||
+                        size.width <= 0f || size.height <= 0f ||
+                        scaleX <= 0f || scaleY <= 0f
+                    ) {
+                        return@onDrawBehind
+                    }
+                    // 始终读取 blurOrigin 状态：离屏项首次布局/滚动进入时坐标更新会
+                    // 触发这里重绘，避免模糊层停留在无效坐标导致模糊消失。
+                    val saved = blurOrigin
+                    val coords = blurCoordinates[0]
+                    val page = pageContentCoordinates?.value
+                    val point = if (coords != null && coords.isAttached &&
+                        page != null && page.isAttached
+                    ) {
+                        page.localPositionOf(coords, Offset.Zero)
+                    } else {
+                        saved
+                    }
+                    clipPath(path) {
+                        withTransform({
+                            translate(-point.x, -point.y)
+                            scale(1f / scaleX, 1f / scaleY, pivot = Offset.Zero)
+                        }) {
+                            drawImage(
+                                image = image,
+                                dstOffset = IntOffset.Zero,
+                                dstSize = IntSize(image.width, image.height),
+                                filterQuality = FilterQuality.Medium,
+                            )
+                        }
+                        drawRect(color = tintColor)
+                        drawRect(brush = sheen)
+                    }
+                }
+            },
+        contentAlignment = Alignment.TopStart,
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides contentColor,
+            LocalGlassContentColor provides contentColor,
+        ) {
+            Column(modifier = Modifier.padding(insideMargin), content = content)
+        }
+    }
+}
+
+private fun Shape.createOutlinePath(size: Size, layoutDirection: LayoutDirection, density: Density): Path {
+    val outline = createOutline(size, layoutDirection, density)
+    return when (outline) {
+        is Outline.Generic -> outline.path
+        is Outline.Rounded -> Path().also { it.addRoundRect(outline.roundRect) }
+        is Outline.Rectangle -> Path().also { it.addRect(outline.rect) }
+    }
+}
+
+/**
  * 默认壁纸 + 默认主题的卡片：参考 demo 的 GlasmioCard，只画不透明 elevatedBackground
  * 纯色（浅色白 / 深色 #1C1C1E）和圆角。没有 GlassSurface、背景采样、柔光或描边。
  */
@@ -384,6 +500,11 @@ internal fun WyuSolidDefaultCard(
     } else {
         Modifier
     }
+    // Sheet 内的纯色卡片没有 GlassSurface 导出表面，卡片里的玻璃按钮默认会采样
+    // sheet 窗口的壁纸 backdrop；这里把卡片纯色面作为本地 backdrop 传给子控件，
+    // 让按钮采样卡片本身而不是壁纸。
+    val inSheet = LocalGlasmioSheetOpaqueBackground.current
+    val cardBackdrop = if (inSheet) rememberCanvasBackdrop(color) else null
     Box(
         modifier = modifier
             .clip(shape)
@@ -391,11 +512,22 @@ internal fun WyuSolidDefaultCard(
             .then(tapModifier),
         contentAlignment = Alignment.TopStart,
     ) {
-        CompositionLocalProvider(
-            LocalContentColor provides contentColor,
-            LocalGlassContentColor provides contentColor,
-        ) {
-            Column(modifier = Modifier.padding(insideMargin), content = content)
+        if (cardBackdrop != null) {
+            CompositionLocalProvider(
+                LocalContentColor provides contentColor,
+                LocalGlassContentColor provides contentColor,
+                LocalGlassBackdrop provides cardBackdrop,
+                LocalBlurBackdrop provides cardBackdrop,
+            ) {
+                Column(modifier = Modifier.padding(insideMargin), content = content)
+            }
+        } else {
+            CompositionLocalProvider(
+                LocalContentColor provides contentColor,
+                LocalGlassContentColor provides contentColor,
+            ) {
+                Column(modifier = Modifier.padding(insideMargin), content = content)
+            }
         }
     }
 }

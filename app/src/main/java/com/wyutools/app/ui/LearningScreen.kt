@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wyutools.app.auth.AuthViewModel
 import com.wyutools.app.learning.LearningBlock
@@ -156,12 +157,26 @@ private fun LearningContent(
                         Spacer(Modifier.height(14.dp))
                     }
                 }
-                itemsIndexed(
-                    items = data.blocks,
-                    key = { index, block -> "learning-block-$index-${block.major}" },
-                ) { _, block ->
-                    LearningBlockCard(block)
-                    Spacer(Modifier.height(10.dp))
+                data.blocks.forEachIndexed { blockIndex, block ->
+                    item(key = "learning-block-header-$blockIndex-${block.major}") {
+                        LearningBlockHeader(block, topPadding = if (blockIndex == 0) 0.dp else 6.dp)
+                    }
+                    if (block.requirements.isEmpty()) {
+                        item(key = "learning-block-empty-$blockIndex-${block.major}") {
+                            LearningEmptyRequirementCard()
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = block.requirements,
+                            key = { reqIndex, req ->
+                                "learning-req-$blockIndex-$reqIndex-${req.name}"
+                            },
+                        ) { _, requirement ->
+                            LearningRequirementCard(requirement)
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    }
                 }
             } else {
                 item(key = "learning-empty") {
@@ -238,78 +253,90 @@ private fun LearningEmptyCard() {
 }
 
 @Composable
-private fun LearningBlockCard(block: LearningBlock) {
+private fun LearningBlockHeader(block: LearningBlock, topPadding: Dp = 0.dp) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = topPadding, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.School,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = WyuColorScheme.current.primary,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = block.major.ifBlank { "当前专业" },
+            style = WyuType.headline2,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        block.planType?.let { planType ->
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = planType,
+                style = WyuType.footnote2,
+                color = WyuColorScheme.current.onSurfaceVariantSummary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LearningEmptyRequirementCard() {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WyuCardCornerRadius,
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     ) {
+        Text(
+            text = "暂无学分要求",
+            style = WyuType.footnote1,
+            color = WyuColorScheme.current.onSurfaceVariantSummary,
+        )
+    }
+}
+
+@Composable
+private fun LearningRequirementCard(requirement: com.wyutools.app.learning.LearningRequirement) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = WyuCardCornerRadius,
+        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Outlined.School,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = WyuColorScheme.current.primary,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = block.major.ifBlank { "当前专业" },
-                style = WyuType.headline2,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            block.planType?.let { planType ->
-                Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = planType,
-                    style = WyuType.footnote2,
-                    color = WyuColorScheme.current.onSurfaceVariantSummary,
-                    maxLines = 1,
+                    text = requirement.name,
+                    style = WyuType.body1,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-        }
-        if (block.requirements.isEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "暂无学分要求",
-                style = WyuType.footnote1,
-                color = WyuColorScheme.current.onSurfaceVariantSummary,
-            )
-        } else {
-            block.requirements.forEach { requirement ->
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = requirement.name,
-                            style = WyuType.body1,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "已获得：",
-                                style = WyuType.footnote1,
-                                color = WyuColorScheme.current.onSurfaceVariantSummary,
-                            )
-                            Text(
-                                text = requirement.earned.ifBlank { "—" },
-                                style = WyuType.footnote1,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    LearningRing(
-                        percent = requirement.percent,
-                        label = requirement.percentLabel,
+                    Text(
+                        text = "已获得：",
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
+                    )
+                    Text(
+                        text = requirement.earned.ifBlank { "—" },
+                        style = WyuType.footnote1,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
+            Spacer(Modifier.width(12.dp))
+            LearningRing(
+                percent = requirement.percent,
+                label = requirement.percentLabel,
+            )
         }
     }
 }

@@ -90,10 +90,20 @@ private val WyuDarkTextShadow = Shadow(
     blurRadius = 4f,
 )
 
+/** 透明玻璃按钮文字复用深色主题的文字阴影，浅色玻璃上也能保持轮廓清楚。 */
+internal val WyuGlassButtonTextShadow: Shadow = WyuDarkTextShadow
+
+/** 透明玻璃按钮作用域：浅色模式下也通过文字阴影提高可读性。 */
+internal val LocalWyuGlassButton = staticCompositionLocalOf { false }
+
 @Composable
 @ReadOnlyComposable
 private fun wyuTypeStyle(style: TextStyle): TextStyle =
-    if (LocalWyuDarkTheme.current) style.copy(shadow = WyuDarkTextShadow) else style
+    when {
+        LocalWyuDarkTheme.current -> style.copy(shadow = WyuDarkTextShadow)
+        LocalWyuGlassButton.current -> style.copy(shadow = WyuGlassButtonTextShadow)
+        else -> style
+    }
 
 object WyuType {
     val headline1: TextStyle @Composable @ReadOnlyComposable get() = wyuTypeStyle(IosTypography.title1)

@@ -77,6 +77,8 @@ import com.wyutools.app.schedule.ScheduleViewModel
 import com.wyutools.app.schedule.scheduleWeekdayLabels
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.glass.LocalControlLensBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
@@ -1125,10 +1127,13 @@ internal fun ScheduleCourseDialog(
                 }
             },
         ) {
+            val wyuSheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
             CompositionLocalProvider(
                 LocalWyuSheetPureCards provides true,
-                LocalWyuSolidButtons provides true,
-                LocalGlassAppearance provides originalGlassAppearance,
+                LocalGlassBackdrop provides wyuSheetBackdrop,
+                LocalBlurBackdrop provides wyuSheetBackdrop,
+                LocalWyuCardGlassBackdrop provides null,
+                                LocalGlassAppearance provides originalGlassAppearance,
             ) {
                 val sheetPadding = LocalGlasmioSheetContentPadding.current
                 Column(

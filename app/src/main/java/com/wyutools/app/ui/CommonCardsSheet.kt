@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.glass.LocalControlLensBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
@@ -265,7 +267,7 @@ internal fun CommonCardsSheet(
     }
 
     // 外壳与其它 sheet 同一套规则：不透明纯色外壳，顶栏与外部一致使用原玻璃 appearance，
-    // 内容恢复原玻璃 appearance、按钮纯色、卡片 forceSolidGlass。
+    // 内容恢复原玻璃 appearance、按钮纯色、卡片直接画纯色卡片（无玻璃、无阴影）。
     CompositionLocalProvider(
         LocalGlasmioSheetOpaqueBackground provides true,
         LocalGlassAppearance provides sheetGlassAppearance,
@@ -294,9 +296,13 @@ internal fun CommonCardsSheet(
                 }
             },
         ) {
+            val wyuSheetBackdrop = LocalControlLensBackdrop.current ?: LocalGlassBackdrop.current
             CompositionLocalProvider(
-                LocalWyuSolidButtons provides true,
-                LocalGlassAppearance provides originalGlassAppearance,
+                LocalWyuSheetPureCards provides true,
+                LocalGlassBackdrop provides wyuSheetBackdrop,
+                LocalBlurBackdrop provides wyuSheetBackdrop,
+                LocalWyuCardGlassBackdrop provides null,
+                                LocalGlassAppearance provides originalGlassAppearance,
             ) {
                 val sheetPadding = LocalGlasmioSheetContentPadding.current
                 Box(

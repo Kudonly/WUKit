@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -134,7 +135,7 @@ private fun LoggedOutContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(topPadding))
-        Card(glassChildren = true, modifier = Modifier.fillMaxWidth()) {
+        Card(insideMargin = PaddingValues(8.dp),glassChildren = true, modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -206,20 +207,26 @@ private fun LoggedOutContent(
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Card(insideMargin = PaddingValues(8.dp),modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 InfoRow(
                     icon = Icons.Outlined.School,
                     title = "教务系统",
                     description = "登录后自动建立教务系统会话，可一键打开教务系统。",
                 )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp))
+            }
+        }
+        Card(insideMargin = PaddingValues(8.dp),modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 InfoRow(
                     icon = Icons.Outlined.Lock,
                     title = "隐私说明",
                     description = "勾选记住密码后，密码使用系统密钥库加密保存在本机；不勾选则仅用于本次登录。",
                 )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp))
+            }
+        }
+        Card(insideMargin = PaddingValues(8.dp),modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 InfoRow(
                     icon = Icons.Outlined.VerifiedUser,
                     title = "统一身份认证",
@@ -340,7 +347,7 @@ private fun LoggedInContent(
             } else {
                 stripStudentCardLabel(studentCard?.className) ?: "—"
             }
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(insideMargin = PaddingValues(8.dp),modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -392,22 +399,20 @@ private fun LoggedInContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(18.dp))
-                    HorizontalDivider(color = WyuColorScheme.current.dividerLine)
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        ProfileDatumRow("学号", account)
-                        HorizontalDivider(color = WyuColorScheme.current.dividerLine)
-                        ProfileDatumRow("学院", college)
-                        HorizontalDivider(color = WyuColorScheme.current.dividerLine)
-                        ProfileDatumRow("专业", major)
-                        HorizontalDivider(color = WyuColorScheme.current.dividerLine)
-                        ProfileDatumRow("班级", className)
-                    }
                 }
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ProfileDatumCard("学号", account)
+                ProfileDatumCard("学院", college)
+                ProfileDatumCard("专业", major)
+                ProfileDatumCard("班级", className)
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(insideMargin = PaddingValues(8.dp),modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -531,15 +536,16 @@ private const val DemoMajor = "示例专业"
 private const val DemoClass = "示例班级"
 private const val DemoDept = "示例学院/示例专业"
 
-/** 我的信息竖排单行：左侧类别、右侧内容，内容过长时右对齐换行完整显示。 */
+/** 我的信息独立小卡：左侧类别、右侧内容，内容过长时右对齐换行完整显示。 */
 @Composable
-private fun ProfileDatumRow(label: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 11.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
+private fun ProfileDatumCard(label: String, value: String) {
+    Card(insideMargin = PaddingValues(8.dp),modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
         Text(
             text = label,
             style = WyuType.footnote1,
@@ -555,6 +561,7 @@ private fun ProfileDatumRow(label: String, value: String) {
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1f),
         )
+        }
     }
 }
 
