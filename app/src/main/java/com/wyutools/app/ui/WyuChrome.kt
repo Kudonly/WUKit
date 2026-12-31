@@ -111,11 +111,13 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
@@ -260,7 +262,11 @@ fun WyuPageScaffold(
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val scope = rememberCoroutineScope()
-    val stretchRangePx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    // 上下越界滑动的最大行程：以屏高为基准收一点（0.8×），页面被拉出
+    // 屏幕边缘的范围随之缩小（阻尼曲线最大偏移约为行程的 1/3）。
+    val stretchRangePx = with(density) {
+        configuration.screenHeightDp.dp.toPx() * WyuOverscrollRangeScale
+    }
     val collapseRangePx = with(density) { 64.dp.toPx() }
     val pull = remember(stretchRangePx, collapseRangePx, scope) {
         WyuPagePullState(
@@ -501,6 +507,11 @@ fun WyuPageScaffold(
                 val collapsedHeaderHeight = (topHeight - collapsePx).coerceAtLeast(0).toDp()
 
                 val contentPlaceables = subcompose("wyu-content") {
+                    // 页内内容基准坐标：挂在内容槽 Box 自己身上。一镜到底的页面
+                    // mask 缩放/平移、首页收拢缩放都在它外层，卡片取相对它的布局
+                    // 位置时不会被这些临时 graphicsLayer 变换带着逐帧漂移；滚动
+                    // 走的是布局偏移，坐标仍会随滚动更新。
+                    val contentLayoutCoordinates = remember { WyuPageContentCoordinates() }
                     CompositionLocalProvider(
                         // 普通横滑转场：实际壁纸随本页一起左右移动，页内内容玻璃改采本页的
                         // 壁纸层 backgroundBackdrop（和玻璃同一父变换，相对位置恒定）。不再
@@ -510,6 +521,7 @@ fun WyuPageScaffold(
                         LocalGlassBackdrop provides contentBackdrop,
                         LocalBlurBackdrop provides contentBlurBackdrop,
                         LocalWyuCardGlassBackdrop provides restingCardGlassBackdrop,
+                        LocalWyuPageContentCoordinates provides contentLayoutCoordinates,
                     ) {
                         Box(
                             Modifier
@@ -527,6 +539,9 @@ fun WyuPageScaffold(
                                 .nestedScroll(pull.connection)
                                 .graphicsLayer {
                                     translationY = pull.contentOffset
+                                }
+                                .onGloballyPositioned {
+                                    contentLayoutCoordinates.value = it
                                 },
                         ) {
                             // 内容渐隐不再挂在这一层：scrollEdgeContentFade 在壁纸背景上
@@ -1295,6 +1310,62 @@ private const val WyuTopTabsDensityScale = 0.62f
 /** 与库内部 4dp 的 NavigationBarContentInset 等比例，标签中心对正选中胶囊。 */
 private val WyuTopTabsLabelInset = 4.dp * WyuTopTabsDensityScale
 
+/** 胶囊切换条拖动时的状态：松手切换时不要再补一次点击震动。 */
+private class WyuTabDragState {
+    var dragging: Boolean = false
+}
+
+/**
+ * 原生 GlasmioNavigationBar 自带拖动预览和松手切换，这里只在外层旁路监听手指位置：
+ * 拖动过程中每滑到一个新项目触发一次 CLOCK_TICK，不消费事件、不干扰原生手势。
+ * [state] 记住本次手势是否处于拖动，让松手回调不再重复震动。
+ */
+@Composable
+private fun wyuTabDragHaptic(
+    itemCount: Int,
+    state: WyuTabDragState,
+): Modifier {
+    if (itemCount <= 1) return Modifier
+    val view = LocalView.current
+    return Modifier.pointerInput(itemCount) {
+        val lastIndex = itemCount - 1
+        awaitEachGesture {
+            val down = awaitFirstDown(
+                requireUnconsumed = false,
+                pass = PointerEventPass.Initial,
+            )
+            state.dragging = false
+            val cellPx = size.width / itemCount.toFloat()
+            if (cellPx <= 0f) return@awaitEachGesture
+            val downIndex = (down.position.x / cellPx).toInt().coerceIn(0, lastIndex)
+            var lastTick = downIndex
+            var dragActive = false
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (change.changedToUpIgnoreConsumed() || !change.pressed) break
+                val dx = change.position.x - down.position.x
+                val dy = change.position.y - down.position.y
+                if (!dragActive) {
+                    if (abs(dx) > viewConfiguration.touchSlop && abs(dx) > abs(dy)) {
+                        dragActive = true
+                        state.dragging = true
+                    } else if (abs(dy) > viewConfiguration.touchSlop) {
+                        break
+                    }
+                }
+                if (dragActive) {
+                    val tick = (change.position.x / cellPx).toInt().coerceIn(0, lastIndex)
+                    if (tick != lastTick) {
+                        lastTick = tick
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /**
  * Thin, text-only liquid-glass tabs for the top of a page.
  *
@@ -1332,7 +1403,18 @@ fun WyuFloatingTabs(
     }
     val glassColors = LocalGlassColors.current
     val scheme = WyuColorScheme.current
-    Box(modifier = modifier.fillMaxWidth()) {
+    val view = LocalView.current
+    val dragState = remember { WyuTabDragState() }
+    val selectWithHaptic: (Int) -> Unit = { index ->
+        if (!dragState.dragging) WyuHaptics.tap(view)
+        onSelect(index)
+    }
+    val dragHaptic = wyuTabDragHaptic(items.size, dragState)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(dragHaptic),
+    ) {
         CompositionLocalProvider(
             LocalDensity provides tabDensity,
             LocalGlasmioIconResolver provides WyuInvisibleIconResolver,
@@ -1341,7 +1423,7 @@ fun WyuFloatingTabs(
             GlasmioNavigationBar(
                 items = items,
                 selectedKey = safeIndex,
-                onSelected = onSelect,
+                onSelected = selectWithHaptic,
                 onReselect = null,
                 onExpand = {},
                 compactProgress = compactProgress,
@@ -1565,6 +1647,9 @@ fun rememberWyuPagerCollapseFraction(
  * a short page has nothing left to scroll, and folds leftover fling velocity
  * into the spring so edges rebound instead of stopping dead.
  */
+/** 上下越界滑动最大行程相对屏高的比例（1.0 = 原值）。 */
+private const val WyuOverscrollRangeScale = 0.8f
+
 @Stable
 private class WyuPagePullState(
     private val stretchRangePx: Float,
@@ -1650,17 +1735,17 @@ private class WyuPagePullState(
                     if (stretchRaw != 0f || stretchPulse) {
                         val velocity = when {
                             collapsePulse -> 0f
-                            stretchPulse -> (velocityY * 1.2f).coerceIn(-7000f, 7000f)
-                            else -> (velocityY * 0.75f).coerceIn(-6000f, 6000f)
+                            stretchPulse -> (velocityY * 1.0f).coerceIn(-7000f, 7000f)
+                            else -> (velocityY * 0.65f).coerceIn(-6000f, 6000f)
                         }
                         animate(
                             initialValue = stretchRaw,
                             targetValue = 0f,
                             initialVelocity = velocity,
                             animationSpec = if (stretchPulse) {
-                                spring(dampingRatio = 0.58f, stiffness = 200f)
+                                spring(dampingRatio = 0.72f, stiffness = 210f)
                             } else {
-                                spring(dampingRatio = 0.76f, stiffness = 340f)
+                                spring(dampingRatio = 0.86f, stiffness = 350f)
                             },
                         ) { value, _ ->
                             stretchRaw = value.coerceIn(-stretchRangePx, stretchRangePx)
@@ -1778,6 +1863,13 @@ fun WyuNavigatorBar(
             GlasmioTabItem(key = 2, label = WyuNavTabLabels[2], symbol = SfSymbol.PersonFilled),
         )
     }
+    val view = LocalView.current
+    val dragState = remember { WyuTabDragState() }
+    val selectWithHaptic: (Int) -> Unit = { index ->
+        if (!dragState.dragging) WyuHaptics.tap(view)
+        onSelect(index)
+    }
+    val dragHaptic = wyuTabDragHaptic(items.size, dragState)
     Box(
         modifier = modifier.fillMaxWidth().padding(bottom = bottomMargin),
         contentAlignment = Alignment.BottomCenter,
@@ -1797,12 +1889,15 @@ fun WyuNavigatorBar(
                 GlasmioNavigationBar(
                     items = items,
                     selectedKey = selectedIndex,
-                    onSelected = onSelect,
-                    onReselect = onSelect,
+                    onSelected = selectWithHaptic,
+                    onReselect = selectWithHaptic,
                     onExpand = {},
                     compactProgress = compactProgress,
                     compactSize = 48.dp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .then(dragHaptic),
                     backdrop = if (WyuPerfFlags.on(WyuPerfFlags.NavBarGlass)) {
                         emptyBackdrop()
                     } else {

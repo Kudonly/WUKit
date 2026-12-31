@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -400,11 +401,24 @@ private fun MoreToolCell(
     val radiusPx = with(density) { MoreIconRadius.toPx() }
     val bounds = remember { Rect() }
     var launching by remember { mutableStateOf(false) }
-    val open: () -> Unit = {
+    fun openCell() {
         WyuMorphPageState.interruptMorph()
         if (!launching) {
             if (bounds.isEmpty) {
-                onOpen(null)
+                // The cell can be tapped before its first onGloballyPositioned
+                // (e.g. the first time the 更多 page is shown). Wait for the
+                // placement frame instead of dropping straight to an ordinary
+                // page push.
+                launching = true
+                scope.launch {
+                    withFrameNanos { }
+                    launching = false
+                    if (bounds.isEmpty) {
+                        onOpen(null)
+                    } else {
+                        openCell()
+                    }
+                }
             } else {
                 launching = true
                 // 真正的图标节点作为 live shared element。局部层只截取原来
@@ -446,7 +460,7 @@ private fun MoreToolCell(
                 if (!editing) {
                     role = Role.Button
                     onClick(label = tool.title) {
-                        open()
+                        openCell()
                         true
                     }
                 }
@@ -475,7 +489,7 @@ private fun MoreToolCell(
                                 up.changedToUpIgnoreConsumed() &&
                                 !up.isConsumed
                             ) {
-                                open()
+                                openCell()
                             }
                             return@awaitEachGesture
                         }
@@ -637,6 +651,8 @@ private val WyuTool.iconColor: Color
         WyuTool.Gym -> Color(0xFF30D158)
         WyuTool.Exam -> Color(0xFFBF5AF2)
         WyuTool.Grades -> Color(0xFF5E5CE6)
+        WyuTool.Plan -> Color(0xFF64D2FF)
+        WyuTool.Learning -> Color(0xFF00B4D8)
         WyuTool.Eval -> Color(0xFFFF375F)
         WyuTool.Physical -> Color(0xFF00C7BE)
         WyuTool.Campus -> Color(0xFF32ADE6)

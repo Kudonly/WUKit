@@ -154,7 +154,7 @@ internal fun CommonCardsSheet(
         initialValue = GlasmioSheetValue.Large,
     )
     val originalGlassAppearance = LocalGlassAppearance.current
-    val sheetGlassAppearance = originalGlassAppearance.copy(reduceTransparency = true)
+    val sheetGlassAppearance = originalGlassAppearance
     val layout by WyuToolLayoutStore.state.collectAsState()
     val commonTools = layout.commonTools
     // Ordered by the stored layout so a card dropped into 更多 keeps the slot it
@@ -264,7 +264,7 @@ internal fun CommonCardsSheet(
         tick()
     }
 
-    // 外壳与其它 sheet 同一套规则：不透明纯色外壳，顶栏取纯色 appearance，
+    // 外壳与其它 sheet 同一套规则：不透明纯色外壳，顶栏与外部一致使用原玻璃 appearance，
     // 内容恢复原玻璃 appearance、按钮纯色、卡片 forceSolidGlass。
     CompositionLocalProvider(
         LocalGlasmioSheetOpaqueBackground provides true,

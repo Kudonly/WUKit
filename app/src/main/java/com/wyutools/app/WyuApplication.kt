@@ -9,6 +9,8 @@ import com.wyutools.app.elec.ElecViewModel
 import com.wyutools.app.exam.ExamViewModel
 import com.wyutools.app.gym.GymViewModel
 import com.wyutools.app.lxt.LxtViewModel
+import com.wyutools.app.learning.LearningViewModel
+import com.wyutools.app.plan.StudyPlanViewModel
 import com.wyutools.app.schedule.ScheduleViewModel
 import com.wyutools.app.ui.WyuAppearance
 import com.wyutools.app.ui.WyuToolLayoutStore
@@ -46,5 +48,11 @@ class WyuApplication : Application() {
     }
     val academicsViewModel: AcademicsViewModel by lazy {
         AcademicsViewModel(this, authViewModel)
+    }
+    val studyPlanViewModel: StudyPlanViewModel by lazy {
+        StudyPlanViewModel(this, authViewModel)
+    }
+    val learningViewModel: LearningViewModel by lazy {
+        LearningViewModel(this, authViewModel)
     }
 }

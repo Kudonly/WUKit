@@ -33,6 +33,8 @@ const val ROUTE_EXAM = "exam"
 /** 成绩 / 教评 / 体测 同样是独立页面，只从「更多」打开。 */
 const val ROUTE_GRADES = "grades"
 const val ROUTE_GPA = "grades/gpa"
+const val ROUTE_PLAN = "plan"
+const val ROUTE_LEARNING = "learning"
 const val ROUTE_EVAL = "eval"
 const val ROUTE_PHYSICAL = "physical"
 
@@ -66,6 +68,8 @@ enum class WyuTool(
     Gym("gym", "体育馆预约", "场地查询 · 在线预约", false),
     Exam("exam", "考试", "考试安排查询", false),
     Grades("grades", "成绩", "学期成绩 · 单科分析单", false),
+    Plan("plan", "培养方案", "专业计划 · 学期课程", false),
+    Learning("learning", "学习情况", "学分进度 · 重新计算", false),
     Eval("eval", "教评", "结课评价 · 评价明细", false),
     Physical("physical", "体测", "体测总分 · 各项成绩", false),
     Campus("campus", "校园网", "认证连接 · 在线时长", false),
@@ -80,6 +84,8 @@ enum class WyuTool(
             Gym -> Icons.Outlined.SportsBasketball
             Exam -> Icons.AutoMirrored.Outlined.Assignment
             Grades -> Icons.Outlined.School
+            Plan -> Icons.Outlined.MenuBook
+            Learning -> Icons.AutoMirrored.Outlined.ShowChart
             Eval -> Icons.Outlined.RateReview
             Physical -> Icons.Outlined.FitnessCenter
             Campus -> Icons.Outlined.Wifi
@@ -94,6 +100,8 @@ enum class WyuTool(
             Gym -> ROUTE_GYM
             Exam -> ROUTE_EXAM
             Grades -> ROUTE_GRADES
+            Plan -> ROUTE_PLAN
+            Learning -> ROUTE_LEARNING
             Eval -> ROUTE_EVAL
             Physical -> ROUTE_PHYSICAL
             Campus -> ROUTE_CAMPUS
@@ -146,6 +154,8 @@ object WyuToolLayoutStore {
     private fun defaultMore(): List<String> = listOf(
         WyuTool.Exam.id,
         WyuTool.Grades.id,
+        WyuTool.Plan.id,
+        WyuTool.Learning.id,
         WyuTool.Eval.id,
         WyuTool.Physical.id,
         WyuTool.Campus.id,

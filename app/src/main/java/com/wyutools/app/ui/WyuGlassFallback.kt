@@ -146,9 +146,13 @@ internal fun rememberWyuBlurCardBackdrop(
         .roundToInt()
         .coerceIn(1, 32)
     val key = BlurKey(source, dark, dim.coerceIn(0f, 1f), width, height, boxRadius, downsample)
+    // 同步取一次缓存命中值作为初始值：新页面第一次组合（转场第一帧）就必须把
+    // 预烘焙的模糊背景层画出来，否则卡片会先以没有模糊的纯色面出现在转场里
+    // （随后还会被冻结），落定后模糊才突然出现。命中是 O(1) 的 key 比较。
+    val initial = remember(key) { BlurCache.peek(key) }
     // 始终走同一个 produceState：通透度变化时暂时保留上一张模糊图，后台重算
-    // 完再替换，不会有一帧掉回昂贵的实时玻璃；命中缓存时在首个挂起前切过去。
-    val state = produceState<WyuBlurCardBackdrop?>(initialValue = null, key) {
+    // 完再替换，不会有一帧掉回昂贵的实时玻璃；初始值已命中时直接沿用。
+    val state = produceState<WyuBlurCardBackdrop?>(initialValue = initial, key) {
         val hit = BlurCache.peek(key)
         if (hit != null) {
             value = hit

@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -74,6 +75,15 @@ import com.wyutools.app.schedule.ScheduleSections
 import com.wyutools.app.schedule.ScheduleUiState
 import com.wyutools.app.schedule.ScheduleViewModel
 import com.wyutools.app.schedule.scheduleWeekdayLabels
+import io.github.neoruaa.glasmio.core.LocalGlassAppearance
+import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
+import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
+import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
+import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
+import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetOpaqueBackground
+import io.github.neoruaa.glasmio.ui.rememberGlasmioSheetState
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -485,6 +495,9 @@ private fun ScheduleContent(
             selection = selection,
             show = showCourseDetail,
             termName = data.termName,
+            termCode = data.termCode,
+            authLoggedIn = authLoggedIn,
+            loadWeekContent = { term, week, course -> vm.loadWeekContent(term, week, course) },
             onDismiss = { showCourseDetail = false },
         )
     }
@@ -1048,36 +1061,139 @@ internal fun ScheduleCourseDialog(
     selection: SelectedCourse,
     show: Boolean,
     termName: String,
+    termCode: String,
+    authLoggedIn: Boolean,
+    loadWeekContent: suspend (termCode: String, week: Int, course: ScheduleCourse) -> String?,
     onDismiss: () -> Unit,
 ) {
     val course = selection.course
-    WyuOverlayDialog(
-        show = show,
-        title = course.name,
-        summary = "${weekdayLabel(selection.date, short = false)} · " +
-            "${selection.date.monthValue}月${selection.date.dayOfMonth}日 · " +
-            "第 ${selection.week} 周",
-        onDismissRequest = onDismiss,
+    val scroll = rememberScrollState()
+    val edgeProgress by remember(scroll) {
+        derivedStateOf { (scroll.value / 80f).coerceIn(0f, 1f) }
+    }
+    val sheetState = rememberGlasmioSheetState(
+        skipPartiallyExpanded = false,
+        initialValue = GlasmioSheetValue.Medium,
+    )
+    val originalGlassAppearance = LocalGlassAppearance.current
+    val sheetGlassAppearance = originalGlassAppearance
+    var content by remember(selection) { mutableStateOf(course.contentForWeek(selection.week)) }
+    var contentLoading by remember(selection) { mutableStateOf(false) }
+    LaunchedEffect(show, termCode, selection.week, course.id) {
+        val cached = course.contentForWeek(selection.week)
+        if (cached != null) {
+            content = cached
+            contentLoading = false
+            return@LaunchedEffect
+        }
+        if (!show) return@LaunchedEffect
+        content = null
+        contentLoading = true
+        content = loadWeekContent(termCode, selection.week, course)
+        contentLoading = false
+    }
+    LaunchedEffect(selection.course.id, selection.week, show) {
+        if (show) scroll.scrollTo(0)
+    }
+    // 外壳与其它 sheet 同一套规则：不透明纯色外壳，顶栏与外部一致使用原玻璃 appearance，
+    // 内容恢复原玻璃 appearance、按钮纯色。
+    CompositionLocalProvider(
+        LocalGlasmioSheetOpaqueBackground provides true,
+        LocalGlassAppearance provides sheetGlassAppearance,
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            CourseDetailRow(label = "时间", value = courseTimeText(course))
-            CourseDetailDivider()
-            CourseDetailRow(
-                label = "地点",
-                value = course.roomSummary().ifBlank { "未填写" },
-            )
-            CourseDetailDivider()
-            CourseDetailRow(label = "教师", value = course.teacher.ifBlank { "未填写" })
-            if (course.className.isNotBlank()) {
-                CourseDetailDivider()
-                CourseDetailRow(label = "班级", value = course.className)
+        GlasmioBottomSheet(
+            visible = show,
+            skipPartiallyExpanded = false,
+            sheetState = sheetState,
+            onDismissRequest = onDismiss,
+            backdrop = LocalWyuWindowLayerBackdrop.current ?: LocalBlurBackdrop.current,
+            topBarBlurProgress = edgeProgress,
+            topBar = {
+                CompositionLocalProvider(LocalGlassAppearance provides sheetGlassAppearance) {
+                    GlasmioSheetTopToolbar(
+                        title = course.name,
+                        actions = {
+                            GlasmioSheetToolbarButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "关闭",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+        ) {
+            CompositionLocalProvider(
+                LocalWyuSheetPureCards provides true,
+                LocalWyuSolidButtons provides true,
+                LocalGlassAppearance provides originalGlassAppearance,
+            ) {
+                val sheetPadding = LocalGlasmioSheetContentPadding.current
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scroll)
+                        .padding(
+                            start = 24.dp,
+                            end = 24.dp,
+                            top = sheetPadding.calculateTopPadding() + 8.dp,
+                            bottom = sheetPadding.calculateBottomPadding() + 28.dp,
+                        ),
+                ) {
+                    Text(
+                        text = "${weekdayLabel(selection.date, short = false)} · " +
+                            "${selection.date.monthValue}月${selection.date.dayOfMonth}日 · " +
+                            "第 ${selection.week} 周",
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                    )
+                    CourseDetailRow(label = "时间", value = courseTimeText(course))
+                    CourseDetailDivider()
+                    CourseDetailRow(
+                        label = "地点",
+                        value = course.roomSummary().ifBlank { "未填写" },
+                    )
+                    CourseDetailDivider()
+                    CourseDetailRow(label = "教师", value = course.teacher.ifBlank { "未填写" })
+                    if (course.className.isNotBlank()) {
+                        CourseDetailDivider()
+                        CourseDetailRow(label = "班级", value = course.className)
+                    }
+                    CourseDetailDivider()
+                    CourseDetailRow(label = "周次", value = formatCourseWeeks(course.weeks))
+                    CourseDetailDivider()
+                    CourseDetailRow(label = "学期", value = termName)
+                    CourseDetailDivider()
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "授课内容",
+                        style = WyuType.footnote1,
+                        color = WyuColorScheme.current.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = when {
+                            contentLoading -> "正在从教务获取…"
+                            content != null -> content.orEmpty()
+                            !authLoggedIn -> "登录教务后可从教务获取本节课的授课内容。"
+                            else -> "教务暂未填写本节课的授课内容。"
+                        },
+                        style = WyuType.body1,
+                        color = if (content != null) {
+                            WyuColorScheme.current.onSurface
+                        } else {
+                            WyuColorScheme.current.onSurfaceVariantSummary
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                    )
+                }
             }
-            CourseDetailDivider()
-            CourseDetailRow(label = "周次", value = formatCourseWeeks(course.weeks))
-            CourseDetailDivider()
-            CourseDetailRow(label = "学期", value = termName)
-            Spacer(Modifier.height(20.dp))
-            WyuDialogButton(text = "知道了", onClick = onDismiss)
         }
     }
 }

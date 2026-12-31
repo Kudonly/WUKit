@@ -144,6 +144,9 @@ class SsoApi {
 
     private val cookies = SsoCookieStore()
 
+    /** 教务移动端 `/dev-api/appapi` 的登录令牌，由统一认证票据换取后缓存在内存。 */
+    private var appToken: String? = null
+
     private val jxglMutex = Mutex()
 
     private data class RawResponse(
@@ -157,7 +160,10 @@ class SsoApi {
 
     fun restoreCookies(raw: String) = cookies.restore(raw)
 
-    fun clearCookies() = cookies.clear()
+    fun clearCookies() {
+        cookies.clear()
+        appToken = null
+    }
 
     fun cookieEntries(): List<CookieEntry> = cookies.export()
 
@@ -435,42 +441,49 @@ class SsoApi {
      * 先直接复用现有 jxgl 会话；被踢回统一认证时重建一次会话再重试。
      * 返回原始响应给 schedule 层解析，避免认证层依赖课表模型。
      */
-    suspend fun fetchJxglSchedule(termCode: String): String = withContext(Dispatchers.IO) {
-        fun request(): RawResponse {
-            // 与教务系统的课表页保持一致：只带学期，zc 留空表示整学期
-            val body = FormBody.Builder()
-                .add("xnxqdm", termCode)
-                .add("zc", "")
-                .build()
-            val request = newRequest(JXGL_SCHEDULE_DATA_URL)
-                .header("Accept", "application/json, text/javascript, */*; q=0.01")
-                .header("X-Requested-With", "XMLHttpRequest")
-                .header("Referer", JXGL_SCHEDULE_PAGE_URL)
-                .post(body)
-                .build()
-            return execute(request)
-        }
+    suspend fun fetchJxglSchedule(termCode: String, week: Int? = null): String =
+        withContext(Dispatchers.IO) {
+            val referer = if (week == null) {
+                JXGL_SCHEDULE_PAGE_URL
+            } else {
+                "$JXGL_SCHEDULE_WEEK_PAGE_URL?xnxqdm=$termCode&zc=$week"
+            }
+            fun request(): RawResponse {
+                // 与教务系统的课表页保持一致：只带学期时 zc 留空表示整学期；
+                // 详情按周查授课内容时会带具体周次。
+                val body = FormBody.Builder()
+                    .add("xnxqdm", termCode)
+                    .add("zc", week?.toString().orEmpty())
+                    .build()
+                val request = newRequest(JXGL_SCHEDULE_DATA_URL)
+                    .header("Accept", "application/json, text/javascript, */*; q=0.01")
+                    .header("X-Requested-With", "XMLHttpRequest")
+                    .header("Referer", referer)
+                    .post(body)
+                    .build()
+                return execute(request)
+            }
 
-        var response = request()
-        if (jxglNeedsLogin(response)) {
-            establishJxgl()
-            response = request()
+            var response = request()
+            if (jxglNeedsLogin(response)) {
+                establishJxgl()
+                response = request()
+            }
+            if (response.code != 200) {
+                throw SsoException("课表获取失败（HTTP ${response.code}），请稍后重试。")
+            }
+            if (jxglNeedsLogin(response)) {
+                throw SsoException("登录已失效，请重新登录。", sessionExpired = true)
+            }
+            if (response.body.trim().startsWith("<")) {
+                throw SsoException("教务系统返回了异常页面，请稍后重试。")
+            }
+            checkAuthPayload(
+                runCatching { JSONObject(response.body.trim()) }.getOrNull()
+                    ?: throw SsoException("课表数据格式异常，请稍后重试。"),
+            )
+            response.body
         }
-        if (response.code != 200) {
-            throw SsoException("课表获取失败（HTTP ${response.code}），请稍后重试。")
-        }
-        if (jxglNeedsLogin(response)) {
-            throw SsoException("登录已失效，请重新登录。", sessionExpired = true)
-        }
-        if (response.body.trim().startsWith("<")) {
-            throw SsoException("教务系统返回了异常页面，请稍后重试。")
-        }
-        checkAuthPayload(
-            runCatching { JSONObject(response.body.trim()) }.getOrNull()
-                ?: throw SsoException("课表数据格式异常，请稍后重试。"),
-        )
-        response.body
-    }
 
     /**
      * 拉取教务考试安排原始 JSON。
@@ -586,6 +599,162 @@ class SsoApi {
         response.body
     }
 
+    /**
+     * 教务移动端 `/dev-api/appapi` 通用入口（学习情况等）：复用统一认证的
+     * CAS 会话给移动端换票，再通过换票建立的会话 Cookie（或 token 头）访问；
+     * 会话失效时自动刷新重试一次。
+     */
+    suspend fun fetchAppApi(path: String, label: String): String = withContext(Dispatchers.IO) {
+        fun request(token: String): RawResponse {
+            val builder = newRequest(JXGL_ORIGIN + "/dev-api/" + path.trimStart('/'))
+                .header("Accept", "application/json, text/plain, */*")
+                .header("Origin", JXGL_ORIGIN)
+                .header("Referer", APP_PAGE_URL)
+            if (token.isNotEmpty()) builder.header("token", token)
+            return execute(builder.get().build())
+        }
+
+        var token = appToken ?: acquireAppToken().also { appToken = it }
+        var response = request(token)
+        var root = parseJsonObject(response.body)
+        if (appTokenRejected(root)) {
+            appToken = null
+            token = acquireAppToken().also { appToken = it }
+            response = request(token)
+            root = parseJsonObject(response.body)
+        }
+        if (response.code != 200) {
+            throw SsoException("$label 获取失败（HTTP ${response.code}），请稍后重试。")
+        }
+        val body = response.body.trim()
+        if (body.startsWith("<")) {
+            throw SsoException("教务系统返回了异常页面，请稍后重试。")
+        }
+        val json = root ?: throw SsoException("$label 数据格式异常，请稍后重试。")
+        if (appTokenRejected(json)) {
+            throw SsoException("登录已失效，请重新登录。", sessionExpired = true)
+        }
+        val code = json.optString("code").trim()
+        if (code != "200") {
+            val message = listOf("msg", "message", "error")
+                .map { json.optString(it).trim() }
+                .firstOrNull { it.isNotEmpty() }
+            if (message != null && (message.contains("登录") || message.contains("token", true))) {
+                throw SsoException("登录已失效，请重新登录。", sessionExpired = true)
+            }
+            throw SsoException("$label 获取失败，请稍后重试。")
+        }
+        response.body
+    }
+
+    private fun parseJsonObject(raw: String): JSONObject? =
+        runCatching { JSONObject(raw.trim()) }.getOrNull()
+
+    private fun appTokenRejected(root: JSONObject?): Boolean {
+        val code = root?.optString("code")?.trim() ?: return false
+        return code == "401" || code == "501"
+    }
+
+    /**
+     * 复用 authserver 的 CAS 会话给移动端教务换票：
+     * CAS → `https://jxgl.wyu.edu.cn/app/?ticket=...` → `/dev-api/appapi/ssologin`。
+     */
+    private fun acquireAppToken(): String {
+        val service = URLEncoder.encode(APP_PAGE_URL, "UTF-8")
+        var url = "$LOGIN_URL?service=$service"
+        var ticket: String? = null
+        var denied = false
+        var steps = 0
+        while (steps < 5 && ticket == null) {
+            steps++
+            val response = execute(newGet(url))
+            val location = response.location
+            if (response.code in 300..399 && location != null) {
+                val next = response.url.resolve(location)?.toString() ?: location
+                val found = TICKET_PATTERN.find(next)?.groupValues?.getOrNull(1)
+                if (found != null) {
+                    ticket = found
+                    break
+                }
+                if (isAuthServerUrl(next) && next.contains("/authserver/login")) {
+                    denied = true
+                    break
+                }
+                if (next == url) break
+                url = next
+                continue
+            }
+            if (response.code != 200) {
+                throw SsoException(
+                    "教务移动端登录失败（HTTP ${response.code}），请稍后重试。",
+                )
+            }
+            val hitAuth = isAuthServerUrl(response.url.toString())
+            if (hitAuth && looksLikeLoginPage(response.body)) {
+                denied = true
+            } else {
+                val found = TICKET_PATTERN.find(response.body)?.groupValues?.getOrNull(1)
+                if (hitAuth && found != null) {
+                    ticket = found
+                } else if (!hitAuth) {
+                    // 非认证中心页面：尝试从重定向目标继续找票据。
+                    val bodyLocation = findRedirectTarget(response.body)
+                    if (bodyLocation != null) {
+                        url = bodyLocation
+                        continue
+                    }
+                }
+            }
+            break
+        }
+        val resolvedTicket = ticket
+        if (resolvedTicket == null) {
+            if (denied) throw SsoException("登录已失效，请重新登录。", sessionExpired = true)
+            throw SsoException("教务移动端登录失败（未获取登录票据），请稍后重试。")
+        }
+        val payload = JSONObject().apply {
+            put("ticket", resolvedTicket)
+            put("service", APP_PAGE_URL)
+            put("serverUrlPrefix", APP_CAS_VALIDATE_PREFIX)
+            put("wxCode", JSONObject.NULL)
+            put("appId", JSONObject.NULL)
+        }
+        val request = newRequest(JXGL_ORIGIN + "/dev-api/appapi/ssologin")
+            .header("Accept", "application/json, text/plain, */*")
+            .header("Origin", JXGL_ORIGIN)
+            .header("Referer", APP_PAGE_URL)
+            .post(payload.toString().toRequestBody(APP_JSON_MEDIA_TYPE))
+            .build()
+        val response = execute(request)
+        val root = parseJsonObject(response.body)
+        if (response.code != 200) {
+            throw SsoException(
+                "教务移动端登录失败（HTTP ${response.code}），请稍后重试。",
+            )
+        }
+        if (root == null) {
+            throw SsoException("教务移动端登录失败，请稍后重试。")
+        }
+        val token = root.optJSONObject("user")?.optString("token")?.trim().orEmpty()
+        val iszrRaw = root.opt("iszr")
+        val iszrOk = iszrRaw == true ||
+            iszrRaw?.toString()?.trim()?.let { it == "1" || it.equals("true", ignoreCase = true) } == true
+        if (root.optString("code").trim() == "200" && (token.isNotEmpty() || iszrOk)) return token
+        throw SsoException("教务移动端登录失败，请稍后重试。")
+    }
+
+    /** CAS 某些部署会用 200 HTML 自动跳转而不是 302，从页面里找下一个地址。 */
+    private fun findRedirectTarget(body: String): String? {
+        val meta = Regex(
+            """<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"'>\s]+)""",
+            RegexOption.IGNORE_CASE,
+        ).find(body)?.groupValues?.getOrNull(1)
+        if (!meta.isNullOrBlank()) return meta
+        val js = Regex("""(?:window\.)?location(?:\.href)?\s*=\s*["']([^"']+)["']""")
+            .find(body)?.groupValues?.getOrNull(1)
+        return js?.takeIf { it.startsWith("http", ignoreCase = true) }
+    }
+
     private fun jxglNeedsLogin(response: RawResponse): Boolean {
         if (response.code == 401 || response.code == 403) return true
         if (isAuthServerUrl(response.url.toString())) return true
@@ -652,6 +821,7 @@ class SsoApi {
                 // 远端注销失败也照常清本地会话
             } finally {
                 cookies.clear()
+                appToken = null
             }
         }
     }
@@ -802,7 +972,7 @@ class SsoApi {
         looksLikeSchoolLogin(body) || looksLikeJxglLogin(body)
 
     private fun looksLikeSchoolLogin(body: String): Boolean {
-        if (!body.trimStart().startsWith("<")) return false
+        if (!looksLikeHtml(body)) return false
         return body.contains("id=\"pwdEncryptSalt\"") ||
             body.contains("authserver/login") ||
             body.contains("id=\"casLoginForm\"") ||
@@ -811,9 +981,13 @@ class SsoApi {
 
     /** JXGL 未登录时首页直接返回 200 的自有登录表单，而不是跳转认证中心。 */
     private fun looksLikeJxglLogin(body: String): Boolean {
-        if (!body.trimStart().startsWith("<")) return false
+        if (!looksLikeHtml(body)) return false
         return body.contains("id=\"login-form\"") && body.contains("/new/ssoLogin")
     }
+
+    /** 认证中心页面带 UTF-8 BOM，不能用 trimStart 直接判断是否以 `<` 开头。 */
+    private fun looksLikeHtml(body: String): Boolean =
+        body.trimStart { it == '\uFEFF' || it.isWhitespace() }.startsWith("<")
 
     // -------------------- HTTP 基础 --------------------
 
@@ -875,6 +1049,8 @@ class SsoApi {
         private const val JXGL_WELCOME_PAGE = "https://jxgl.wyu.edu.cn/new/welcome.page?ui=new"
         private const val JXGL_SCHEDULE_PAGE_URL =
             "https://jxgl.wyu.edu.cn/new/student/xsgrkb/main.page"
+        private const val JXGL_SCHEDULE_WEEK_PAGE_URL =
+            "https://jxgl.wyu.edu.cn/new/student/xsgrkb/week.page"
         private const val JXGL_SCHEDULE_DATA_URL =
             "https://jxgl.wyu.edu.cn/new/student/xsgrkb/getCalendarWeekDatas"
         // 考试安排走「学生考试任务」的新版模块接口（老的 .action 接口已下线），
@@ -885,8 +1061,13 @@ class SsoApi {
             "https://jxgl.wyu.edu.cn/new/student/xsksrw/paginateXsksrw"
         private const val JXGL_ORIGIN = "https://jxgl.wyu.edu.cn"
         private const val AUTH_SERVER_HOST = "authserver.wyu.edu.cn"
+        private const val APP_PAGE_URL = "https://jxgl.wyu.edu.cn/app/"
+        private const val APP_CAS_VALIDATE_PREFIX =
+            "https://authserver.wyu.edu.cn/authserver/serviceValidate"
         private val SESSION_CODE_PATTERN = Regex("\"code\"\\s*:\\s*-401")
+        private val TICKET_PATTERN = Regex("[?&]ticket=([^&#]+)")
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val APP_JSON_MEDIA_TYPE = "application/json;charset=utf-8".toMediaType()
         private val SESSION_EXPIRED_HINTS = listOf(
             "尚未登录",
             "请先登录",

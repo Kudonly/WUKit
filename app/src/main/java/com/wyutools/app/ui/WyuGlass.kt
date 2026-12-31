@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -57,6 +58,7 @@ import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioButton
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetDarkBackground
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioTextField
@@ -96,6 +98,32 @@ private const val ButtonGlassAlpha = 0.78f
  * 外层置 true。名字保留为兼容旧调用点。
  */
 internal val LocalWyuSolidButtons = staticCompositionLocalOf { false }
+
+/**
+ * 普通 BottomSheet 作用域（评教/电费/成绩/培养方案/体测/课表）：卡片统一改成
+ * 纯色卡片，浅色模式白色，深色模式取比 sheet 背景浅一档的颜色；常用卡片、
+ * 洗澡绑定、体育馆预约这几个 sheet 不置该标记，保持原样。
+ */
+internal val LocalWyuSheetPureCards = staticCompositionLocalOf { false }
+
+/**
+ * 普通 sheet 内的纯色卡片底色：浅色纯白；深色在 sheet 背景上向白提亮一档，
+ * 保证比不透明深色 sheet 背景明显浅，层次清楚。
+ */
+@Composable
+internal fun wyuSolidSheetCardColor(): Color {
+    val dark = LocalWyuDarkTheme.current
+    val scheme = WyuColorScheme.current
+    val darkBackground = LocalGlasmioSheetDarkBackground.current
+    return remember(dark, scheme, darkBackground) {
+        if (dark) {
+            val base = darkBackground?.takeIf { it != Color.Unspecified } ?: scheme.background
+            lerp(base, Color.White, 0.12f)
+        } else {
+            Color.White
+        }
+    }
+}
 
 /**
  * Plan C, card glass only: one shared low-resolution raster of the page
@@ -294,8 +322,10 @@ fun Card(
     // explicit forceSolidGlass for every WyuGlass surface in the sheet, so no
     // Clear/SoftGlass themed card can leak live/dynamic backdrop sampling into
     // an opaque sheet. Explicit forceSolidGlass on a call site still works.
-    val forceSolid = forceSolidGlass || LocalWyuSolidButtons.current ||
+    val sheetPureCards = LocalWyuSheetPureCards.current
+    val forceSolid = forceSolidGlass || LocalWyuSolidButtons.current || sheetPureCards ||
         WyuPerfFlags.on(WyuPerfFlags.CardsSolid)
+    val sheetPureCardColor = if (sheetPureCards) wyuSolidSheetCardColor() else null
     // 深色下展开后的体测 sheet 背景是不透明深灰，默认 surfaceContainer 会和背景糊在一起；
     // 强制纯色的卡片抬高一级到 surfaceContainerHigh，保持同色系但能清楚分辨卡片轮廓。
     val baseContainer = if (dark) {
@@ -327,9 +357,9 @@ fun Card(
     // 默认主题下卡片仍是纯色玻璃配方（不采样实时 backdrop），只是把模糊壁纸
     // 垫在半透明纯色玻璃面下方；模糊位图按壁纸/亮度/尺寸缓存，逐卡只裁自己
     // 那一块，和玻璃卡片一样不做逐卡逐帧的实时采样，见 WyuDefaultCardBlur.kt。
-    // 「性能」壁纸的普通卡片仍走 demo 纯色卡分支，不在此列。
+    // 「默认」壁纸的普通卡片仍走 demo 纯色卡分支，不在此列。
     val cardBlurBackdrop = rememberWyuDefaultCardBlurBackdrop(
-        enabled = solidGlass && !forceSolid &&
+        enabled = solidGlass && !forceSolid && !sheetPureCards &&
             cardTheme == WyuCardTheme.Default &&
             wallpaper != WyuWallpaper.Default,
     )
@@ -338,9 +368,36 @@ fun Card(
     // 预设壁纸用其玻璃代表色。浅色自定义照片的 Default 主题（非 sheet 强实色）
     // 用已提取的壁纸 Monet 种子算壁纸同源淡色玻璃；深色模式保持还原后的
     // 中性主题容器取色（浅色白/深色 surfaceContainer），不染壁纸色。
-    val solidColor = remember(dark, wallpaper, customTint, solidGlass, customWallpaperSeed) {
-        if (!solidGlass) {
+    // 深色实色玻璃取色与普通 sheet 的纯色卡片一致：比背景浅一档，保证有区分；
+    // 浅色沿用原有淡玻璃代表色。
+    val darkSolidGlassBase = if (dark) wyuSolidSheetCardColor() else Color.Unspecified
+    val solidColor = remember(
+        dark,
+        wallpaper,
+        customTint,
+        solidGlass,
+        customWallpaperSeed,
+        sheetPureCardColor,
+        darkSolidGlassBase,
+    ) {
+        if (sheetPureCardColor != null) {
+            sheetPureCardColor
+        } else if (!solidGlass) {
             null
+        } else if (dark) {
+            val base = darkSolidGlassBase
+            val tint = customTint
+            if (tint != null && tint.alpha > 0f) {
+                val overlay = (tint.alpha * 1.25f).coerceIn(0f, 1f)
+                Color(
+                    base.red + (tint.red - base.red) * overlay,
+                    base.green + (tint.green - base.green) * overlay,
+                    base.blue + (tint.blue - base.blue) * overlay,
+                    1f,
+                )
+            } else {
+                base
+            }
         } else {
             wallpaper.glassStateColor(dark, customTint) ?: if (
                 !dark &&
@@ -394,6 +451,20 @@ fun Card(
         modifier
     }
     val solidSurfaceColor = solidColor ?: customTint ?: baseContainer
+    // 普通 sheet 内的卡片：直接纯色卡片（无纯色玻璃、无阴影、无 GlassSurface），
+    // 浅色白、深色比 sheet 背景浅一档。常用卡片/洗澡/体育馆预约 sheet 不设标记。
+    if (sheetPureCardColor != null) {
+        WyuSolidDefaultCard(
+            modifier = modifier,
+            shape = shape,
+            color = sheetPureCardColor,
+            contentColor = colors.contentColor,
+            insideMargin = insideMargin,
+            onClick = tap,
+            content = content,
+        )
+        return
+    }
     // 只有 demo 风格「默认」壁纸的普通卡片直接画纯色、完全不创建 GlassSurface。
     // 「晨雾」以及自定义照片下的「默认」主题保留纯色玻璃：继续走下面
     // solidGlass 的 GlassSurface(RegularMedium, sampleBackdrop=false)。
@@ -521,23 +592,17 @@ fun Card(
 internal fun wyuSolidButtonColor(tint: Color, strength: Float): Color? {
     val forceSolid = LocalWyuSolidButtons.current
     if (!forceSolid) return null
-    val wallpaper = LocalWyuWallpaper.current
-    val dark = LocalWyuDarkTheme.current
-    val scheme = WyuColorScheme.current
-    return remember(wallpaper, dark, tint, strength, scheme) {
-        if (wallpaper == WyuWallpaper.Custom) {
-            // 自定义壁纸没有固定色标：以主题容器色为玻璃底，叠按钮强调色。
-            val base = scheme.surfaceContainer
-            val overlay = (strength * 0.9f).coerceIn(0f, 1f)
-            Color(
-                base.red + (tint.red - base.red) * overlay,
-                base.green + (tint.green - base.green) * overlay,
-                base.blue + (tint.blue - base.blue) * overlay,
-                1f,
-            )
-        } else {
-            wallpaper.glassStateColor(dark, tint.copy(alpha = strength))
-        }
+    // 所有 sheet 的实色玻璃按钮取色与纯色卡片同源：浅色白、深色比背景浅一档，
+    // 再按按钮 fill 叠入强调色，保证按钮与卡片、背景之间有清晰层级。
+    val base = wyuSolidSheetCardColor()
+    return remember(base, tint, strength) {
+        val overlay = (strength * 1.25f).coerceIn(0f, 1f)
+        Color(
+            base.red + (tint.red - base.red) * overlay,
+            base.green + (tint.green - base.green) * overlay,
+            base.blue + (tint.blue - base.blue) * overlay,
+            1f,
+        )
     }
 }
 

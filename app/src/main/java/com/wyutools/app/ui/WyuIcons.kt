@@ -51,6 +51,7 @@ object Icons {
         val ErrorOutline = WyuGlyph("exclamationmark.circle")
         val FitnessCenter = WyuGlyph("dumbbell")
         val Lock = WyuGlyph("lock")
+        val MenuBook = WyuGlyph("book")
         val Person = WyuGlyph("person")
         val RateReview = WyuGlyph("star.bubble")
         val School = WyuGlyph("graduationcap")

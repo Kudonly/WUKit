@@ -64,7 +64,7 @@ fun ToolsContent(
     /** 今日的课有几节；null 表示还没有课表（未登录或未加载）。 */
     todayCourseCount: Int?,
     onOpen: (WyuTool, SharedCardSnapshot?) -> Unit,
-    /** false: 常用卡片改走普通左右推入，点击不再截位图/申请 morph surface。 */
+    /** false: 不走一镜到底，不截位图、不申请 morph surface，直接回调。 */
     morphOnOpen: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
@@ -151,7 +151,7 @@ private fun ToolCard(
     var launching by remember { mutableStateOf(false) }
     val openCard: () -> Unit = {
         if (!morphOnOpen) {
-            // 常用卡片改走普通左右推入转场：不申请 live surface、不截位图。
+            // 不走一镜到底：不申请 live surface、不截位图。
             onClick(null)
         } else {
         WyuMorphPageState.interruptMorph()

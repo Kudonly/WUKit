@@ -196,8 +196,6 @@ fun HomeScreen(
                         todayTodoCount = todayTodos.size,
                         todayCourseCount = todayCourseCount,
                         onOpen = onOpenCard,
-                        // 常用卡片改普通左右推入转场，点击不再申请 morph surface。
-                        morphOnOpen = false,
                     )
 
                     1 -> MoreContent(

@@ -6,7 +6,8 @@ import java.time.LocalDate
 
 /** 课表的本地快照，只保存展示所需字段，不含任何登录信息。 */
 object ScheduleCacheCodec {
-    private const val VERSION = 6
+    private const val VERSION = 7
+    private const val MIN_VERSION = 6
 
     fun encode(data: ScheduleData): String = JSONObject().apply {
         put("version", VERSION)
@@ -46,6 +47,14 @@ object ScheduleCacheCodec {
                                     put(JSONObject().put("week", week).put("room", room))
                                 }
                             },
+                        )
+                        .put(
+                            "weekContents",
+                            JSONArray().apply {
+                                course.weekContents.toSortedMap().forEach { (week, content) ->
+                                    put(JSONObject().put("week", week).put("content", content))
+                                }
+                            },
                         ),
                 )
             }
@@ -56,7 +65,8 @@ object ScheduleCacheCodec {
         if (raw.isNullOrBlank()) return null
         return runCatching {
             val root = JSONObject(raw)
-            if (root.optInt("version", 0) != VERSION) return null
+            val version = root.optInt("version", 0)
+            if (version !in MIN_VERSION..VERSION) return null
             val termCode = root.optString("termCode").takeIf { it.isNotBlank() } ?: return null
             val termName = root.optString("termName").takeIf { it.isNotBlank() }
                 ?: ScheduleTerm.displayName(termCode)
@@ -109,6 +119,16 @@ object ScheduleCacheCodec {
                             put(week, entry.optString("room"))
                         }
                     }
+                    val weekContents = buildMap {
+                        val contentArray = item.optJSONArray("weekContents") ?: JSONArray()
+                        for (contentIndex in 0 until contentArray.length()) {
+                            val entry = contentArray.optJSONObject(contentIndex) ?: continue
+                            val week = entry.optInt("week", 0)
+                            val content = entry.optString("content").trim()
+                            if (week !in weeks || content.isEmpty()) continue
+                            put(week, content)
+                        }
+                    }
                     add(
                         ScheduleCourse(
                             id = item.optString("id").ifBlank {
@@ -125,6 +145,7 @@ object ScheduleCacheCodec {
                             endTime = item.optString("endTime"),
                             weeks = weeks,
                             roomWeeks = roomWeeks,
+                            weekContents = weekContents,
                         ),
                     )
                 }

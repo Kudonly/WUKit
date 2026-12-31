@@ -121,8 +121,79 @@ object ScheduleParser {
                 endTime = endTime.orEmpty(),
                 weeks = weeks,
                 date = times.date,
+                content = rowContent(row),
             ),
         )
+    }
+
+    /**
+     * 教务行里的授课内容字段在不同学校/模块里可能叫 sknrjj，
+     * 内容是带 HTML 标签与实体的富文本，这里统一清洗成纯文本。
+     */
+    private fun rowContent(row: JSONObject): String {
+        val raw = optText(row, "sknrjj", "sknrjjs", "sknr", "content") ?: return ""
+        return cleanContent(raw)
+    }
+
+    internal fun cleanContent(raw: String): String {
+        var text = raw.replace(Regex("""<[^>]*>"""), " ")
+        text = text
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&sect;", "§")
+            .replace("&hellip;", "…")
+            .replace("&mdash;", "—")
+            .replace("&ndash;", "–")
+        text = Regex("""&#(\d+);""").replace(text) { match ->
+            match.groupValues[1].toIntOrNull()?.let { code ->
+                if (code in 1..0xFFFF) code.toChar().toString() else match.value
+            } ?: match.value
+        }
+        return text.replace('\u00a0', ' ').replace(Regex("""\s+"""), " ").trim()
+    }
+
+    /**
+     * 解析按周课表（getCalendarWeekDatas 带 zc）响应里的授课内容。
+     * 返回空列表表示没有可用的内容字段或响应异常，调用方按无内容降级。
+     */
+    fun parseWeekContents(raw: String, week: Int): List<ScheduleWeekContent> {
+        val text = raw.trim()
+        if (text.isEmpty() || text.startsWith("<")) return emptyList()
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
+        if (root.optInt("code", 0) < 0) return emptyList()
+        val success = root.opt("success")
+        if (success == false || success?.toString()?.equals("false", true) == true) {
+            return emptyList()
+        }
+        val rows = extractRows(root)
+        val result = ArrayList<ScheduleWeekContent>()
+        for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: continue
+            val content = rowContent(row)
+            if (content.isBlank()) continue
+            val name = optText(row, "kcmc", "kcName", "courseName", "kcmcDisplay") ?: continue
+            val day = resolveDay(row) ?: continue
+            val range = resolveSections(row, resolveTimes(row)) ?: continue
+            val weeks = parseWeeks(row.opt("zc"))
+                ?: parseWeeks(row.opt("weeks"))
+                ?: setOf(week)
+            if (week !in weeks) continue
+            result += ScheduleWeekContent(
+                name = name.trim(),
+                teacher = optText(row, "teaxms", "teaxm", "jsxm", "teacher").orEmpty(),
+                dayOfWeek = day,
+                startSection = range.first,
+                endSection = range.last,
+                weeks = weeks,
+                content = content,
+            )
+        }
+        return result
     }
 
     /**
@@ -456,11 +527,21 @@ object ScheduleParser {
                     startTime = row.startTime,
                     endTime = row.endTime,
                     weeks = row.weeks.toMutableSet(),
+                    weekContents = if (row.content.isBlank()) {
+                        mutableMapOf()
+                    } else {
+                        row.weeks.associateWithTo(LinkedHashMap()) { row.content }
+                    },
                 )
             } else {
                 existing.weeks.addAll(row.weeks)
                 existing.roomWeeks.putAll(row.roomWeeks)
                 existing.className = mergeClassNames(existing.className, row.className)
+                if (row.content.isNotBlank()) {
+                    row.weeks.forEach { week ->
+                        existing.weekContents.putIfAbsent(week, row.content)
+                    }
+                }
                 if (existing.room.isBlank() && row.room.isNotBlank()) {
                     existing.room = row.room
                 }
@@ -595,6 +676,7 @@ object ScheduleParser {
         val endTime: String,
         val weeks: Set<Int>,
         val date: LocalDate?,
+        val content: String = "",
     )
 
     private class MutableCourse(
@@ -610,6 +692,7 @@ object ScheduleParser {
         var startTime: String,
         var endTime: String,
         val weeks: MutableSet<Int>,
+        val weekContents: MutableMap<Int, String> = mutableMapOf(),
     ) {
         fun toCourse() = ScheduleCourse(
             id = id,
@@ -624,6 +707,7 @@ object ScheduleParser {
             endTime = endTime,
             weeks = weeks.toSet(),
             roomWeeks = roomWeeks.toMap(),
+            weekContents = weekContents.toMap(),
         )
     }
 

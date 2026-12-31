@@ -159,11 +159,9 @@ internal fun GymVenueSheet(
         initialValue = GlasmioSheetValue.Medium,
     )
     val originalGlassAppearance = LocalGlassAppearance.current
-    // toolbar chrome is opaque flat/solid; the sheet content restores the
-    // original appearance and uses LocalWyuSolidButtons for true solid glass.
-    val sheetGlassAppearance = originalGlassAppearance.copy(
-        reduceTransparency = true,
-    )
+    // 顶栏与外部一致使用原玻璃 appearance（透明玻璃、随主题），
+    // 内容区按钮由 LocalWyuSolidButtons 固定为纯色玻璃，卡片由 LocalWyuSheetPureCards 直接画纯色卡片。
+    val sheetGlassAppearance = originalGlassAppearance
     LaunchedEffect(visible, project == null) {
         if (visible && project == null) onDismiss()
     }
@@ -201,6 +199,7 @@ internal fun GymVenueSheet(
         ) {
             if (project == null) return@GlasmioBottomSheet
             CompositionLocalProvider(
+                LocalWyuSheetPureCards provides true,
                 LocalWyuSolidButtons provides true,
                 LocalGlassAppearance provides originalGlassAppearance,
             ) {
@@ -254,11 +253,9 @@ internal fun GymRecordDetailsSheet(
         initialValue = GlasmioSheetValue.Medium,
     )
     val originalGlassAppearance = LocalGlassAppearance.current
-    // toolbar chrome is opaque flat/solid; the sheet content restores the
-    // original appearance and uses LocalWyuSolidButtons for true solid glass.
-    val sheetGlassAppearance = originalGlassAppearance.copy(
-        reduceTransparency = true,
-    )
+    // 顶栏与外部一致使用原玻璃 appearance（透明玻璃、随主题），
+    // 内容区按钮由 LocalWyuSolidButtons 固定为纯色玻璃，卡片由 LocalWyuSheetPureCards 直接画纯色卡片。
+    val sheetGlassAppearance = originalGlassAppearance
     LaunchedEffect(visible, group == null) {
         if (visible && group == null) onDismiss()
     }
@@ -296,6 +293,7 @@ internal fun GymRecordDetailsSheet(
         ) {
             if (group == null) return@GlasmioBottomSheet
             CompositionLocalProvider(
+                LocalWyuSheetPureCards provides true,
                 LocalWyuSolidButtons provides true,
                 LocalGlassAppearance provides originalGlassAppearance,
             ) {

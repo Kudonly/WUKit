@@ -66,11 +66,9 @@ internal fun PhysicalDetailSheet(
     // 不再把 reduceTransparency 灌给整个 appearance，否则库会同时关掉顶部渐进
     // 模糊和玻璃工具栏按钮。外壳纯色，顶栏保留原玻璃材质，内容卡仍强制纯色。
     val originalGlassAppearance = LocalGlassAppearance.current
-    // toolbar chrome is opaque flat/solid; the sheet content restores the
-    // original appearance and uses LocalWyuSolidButtons for true solid glass.
-    val sheetGlassAppearance = originalGlassAppearance.copy(
-        reduceTransparency = true,
-    )
+    // 顶栏与外部一致使用原玻璃 appearance（透明玻璃、随主题），
+    // 内容区按钮由 LocalWyuSolidButtons 固定为纯色玻璃。
+    val sheetGlassAppearance = originalGlassAppearance
     CompositionLocalProvider(
         LocalGlasmioSheetOpaqueBackground provides true,
         LocalGlassAppearance provides sheetGlassAppearance,
@@ -112,7 +110,8 @@ internal fun PhysicalDetailSheet(
         if (test == null) return@GlasmioBottomSheet
         // 按钮保持纯色，内容恢复原 appearance（工具栏按钮走原来的玻璃外观）。
         CompositionLocalProvider(
-            LocalWyuSolidButtons provides true,
+            LocalWyuSheetPureCards provides true,
+                LocalWyuSolidButtons provides true,
             LocalGlassAppearance provides originalGlassAppearance,
         ) {
             val sheetPadding = LocalGlasmioSheetContentPadding.current

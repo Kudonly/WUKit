@@ -384,21 +384,26 @@ private const val MorphTileFootPower = 1.3f
  * than thrown open, so it takes ~20% longer to settle while the close keeps its
  * original snap.
  *
- * The close was then asked to slow down as a whole, so its three clocks are
- * scaled together by the same factor (√stiffness ≈ 0.83, i.e. every one of them
- * runs ~20% longer). Scaling rather than retuning one of them is what keeps the
- * close's internal rhythm intact: the window is still fastest, the backdrop
- * still trails it, and the wallpaper is still the last thing to come to rest.
+ * The card/icon shrink-back is tuned on its own: the close window spring is 250
+ * (same frequency as the open, so the shrink lands quicker than the expansion),
+ * while the backdrop and wallpaper clocks keep their own trailing rhythm.
  */
 private const val MorphOpenStiffness = 250f
-private const val MorphCloseStiffness = 170f
+private const val MorphCloseStiffness = 250f
+
+/**
+ * 一镜到底专属速率：在全局速率上再乘一点（1.12×，时长约缩短 11%），让窗口
+ * 动画稍快一些，又不影响推拉转场、胶囊等其它动画。
+ */
+private const val MorphSpeedBoost = 1.12f
+private val WyuMorphSpeed: Float get() = WyuMotionSpeed * MorphSpeedBoost
 
 /**
  * 全局速率换算成弹簧刚度。弹簧的固有频率是 √stiffness，想缩短到 1/speed 的
  * 时长就得把刚度乘 speed²；只乘一次会让曲线变硬而不是整体变快。
  */
 private fun speedUpStiffness(base: Float): Float =
-    base * WyuMotionSpeed * WyuMotionSpeed
+    base * WyuMorphSpeed * WyuMorphSpeed
 
 private fun morphSpring(stiffness: Float, damping: Float = 1f) = spring<Float>(
     dampingRatio = damping,
@@ -446,7 +451,7 @@ private val MorphCloseSpring: SpringSpec<Float>
  * the new target, bounded so it cannot cross the target (which would read as a
  * re-expansion twitch in the background while the window is reversing).
  */
-private const val MorphBackdropStiffness = 110f
+private const val MorphBackdropStiffness = 150f
 private const val MorphBackdropDamping = 1f
 private val MorphBackdropSpring = morphSpring(
     stiffness = speedUpStiffness(MorphBackdropStiffness),
@@ -468,7 +473,7 @@ private val MorphBackdropSpring = morphSpring(
  * seen moving. The elasticity of the close lives on the exiting window itself
  * ([animateExit]'s tail ring), not on any home layer.
  */
-private const val MorphWallpaperStiffness = 70f
+private const val MorphWallpaperStiffness = 110f
 private val MorphWallpaperSpring = morphSpring(speedUpStiffness(MorphWallpaperStiffness))
 
 /**
@@ -481,13 +486,13 @@ private val MorphWallpaperSpring = morphSpring(speedUpStiffness(MorphWallpaperSt
  * always leaves at the same speed — the interrupted close's speed — no matter
  * how it was started. It is the only knob for close pacing.
  *
- * Scaled with the close's stiffness (√stiffness ratio = 0.83): the hand-off is
+ * Scaled with the close's stiffness (√(250/170) ≈ 1.21): the hand-off is
  * what the spring is given *on top of* its own start, so leaving it at the old
  * value while softening the springs would have made the window lurch away and
  * then crawl. Keeping it proportional is what makes the whole close read as the
- * same gesture, just played slower.
+ * same gesture, just played quicker.
  */
-private val MorphExitVelocity: Float get() = 3.0f * WyuMotionSpeed
+private val MorphExitVelocity: Float get() = 3.6f * WyuMorphSpeed
 
 /**
  * How long a return takes to stand down when a home tab switch begins under it.
@@ -550,7 +555,7 @@ private suspend fun Animatable<Float, AnimationVector1D>.animateExit(
     val direction = if (target >= value) 1f else -1f
     val span = abs(target - value)
     // Short travel gets quadratically less launch. With the critical spring's
-    // omega = sqrt(170) and span <= 1, launch <= omega * span, which is the
+    // omega = sqrt(250) and span <= 1, launch <= omega * span, which is the
     // no-overshoot condition. A full-span close keeps [MorphExitVelocity].
     val launch = MorphExitVelocity * span * span
     animateTo(target, MorphCloseSpring, initialVelocity = launch * direction) {
@@ -1060,11 +1065,11 @@ internal class MorphBackdropTrack(
         seedWallpaperVelocity = null
         val travelLaunch = directionalLaunch(
             target, travel.value, travelVelocity,
-            omega = kotlin.math.sqrt(MorphBackdropStiffness) * WyuMotionSpeed,
+            omega = kotlin.math.sqrt(MorphBackdropStiffness) * WyuMorphSpeed,
         )
         val wallpaperLaunch = directionalLaunch(
             target, wallpaper.value, wallpaperVelocity,
-            omega = kotlin.math.sqrt(MorphWallpaperStiffness) * WyuMotionSpeed,
+            omega = kotlin.math.sqrt(MorphWallpaperStiffness) * WyuMorphSpeed,
         )
         coroutineScope {
             launch { travel.animateTo(target, MorphBackdropSpring, initialVelocity = travelLaunch) }
@@ -1141,7 +1146,7 @@ private const val MorphSettleTimeoutMillis = 1800L
 /** 调试用的慢速（wyu_motion_speed < 1）要把等待时限同比放大，否则时钟还没
  *  到静止就超时收尾，live 首页会从半途直接跳回静止。 */
 private fun homeBackdropSettleTimeout(): Long =
-    (MorphSettleTimeoutMillis / WyuMotionSpeed.coerceAtLeast(0.05f)).toLong()
+    (MorphSettleTimeoutMillis / WyuMorphSpeed.coerceAtLeast(0.05f)).toLong()
 
 /**
  * The middle layer of the morph, split the way iOS splits it: the wallpaper

@@ -253,6 +253,9 @@ private fun TodayContent(
             selection = selection,
             show = showCourseDetail,
             termName = data?.termName.orEmpty(),
+            termCode = data?.termCode.orEmpty(),
+            authLoggedIn = authLoggedIn,
+            loadWeekContent = { term, week, course -> vm.loadWeekContent(term, week, course) },
             onDismiss = { showCourseDetail = false },
         )
     }

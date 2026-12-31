@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.net.URLEncoder
 
 enum class JxglStatus { Idle, Connecting, Ready, Failed }
 
@@ -232,6 +233,22 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         connectJxgl()
     }
 
+    /**
+     * 培养方案匹配专业时使用：优先复用已缓存的学籍卡片，
+     * 缺失时（例如刚登录还没拉完）顺带向教务补拉一次。
+     */
+    suspend fun ensureStudentCard(): SsoStudentCard? {
+        _studentCard.value?.takeIf { it.usable }?.let { return it }
+        if (!_ui.value.loggedIn) return _studentCard.value
+        val cleaned = runCatching { api.fetchStudentCard().normalized() }.getOrNull()
+        if (cleaned != null && cleaned.usable) {
+            persistStudentCard(cleaned)
+            _studentCard.value = cleaned
+            return cleaned
+        }
+        return _studentCard.value
+    }
+
     /** 教务网页被重定向到统一认证时调用：静默重建会话。 */
     fun recoverJxglSession() {
         if (_ui.value.jxglStatus == JxglStatus.Connecting) return
@@ -239,12 +256,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** 课表导入专用：直接复用教务会话，过期时自动尝试重新登录。 */
-    suspend fun fetchSchedule(termCode: String): String {
+    suspend fun fetchSchedule(termCode: String, week: Int? = null): String {
         if (!_ui.value.loggedIn) {
             throw SsoException("登录统一身份认证后即可导入课表。")
         }
         return try {
-            api.fetchJxglSchedule(termCode)
+            api.fetchJxglSchedule(termCode, week)
         } catch (error: SsoException) {
             if (error.sessionExpired) handleSessionExpired(forceAutoLogin = true)
             throw error
@@ -341,6 +358,82 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         label = "体测成绩",
         referer = "https://jxgl.wyu.edu.cn/new/student/xstccj",
     )
+
+    /** 教务「信息查询 → 学习计划」列表（包含培养方案与个人计划）。 */
+    suspend fun fetchStudyPlans(): String {
+        // 与教务前端一致：先打开页面建立模块上下文，再拉表格数据。
+        jxglRaw(
+            path = "new/student/xsjxjh/main.page",
+            label = "学习计划",
+            referer = "https://jxgl.wyu.edu.cn/new/welcome.page?ui=new",
+            html = true,
+        )
+        return jxglRaw(
+            path = "new/student/xsjxjh/xsjxjhDatas",
+            label = "学习计划",
+            referer = "https://jxgl.wyu.edu.cn/new/student/xsjxjh/main.page",
+            form = mapOf(
+                "page" to "1",
+                "rows" to "100",
+                "sort" to "jxjhbh",
+                "order" to "asc",
+            ),
+        )
+    }
+
+    /** 某个学习计划下的全部课程（按学期分组前先分页取完）。 */
+    suspend fun fetchStudyPlanCourses(
+        jxjhdm: String,
+        page: Int = 1,
+        rows: Int = 200,
+    ): String {
+        val code = URLEncoder.encode(jxjhdm, "UTF-8")
+        val pageUrl = "https://jxgl.wyu.edu.cn/new/student/xsjxjh/jxjhkc.page?jxjhdm=$code"
+        if (page == 1) {
+            jxglRaw(
+                path = "new/student/xsjxjh/jxjhkc.page?jxjhdm=$code",
+                label = "培养方案课程",
+                referer = "https://jxgl.wyu.edu.cn/new/student/xsjxjh/main.page",
+                html = true,
+            )
+        }
+        return jxglRaw(
+            path = "new/student/xsjxjh/xsjxjhkcDatas?jxjhdm=$code",
+            label = "培养方案课程",
+            referer = pageUrl,
+            form = mapOf(
+                "primarySort" to " rwdm asc",
+                "page" to page.toString(),
+                "rows" to rows.toString(),
+                "sort" to "kkxqmc1",
+                "order" to "asc",
+            ),
+        )
+    }
+
+    /** 教务移动端「学习情况」：各培养计划的学分要求与已获得进度。 */
+    suspend fun fetchLearningStatus(): String = appApiRaw(
+        path = "appapi/Studentxxqk/xxqkdatas",
+        label = "学习情况",
+    )
+
+    /** 教务移动端「重新计算」学习情况。 */
+    suspend fun recalculateLearningStatus(): String = appApiRaw(
+        path = "appapi/Studentxxqk/calculate",
+        label = "重新计算",
+    )
+
+    private suspend fun appApiRaw(path: String, label: String): String {
+        if (!_ui.value.loggedIn) {
+            throw SsoException("登录统一身份认证后即可查看$label。")
+        }
+        return try {
+            api.fetchAppApi(path, label)
+        } catch (error: SsoException) {
+            if (error.sessionExpired) handleSessionExpired(forceAutoLogin = true)
+            throw error
+        }
+    }
 
     suspend fun fetchEvalTasks(termCode: String): String = jxglRaw(
         path = "new/student/teapj/pjDatas?page=1&rows=200&xnxqdm=$termCode" +

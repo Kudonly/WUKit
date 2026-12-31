@@ -27,6 +27,8 @@ class ScheduleViewModel(
     val ui: StateFlow<ScheduleUiState> = _ui.asStateFlow()
 
     private var refreshJob: Job? = null
+    /** 按 (学期, 周次, 课程) 缓存从教务补拉的授课内容。 */
+    private val contentCache = HashMap<String, String>()
 
     init {
         restoreCache()
@@ -125,6 +127,60 @@ class ScheduleViewModel(
 
     fun consumeNotice() {
         _ui.update { it.copy(notice = null) }
+    }
+
+    /**
+     * 读取某门课指定周次的授课内容。
+     *
+     * 整学期课表里已经带了 sknrjj 时直接返回；没有则按周向教务的课表接口
+     * 补拉一次（带 zc），失败或教务未填写时返回 null，界面按无内容降级。
+     */
+    suspend fun loadWeekContent(
+        termCode: String,
+        week: Int,
+        course: ScheduleCourse,
+    ): String? {
+        course.contentForWeek(week)?.let { return it }
+        if (!auth.ui.value.loggedIn) return null
+        val key = "$termCode|$week|${course.id}"
+        synchronized(contentCache) { contentCache[key] }?.let { cached ->
+            return cached.ifBlank { null }
+        }
+        val content = withContext(Dispatchers.IO) {
+            try {
+                val raw = auth.fetchSchedule(termCode, week)
+                val entries = ScheduleParser.parseWeekContents(raw, week)
+                matchWeekContent(course, week, entries)
+            } catch (_: Exception) {
+                ""
+            }
+        }
+        synchronized(contentCache) { contentCache[key] = content }
+        return content.ifBlank { null }
+    }
+
+    private fun matchWeekContent(
+        course: ScheduleCourse,
+        week: Int,
+        entries: List<ScheduleWeekContent>,
+    ): String {
+        if (entries.isEmpty()) return ""
+        val normalizedName = course.name.trim()
+        val candidates = entries.filter { entry ->
+            entry.name.trim() == normalizedName &&
+                entry.dayOfWeek == course.dayOfWeek &&
+                (entry.weeks.isEmpty() || week in entry.weeks)
+        }
+        val exact = candidates.firstOrNull { entry ->
+            entry.startSection == course.startSection &&
+                entry.endSection == course.endSection
+        }
+        if (exact != null) return exact.content
+        val overlapping = candidates.firstOrNull { entry ->
+            entry.startSection <= course.endSection &&
+                entry.endSection >= course.startSection
+        }
+        return overlapping?.content.orEmpty()
     }
 
     private fun maybeAutoRefresh() {

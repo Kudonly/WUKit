@@ -50,14 +50,14 @@ internal fun wyuDefaultSolidCardColor(dark: Boolean): Color =
     if (dark) Color(0xFF1C1C1E) else Color.White
 
 enum class WyuWallpaper(val label: String) {
-    // 晨雾是默认外观；原来的「默认」中性纯色改叫「性能」，留给偏好最低开销的人。
+    // 中性纯色是默认外观；晨雾保留原预设蓝色渐变，自定义可换照片。
     Mist("晨雾"),
-    Default("性能"),
+    Default("默认"),
     Custom("自定义");
 
     fun backgroundStops(dark: Boolean, surface: Color): List<Pair<Float, Color>>? = when (this) {
         Custom -> null
-        // 性能（旧默认）：demo 的中性纯色背景。
+        // 默认：demo 的中性纯色背景。
         Default -> wyuDefaultWallpaperColor(dark).let { listOf(0f to it, 1f to it) }
 
         // 晨雾：恢复原来预设的四段蓝色渐变。
@@ -83,7 +83,7 @@ enum class WyuWallpaper(val label: String) {
 
     /**
      * 预设壁纸下只给仍走纯色路径的控件取色，沿用原晨雾主题的淡玻璃代表色以保持
-     * 主色/按钮/文字层级稳定；「性能」壁纸的卡片本身会直接使用 demo 纯色，不经过这里。
+     * 主色/按钮/文字层级稳定；「默认」壁纸的卡片本身会直接使用 demo 纯色，不经过这里。
      */
     fun glassStateColor(dark: Boolean, tint: Color? = null): Color? = when (this) {
         Custom -> null
@@ -97,7 +97,11 @@ enum class WyuWallpaper(val label: String) {
     /** 预设壁纸沿用原默认主题的蓝色系 seed，不随 demo 的中性背景变灰。 */
     fun seedColor(dark: Boolean): Color? = when (this) {
         Custom -> null
-        Default, Mist -> if (dark) glassStateColor(dark = true) else Color(0xFFC9DDF4)
+        Default, Mist -> if (dark) {
+            Color(0xFF1D2737).wyuGlassFaceColor(true, DefaultGlassDiffusion, null)
+        } else {
+            Color(0xFFC9DDF4)
+        }
     }
 }
 
@@ -324,7 +328,7 @@ object WyuAppearance {
     private const val CustomFileName = "custom_wallpaper.jpg"
     private const val MaxWallpaperSide = 2560
 
-    private val _wallpaper = MutableStateFlow(WyuWallpaper.Mist)
+    private val _wallpaper = MutableStateFlow(WyuWallpaper.Default)
     val wallpaper: StateFlow<WyuWallpaper> = _wallpaper.asStateFlow()
 
     private val _themeMode = MutableStateFlow(WyuThemeMode.System)
@@ -397,11 +401,11 @@ object WyuAppearance {
         _autoUpdateCheck.value = loaded.getBoolean(KeyAutoUpdateCheck, true)
         val saved = WyuWallpaper.entries
             .firstOrNull { it.name == loaded.getString(KeyWallpaper, null) }
-        // 晨雾是默认外观；旧的青岚/晚霞/极光已归入「性能」预设，无图自定义回晨雾。
+        // 默认外观是中性纯色；旧的青岚/晚霞/极光已归入预设，无图自定义回默认。
         _wallpaper.value = when {
-            saved == WyuWallpaper.Custom && !_hasCustomWallpaper.value -> WyuWallpaper.Mist
+            saved == WyuWallpaper.Custom && !_hasCustomWallpaper.value -> WyuWallpaper.Default
             saved != null -> saved
-            else -> WyuWallpaper.Mist
+            else -> WyuWallpaper.Default
         }
         _themeMode.value = WyuThemeMode.entries
             .firstOrNull { it.name == loaded.getString(KeyThemeMode, null) }
@@ -533,8 +537,8 @@ object WyuAppearance {
             if (bitmap == null) {
                 _hasCustomWallpaper.value = false
                 if (_wallpaper.value == WyuWallpaper.Custom) {
-                    prefs?.edit()?.putString(KeyWallpaper, WyuWallpaper.Mist.name)?.apply()
-                    _wallpaper.value = WyuWallpaper.Mist
+                    prefs?.edit()?.putString(KeyWallpaper, WyuWallpaper.Default.name)?.apply()
+                    _wallpaper.value = WyuWallpaper.Default
                 }
                 return
             }
@@ -762,6 +766,6 @@ internal fun renderWyuWallpaperBitmap(
     return bitmap
 }
 
-val LocalWyuWallpaper = staticCompositionLocalOf { WyuWallpaper.Mist }
+val LocalWyuWallpaper = staticCompositionLocalOf { WyuWallpaper.Default }
 val LocalWyuCustomWallpaper = staticCompositionLocalOf<ImageBitmap?> { null }
 val LocalWyuDarkTheme = staticCompositionLocalOf { false }

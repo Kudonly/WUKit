@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
@@ -102,7 +103,12 @@ internal fun rememberWyuDefaultCardBlurBackdrop(enabled: Boolean): WyuBlurCardBa
 
 /**
  * 在卡片背景里画预模糊壁纸中对应卡片当前位置的一块。调用方已按圆角轮廓裁剪；
- * [origin] 为卡片在窗口根坐标里的位置，必须在绘制阶段读取，位置变化只重绘不重组。
+ * [origin] 为卡片在页内布局坐标里的位置，必须在绘制阶段读取，位置变化只重绘不重组。
+ *
+ * 绘制时把整张低分辨率位图按 1/scale 放大、再按 -origin 做亚像素平移，由
+ * drawImage 的双线性采样完成裁块：不再先把 origin 取整到 1/16、1/32 的源像素
+ * 索引再裁 srcOffset。源像素 16~32px 一格，位置连续变化（转场、滚动）时整数
+ * 裁块会一跳一跳，视觉上就是卡片模糊背景的抖动；亚像素平移后完全平滑。
  */
 internal fun Modifier.wyuCardBlurLayer(
     backdrop: WyuBlurCardBackdrop?,
@@ -114,20 +120,20 @@ internal fun Modifier.wyuCardBlurLayer(
         if (image.width <= 0 || image.height <= 0 || size.width <= 0f || size.height <= 0f) {
             return@drawBehind
         }
+        val scaleX = backdrop.scaleX
+        val scaleY = backdrop.scaleY
+        if (scaleX <= 0f || scaleY <= 0f) return@drawBehind
         val point = origin()
-        val destW = max(1, size.width.roundToInt())
-        val destH = max(1, size.height.roundToInt())
-        val srcLeft = (point.x * backdrop.scaleX).roundToInt().coerceIn(0, image.width - 1)
-        val srcTop = (point.y * backdrop.scaleY).roundToInt().coerceIn(0, image.height - 1)
-        val srcW = max(1, (destW * backdrop.scaleX).roundToInt()).coerceAtMost(image.width - srcLeft)
-        val srcH = max(1, (destH * backdrop.scaleY).roundToInt()).coerceAtMost(image.height - srcTop)
-        drawImage(
-            image = image,
-            srcOffset = IntOffset(srcLeft, srcTop),
-            srcSize = IntSize(srcW, srcH),
-            dstOffset = IntOffset.Zero,
-            dstSize = IntSize(destW, destH),
-            filterQuality = FilterQuality.Medium,
-        )
+        withTransform({
+            translate(-point.x, -point.y)
+            scale(1f / scaleX, 1f / scaleY, pivot = Offset.Zero)
+        }) {
+            drawImage(
+                image = image,
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(image.width, image.height),
+                filterQuality = FilterQuality.Medium,
+            )
+        }
     }
 }

@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -147,9 +148,11 @@ import com.wyutools.app.ui.GradesScreen
 import com.wyutools.app.ui.GymScreen
 import com.wyutools.app.ui.HomeScreen
 import com.wyutools.app.ui.JxglWebScreen
+import com.wyutools.app.ui.LearningScreen
 import com.wyutools.app.ui.LocalWyuDarkTheme
 import com.wyutools.app.ui.LxtScreen
 import com.wyutools.app.ui.PhysicalScreen
+import com.wyutools.app.ui.PlanScreen
 import com.wyutools.app.ui.ROUTE_CAMPUS
 import com.wyutools.app.ui.ROUTE_CAMPUS_ACCOUNTS
 import com.wyutools.app.ui.ROUTE_EVAL
@@ -166,6 +169,8 @@ import com.wyutools.app.ui.ROUTE_EXAM
 import com.wyutools.app.ui.ROUTE_GPA
 import com.wyutools.app.ui.ROUTE_GRADES
 import com.wyutools.app.ui.ROUTE_PHYSICAL
+import com.wyutools.app.ui.ROUTE_PLAN
+import com.wyutools.app.ui.ROUTE_LEARNING
 import com.wyutools.app.ui.ROUTE_TODAY
 import com.wyutools.app.ui.ScheduleScreen
 import com.wyutools.app.ui.SettingsScreen
@@ -439,7 +444,7 @@ fun WyuApp(
     // ---------------------------------------------------------------------
     val morphSessionSeq = remember { longArrayOf(0L) }
     val latestMorphBackdrop = remember { arrayOfNulls<MorphBackdropTrack>(1) }
-    // 普通页面转场（设置/常用卡片）开始时，旧的一镜到底窗口进入 yield 淡出。
+    // 普通页面转场（设置/二级页面）开始时，旧的一镜到底窗口进入 yield 淡出。
     // 用代数防止上一次 yield 的定时复位把后来新一次的 yield 信号提前清掉。
     val liveNavigationYieldGen = remember { intArrayOf(0) }
     fun newMorphSession(): MorphSession {
@@ -736,25 +741,37 @@ fun WyuApp(
         // 页面层会把源卡片一起录进去；录制结束后只在 content 位图里把该矩形
         // 擦成透明（wallpaper 层保留），返回/反转时仍得到原来的无卡背景。
         WyuMorphPageState.suppressPageBackground = true
-        pageCaptureRequested = true
-        pageCaptureDone[0] = false
         var content: Bitmap? = null
         try {
-            var frames = 0
-            while (!pageCaptureDone[0] && frames < 100) {
-                withFrameNanos { }
-                frames++
-            }
-            if (pageCaptureDone[0]) {
-                content = runCatching {
-                    val raw = pageLayer.toImageBitmap().asAndroidBitmap()
-                    val cut = if (cutout != null) cutOutMorphSource(raw, cutout) else raw
-                    // Freeze before handing it to the overlay. A mutable bitmap
-                    // cannot be cached as a GPU texture, so every drawImage of
-                    // the morph backdrop re-uploads 10MB — that is what kept the
-                    // opening's frames at ~20ms of GPU time.
-                    cut?.copy(Bitmap.Config.ARGB_8888, false)
-                }.getOrNull()
+            // 冷启动后的首次打开可能错过第一次捕获请求（布局/帧还没就绪）：
+            // 重试几次，而不是直接把整次一镜到底降级成普通推入转场。
+            var attempt = 0
+            while (content == null && attempt < 3) {
+                attempt++
+                if (attempt > 1) {
+                    // 让绘制钩子看到一次新的请求（先复位再置起，触发重新绘制）。
+                    pageCaptureRequested = false
+                    withFrameNanos { }
+                }
+                pageCaptureRequested = true
+                pageCaptureDone[0] = false
+                var frames = 0
+                val limit = if (attempt == 1) 24 else 12
+                while (!pageCaptureDone[0] && frames < limit) {
+                    withFrameNanos { }
+                    frames++
+                }
+                if (pageCaptureDone[0]) {
+                    content = runCatching {
+                        val raw = pageLayer.toImageBitmap().asAndroidBitmap()
+                        val cut = if (cutout != null) cutOutMorphSource(raw, cutout) else raw
+                        // Freeze before handing it to the overlay. A mutable bitmap
+                        // cannot be cached as a GPU texture, so every drawImage of
+                        // the morph backdrop re-uploads 10MB — that is what kept the
+                        // opening's frames at ~20ms of GPU time.
+                        cut?.copy(Bitmap.Config.ARGB_8888, false)
+                    }.getOrNull()
+                }
             }
         } finally {
             // A second tap may cancel this capture mid-frame. Leaving the
@@ -767,17 +784,37 @@ fun WyuApp(
         // The wallpaper layer is painted on the CPU (see renderWyuWallpaperBitmap)
         // instead of being read back from the GPU, so it costs no RenderThread
         // time on the first transition frame.
-        val wallpaper = runCatching {
+        var custom = wallpaperCustom
+        if (wallpaperKind == WyuWallpaper.Custom && custom == null) {
+            // 冷启动时自定义照片在后台解码；还没加载完就点开工具不能丢掉一镜到底。
+            runCatching { WyuAppearance.loadCustomWallpaper(context) }
+            custom = WyuAppearance.customWallpaper.value
+        }
+        val widthPx = windowSize.width.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.widthPixels
+        val heightPx = windowSize.height.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.heightPixels
+        var wallpaper = runCatching {
             renderWyuWallpaperBitmap(
                 wallpaper = wallpaperKind,
                 dark = wallpaperDark,
                 surface = wallpaperSurface,
-                custom = wallpaperCustom,
+                custom = custom,
                 dim = wallpaperDim,
-                widthPx = windowSize.width,
-                heightPx = windowSize.height,
+                widthPx = widthPx,
+                heightPx = heightPx,
             )?.copy(Bitmap.Config.ARGB_8888, false)
         }.getOrNull()
+        if (wallpaper == null && widthPx > 0 && heightPx > 0) {
+            // 壁纸层不可用时退回纯色底，保证首次打开仍能播一镜到底。
+            wallpaper = runCatching {
+                val w = (widthPx / 2).coerceAtLeast(1)
+                val h = (heightPx / 2).coerceAtLeast(1)
+                val fallback = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                Canvas(fallback).drawColor(wallpaperSurface.toArgb())
+                fallback
+            }.getOrNull()
+        }
         if (content == null || wallpaper == null) {
             Log.w("WyuMorph", "home capture incomplete, content=" + (content != null) +
                 " wallpaper=" + (wallpaper != null))
@@ -1002,7 +1039,7 @@ fun WyuApp(
     }
 
     /**
-     * 首页活页面开始一次普通转场（设置 / 常用·更多卡片选择器）时调用。
+     * 首页进入普通页面（设置 / 无卡片兜底）开始转场时调用。
      *
      * 旧的一镜到底退场不能继续占据顶层把新页面藏在截图下面：先把仍在飞的
      * opening/return 转成 retiring（保留各自 session 的窗口继续收尾），再发
@@ -1322,10 +1359,10 @@ fun WyuApp(
                     HomeScreen(
                         authVm = authVm,
                         scheduleVm = app.scheduleViewModel,
-                        // 常用卡片不再走一镜到底：普通左右推入转场（Glasmio iOS
-                        // transition），进入页面也不是 morph-entered，保留右滑返回。
-                        onOpenCard = { tool, _ ->
-                            openSubpage(tool.route) { yieldMorphForLiveNavigation() }
+                        // 首页常用卡片恢复一镜到底（Card 样式）；首页 ↔ 工具首页
+                        // 不叠加左右推入转场，工具二级页面仍保留 iOS 推拉转场。
+                        onOpenCard = { tool, card ->
+                            openTool(tool.route, card, WyuMorphStyle.Card)
                         },
                         onOpenIcon = { tool, card -> openTool(tool.route, card, WyuMorphStyle.Tile) },
                         onLogin = { openSubpage("me/login") },
@@ -1420,6 +1457,26 @@ fun WyuApp(
                         authVm = authVm,
                         onLogin = { openSubpage("me/login") },
                         onBack = { goBack() },
+                    )
+                }
+            }
+                    ROUTE_PLAN -> {
+                WyuRoutePage {
+                    PlanScreen(
+                        vm = app.studyPlanViewModel,
+                        authVm = authVm,
+                        onLogin = { openSubpage("me/login") },
+                        onBack = { closeTool(ROUTE_PLAN) },
+                    )
+                }
+            }
+                    ROUTE_LEARNING -> {
+                WyuRoutePage {
+                    LearningScreen(
+                        vm = app.learningViewModel,
+                        authVm = authVm,
+                        onLogin = { openSubpage("me/login") },
+                        onBack = { closeTool(ROUTE_LEARNING) },
                     )
                 }
             }
@@ -1879,20 +1936,19 @@ private val wyuToolHomeRoutes: Set<String> =
     WyuTool.entries.map { it.route }.toSet()
 
 /**
- * 只有「首页 ↔ 一镜到底打开的工具首页」的顶层切换屏蔽横向转场（一镜到底
- * 期间避免叠加推拉动画）。同一个工具路由如果是从常用卡片普通左右推入的，
- * 就不是 top-level switch，照常走 iOS 推入/返回转场。
- * 工具首页进入二级子页（绑定宿舍、登录等）以及从子页返回仍走普通推拉转场，
- * 否则修改宿舍这类页面的进入/退出动画会被一并吃掉。
+ * 「首页 ↔ 工具首页」的顶层切换完全屏蔽横向转场（一镜到底自己的窗口完成
+ * 进入/返回；没有 morph 的兜底路径也不叠加推拉动画）。
+ * 工具首页进入二级子页（绑定宿舍、登录、个性化等）以及从子页返回仍走
+ * 普通 iOS 推入/返回转场，否则这些页面的进入/退出动画会被一并吃掉。
  */
 private fun isWyuTopLevelToolSwitch(from: String?, to: String?): Boolean =
-    (from == "home" && to != null && to in wyuToolHomeRoutes && isMorphOpened(to)) ||
-        (to == "home" && from != null && from in wyuToolHomeRoutes && isMorphOpened(from))
+    (from == "home" && to != null && to in wyuToolHomeRoutes) ||
+        (to == "home" && from != null && from in wyuToolHomeRoutes)
 
 /**
  * 只有一镜到底进入的页面屏蔽边缘右滑（morph 由自己的手势/返回接管，不能再叠
- * 预测返回）。普通左右推入的工具页恢复 iOS 侧滑返回；设置、常用卡片以及二级
- * 子页本来就不在屏蔽范围里。
+ * 预测返回）。无 morph 普通推入的工具页恢复 iOS 侧滑返回；设置与二级子页
+ * 本来就不在屏蔽范围里。
  */
 
 /**
@@ -1903,8 +1959,8 @@ private fun isWyuTopLevelToolSwitch(from: String?, to: String?): Boolean =
 @Composable
 private fun WyuRoutePage(content: @Composable () -> Unit) {
     // 只有从一镜到底进入的页面屏蔽 GlasmioNavDisplay 的边缘右滑返回：morph
-    // 由自己的返回/手势接管，不能再叠预测返回。普通左右推入的工具页（常用
-    // 卡片进入）、设置、常用卡片以及二级子页都保留右滑退出。
+    // 由自己的返回/手势接管，不能再叠预测返回。无 morph 普通推入的工具页、
+    // 设置以及二级子页都保留右滑退出。
     val route = LocalWyuMorphRoute.current
     // 默认/晨雾壁纸固定默认卡片主题（卡片用静态模糊壁纸玻璃）；整页其它玻璃
     // 统一走着色档（1f），与自定义照片下的默认主题同档：按钮/胶囊/顶栏按钮/标签/

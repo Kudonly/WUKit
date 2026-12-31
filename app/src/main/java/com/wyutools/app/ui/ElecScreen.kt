@@ -704,11 +704,9 @@ private fun RechargeRecordSheet(
         initialValue = GlasmioSheetValue.Medium,
     )
     val originalGlassAppearance = LocalGlassAppearance.current
-    // toolbar chrome is opaque flat/solid; the sheet content restores the
-    // original appearance and uses LocalWyuSolidButtons for true solid glass.
-    val sheetGlassAppearance = originalGlassAppearance.copy(
-        reduceTransparency = true,
-    )
+    // 顶栏与外部一致使用原玻璃 appearance（透明玻璃、随主题），
+    // 内容区按钮由 LocalWyuSolidButtons 固定为纯色玻璃。
+    val sheetGlassAppearance = originalGlassAppearance
     CompositionLocalProvider(
         LocalGlasmioSheetOpaqueBackground provides true,
         LocalGlassAppearance provides sheetGlassAppearance,
@@ -738,6 +736,7 @@ private fun RechargeRecordSheet(
             },
         ) {
             CompositionLocalProvider(
+                LocalWyuSheetPureCards provides true,
                 LocalWyuSolidButtons provides true,
                 LocalGlassAppearance provides originalGlassAppearance,
             ) {
@@ -943,11 +942,9 @@ private fun RechargeDialog(
     // 本身不降级，所以顶部渐进模糊与玻璃工具栏按钮仍正常；内容按钮由
     // LocalWyuSolidButtons 固定为纯色玻璃。
     val originalGlassAppearance = LocalGlassAppearance.current
-    // toolbar chrome is opaque flat/solid; the sheet content restores the
-    // original appearance and uses LocalWyuSolidButtons for true solid glass.
-    val sheetGlassAppearance = originalGlassAppearance.copy(
-        reduceTransparency = true,
-    )
+    // 顶栏与外部一致使用原玻璃 appearance（透明玻璃、随主题），
+    // 内容区按钮由 LocalWyuSolidButtons 固定为纯色玻璃。
+    val sheetGlassAppearance = originalGlassAppearance
     CompositionLocalProvider(
         LocalGlasmioSheetOpaqueBackground provides true,
         LocalGlassAppearance provides sheetGlassAppearance,
@@ -979,7 +976,8 @@ private fun RechargeDialog(
         // sheet 是独立窗口，里面的按钮一律走纯色玻璃（含自定义壁纸），
         // 避免跨窗口实时采样出诡异颜色。
         CompositionLocalProvider(
-            LocalWyuSolidButtons provides true,
+            LocalWyuSheetPureCards provides true,
+                LocalWyuSolidButtons provides true,
             LocalGlassAppearance provides originalGlassAppearance,
         ) {
             val sheetPadding = LocalGlasmioSheetContentPadding.current
@@ -1033,35 +1031,6 @@ private fun RechargeAmountContent(
     vm: ElecViewModel,
     onDismiss: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = WyuColorScheme.current.surfaceVariant.copy(alpha = 0.5f),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "当前剩余电量",
-                    style = WyuType.footnote2,
-                    color = WyuColorScheme.current.onSurfaceVariantSummary,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = ui.result?.let { "${formatKwh(it.remainingKwh)} 度" } ?: "—",
-                    style = WyuType.title3,
-                    fontWeight = WyuEmphasisWeight,
-                )
-            }
-            Text(
-                text = "学校电费系统",
-                style = WyuType.footnote2,
-                color = WyuColorScheme.current.onSurfaceVariantSummary,
-            )
-        }
-    }
     Spacer(Modifier.height(20.dp))
     TextField(
         value = ui.rechargeAmount,
@@ -1183,7 +1152,7 @@ private fun QrRechargeContent(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = WyuColorScheme.current.primaryContainer.copy(alpha = 0.5f),
+        color = wyuSolidSheetCardColor(),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1368,7 +1337,7 @@ private fun QrRechargeContent(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = WyuColorScheme.current.surfaceVariant.copy(alpha = 0.45f),
+        color = wyuSolidSheetCardColor(),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -1474,7 +1443,7 @@ private fun RechargeSuccessContent(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = WyuColorScheme.current.surfaceVariant.copy(alpha = 0.45f),
+        color = wyuSolidSheetCardColor(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             InfoRow("宿舍", dormLabel(ui))

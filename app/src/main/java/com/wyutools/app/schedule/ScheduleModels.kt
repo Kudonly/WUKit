@@ -27,7 +27,15 @@ data class ScheduleCourse(
     val endTime: String,
     val weeks: Set<Int>,
     val roomWeeks: Map<Int, String> = emptyMap(),
+    /** 教务各周次的授课内容（sknrjj），键为周次；没有时为空。 */
+    val weekContents: Map<Int, String> = emptyMap(),
 ) {
+    /** 指定周次的授课内容；教务未填写时返回 null。 */
+    fun contentForWeek(week: Int?): String? {
+        if (week == null) return null
+        return weekContents[week]?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
     /** 指定周次的上课地点；空字符串表示教务在该周没有分配地点。 */
     fun roomForWeek(week: Int?): String {
         if (week == null || roomWeeks.isEmpty()) return room
@@ -89,6 +97,17 @@ data class ScheduleCourse(
         }
     }
 }
+
+/** 教务按周课表里一节课的授课内容条目，用于按需查详情时匹配课程。 */
+data class ScheduleWeekContent(
+    val name: String,
+    val teacher: String,
+    val dayOfWeek: Int,
+    val startSection: Int,
+    val endSection: Int,
+    val weeks: Set<Int>,
+    val content: String,
+)
 
 data class ScheduleFocus(
     val course: ScheduleCourse,
